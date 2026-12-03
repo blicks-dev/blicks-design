@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type { ChatItem, PageRow, PreviewInfo, SandboxState, Session, SessionSummary, Site, Turn } from '../shared/types';
 import { api } from './api';
 import { Chat } from './Chat';
+import { Icon, Logo } from './icons';
 import { Preview } from './Preview';
 import { AddSite, ConfirmPublish, NewSession, SendToSite } from './Dialogs';
 
@@ -117,6 +118,13 @@ export function App() {
 		return () => clearInterval( timer );
 	}, [ sandbox?.status, refresh ] );
 
+	// A session opened while the sandbox was still starting has no preview yet: load it once it is up.
+	useEffect( () => {
+		if ( 'ready' === sandbox?.status && session && previewError ) {
+			void loadPreview( session.id );
+		}
+	}, [ sandbox?.status ] );
+
 	const removeSite = async () => {
 		if ( ! site || site.builtin || ! confirm( `Remove ${ site.name }? Its sessions stay in the list but can no longer run.` ) ) {
 			return;
@@ -147,26 +155,26 @@ export function App() {
 	};
 
 	return (
-		<div class="bc">
+		<div class="bd">
 			<header class="bd-top">
-				<b>Blicks Design</b>
-				<select aria-label="Site" value={ siteId } onChange={ ( e ) => setSiteId( ( e.target as HTMLSelectElement ).value ) }>
+				<span class="bd-brand"><Logo />Blicks Design</span>
+				<select class="bd-fld" aria-label="Site" value={ siteId } onChange={ ( e ) => setSiteId( ( e.target as HTMLSelectElement ).value ) }>
 					{ 0 === sites.length && <option value="">No sites yet</option> }
 					{ sites.map( ( s ) => <option value={ s.id }>{ s.name }</option> ) }
 				</select>
-				{ site && ! site.builtin && <button title="Remove this site" onClick={ () => void removeSite() }>Remove</button> }
-				<button onClick={ () => setDialog( 'site' ) }>+ Site</button>
-				<button onClick={ newSession }>+ Session</button>
+				{ site && ! site.builtin && (
+					<button class="bd-btn is-quiet is-icon" aria-label={ `Remove ${ site.name }` } title="Remove this site" onClick={ () => void removeSite() }><Icon name="delete" /></button>
+				) }
+				<button class="bd-btn is-quiet" onClick={ () => setDialog( 'site' ) }><Icon name="add" />Add site</button>
 				{ sandbox && 'ready' !== sandbox.status && (
-					<span class={ `bd-tag ${ 'error' === sandbox.status ? 'err' : 'warn' }` } title={ sandbox.error }>
-						{ 'error' === sandbox.status ? 'Sandbox failed' : 'Sandbox starting…' }
+					<span class={ `bd-badge ${ 'error' === sandbox.status ? 'is-err' : 'is-warn' }` } title={ sandbox.error }>
+						{ 'error' === sandbox.status ? 'Sandbox failed' : 'Sandbox starting' }
 					</span>
 				) }
 				<span class="bd-grow" />
-				{ notice && <button class="bd-tag warn" title="Dismiss" onClick={ () => setNotice( '' ) }>{ notice } ✕</button> }
-				{ session && <span class={ `bd-tag ${ running ? 'warn' : 'ok' }` }>{ running ? 'Building…' : 'Idle' }</span> }
+				{ session && <span class={ `bd-badge ${ running ? '' : 'is-quiet' }` } role="status">{ running ? 'Building' : 'Idle' }</span> }
 				{ session && (
-					<button onClick={ () => {
+					<button class="bd-btn is-quiet" onClick={ () => {
 						// Opened first, filled after: a window opened later than the click is blocked.
 						const tab = window.open( 'about:blank', '_blank' );
 						api.editor( session.id ).then( ( r ) => {
@@ -177,21 +185,30 @@ export function App() {
 							tab?.close();
 							setNotice( ( err as Error ).message );
 						} );
-					} }>Open in editor</button>
+					} }><Icon name="edit_square" />Open in editor</button>
 				) }
-				{ session && <button disabled={ running } onClick={ () => setDialog( 'send' ) }>Send to site…</button> }
-				{ session && <button class="pri" disabled={ running } onClick={ () => setDialog( 'publish' ) }>Publish</button> }
+				{ session && <button class="bd-btn is-quiet" disabled={ running } onClick={ () => setDialog( 'send' ) }><Icon name="ios_share" />Send to site</button> }
+				{ session && <button class="bd-btn is-primary" disabled={ running } onClick={ () => setDialog( 'publish' ) }>Publish</button> }
 			</header>
+			{ notice ? (
+				<div class="bd-notice" role="status">
+					<span class="bd-grow">{ notice }</span>
+					<button class="bd-btn is-quiet is-icon is-sm" aria-label="Dismiss" onClick={ () => setNotice( '' ) }><Icon name="close" small /></button>
+				</div>
+			) : <div /> }
 			<div class="bd-body">
 				<nav class="bd-sessions" aria-label="Sessions">
-					<h3>Sessions</h3>
+					<div class="bd-sessions-head">
+						<h3 class="bd-micro">Sessions</h3>
+						<button class="bd-btn is-quiet is-icon is-sm" aria-label="New session" title="New session" onClick={ newSession }><Icon name="add" /></button>
+					</div>
 					{ list.map( ( s ) => (
-						<button class={ s.id === session?.id ? 'on' : '' } onClick={ () => open( s.id ) }>
-							{ s.title }
-							<small>{ sites.find( ( x ) => x.id === s.siteId )?.name ?? 'removed site' } · { s.turns } turn{ 1 === s.turns ? '' : 's' }</small>
+						<button class="bd-node" aria-current={ s.id === session?.id ? 'true' : undefined } onClick={ () => open( s.id ) }>
+							<span>{ s.title }</span>
+							<span class="bd-caption">{ sites.find( ( x ) => x.id === s.siteId )?.name ?? 'Removed site' } · { s.turns } turn{ 1 === s.turns ? '' : 's' }</span>
 						</button>
 					) ) }
-					{ 0 === list.length && <p class="bd-note">No sessions yet.</p> }
+					{ 0 === list.length && <p class="bd-note" style={ { padding: '0 10px' } }>No sessions yet.</p> }
 				</nav>
 				{ session ? (
 					<>
@@ -204,8 +221,9 @@ export function App() {
 					</>
 				) : (
 					<div class="bd-blank">
-						<p>Start a session to build a page. The built-in sandbox is a private WordPress that runs inside this app.</p>
-						<button class="pri" onClick={ newSession }>New session</button>
+						<h2>Build a page by describing it</h2>
+						<p>Start a session and say what you want. The built-in sandbox is a private WordPress that runs inside this app, so nothing reaches a real site until you send it there.</p>
+						<button class="bd-btn is-primary" onClick={ newSession }><Icon name="add" />New session</button>
 					</div>
 				) }
 			</div>

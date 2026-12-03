@@ -1,23 +1,36 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ChatItem } from '../shared/types';
 import { fileToBase64 } from './api';
+import { Icon } from './icons';
+import { Markdown } from './Markdown';
+
+const MOD = /Mac|iPhone|iPad/.test( navigator.platform ) ? '⌘' : 'Ctrl';
 
 function Item( { item }: { item: ChatItem } ) {
 	if ( 'tool' === item.kind ) {
 		return (
 			<div class={ `bd-chip is-${ item.status }` } title={ item.detail }>
-				<span class="bd-dot" />
-				{ item.name }{ item.summary ? ` → ${ item.summary }` : 'run' === item.status ? '…' : '' }
+				{ 'run' === item.status
+					? <Icon name="progress_activity" small spin />
+					: <Icon name={ 'ok' === item.status ? 'check' : 'error' } small /> }
+				<span>{ item.name }{ item.summary ? ` → ${ item.summary }` : '' }</span>
 			</div>
 		);
 	}
 	if ( 'error' === item.kind ) {
 		return <div class="bd-msg is-error">{ item.text }</div>;
 	}
+	if ( 'assistant' === item.kind ) {
+		return <div class="bd-msg is-assistant"><Markdown source={ item.text } /></div>;
+	}
 	return (
-		<div class={ `bd-msg is-${ item.kind }` }>
+		<div class="bd-msg is-user">
 			{ item.text }
-			{ 'user' === item.kind && item.attachments?.map( ( a ) => <span class="bd-tag">{ a.replace( 'attachments/', '' ) }</span> ) }
+			{ item.attachments && item.attachments.length > 0 && (
+				<div class="bd-files">
+					{ item.attachments.map( ( a ) => <span class="bd-badge"><Icon name="attach_file" />{ a.replace( 'attachments/', '' ) }</span> ) }
+				</div>
+			) }
 		</div>
 	);
 }
@@ -61,21 +74,28 @@ export function Chat( props: {
 	};
 
 	return (
-		<section class="bd-chat" aria-label="Chat">
+		<section class="bd-panel" aria-label="Chat">
 			<div class="bd-msgs">
 				{ 0 === props.items.length && ! props.streaming && (
 					<p class="bd-empty">Describe the page you want, or attach a mock-up or screenshot.</p>
 				) }
 				{ props.items.map( ( item ) => <Item item={ item } /> ) }
-				{ props.streaming && <div class="bd-msg is-assistant is-streaming">{ props.streaming }</div> }
-				{ props.running && <div class="bd-working">Working… { Math.max( 0, Math.round( ( now - props.startedAt ) / 1000 ) ) }s</div> }
+				{ props.streaming && <div class="bd-msg is-assistant"><Markdown source={ props.streaming } /></div> }
+				{ props.running && (
+					<div class="bd-working" role="status">
+						<Icon name="progress_activity" small spin />
+						Working · { Math.max( 0, Math.round( ( now - props.startedAt ) / 1000 ) ) }s
+					</div>
+				) }
 				<div ref={ end } />
 			</div>
 			<div class="bd-composer">
 				{ files.length > 0 && (
-					<div class="bd-row">
+					<div class="bd-composer-files">
 						{ files.map( ( f, i ) => (
-							<button class="bd-tag" title="Remove" onClick={ () => setFiles( files.filter( ( _, j ) => j !== i ) ) }>{ f.name } ✕</button>
+							<button class="bd-badge is-quiet" title="Remove this file" onClick={ () => setFiles( files.filter( ( _, j ) => j !== i ) ) }>
+								{ f.name }<Icon name="close" />
+							</button>
 						) ) }
 					</div>
 				) }
@@ -88,18 +108,21 @@ export function Chat( props: {
 						}
 					} } />
 				{ error && <p class="bd-error">{ error }</p> }
-				<div class="bd-row">
+				<div class="bd-composer-row">
 					<input ref={ picker } type="file" accept="image/*,.html,.json,.css,.md,.txt" multiple hidden
 						onChange={ ( e ) => {
 							const input = e.target as HTMLInputElement;
 							setFiles( [ ...files, ...Array.from( input.files ?? [] ) ] );
 							input.value = '';
 						} } />
-					<button onClick={ () => picker.current?.click() }>Attach</button>
+					<button class="bd-btn is-quiet is-icon" aria-label="Attach a file" title="Attach a file" onClick={ () => picker.current?.click() }>
+						<Icon name="attach_file" />
+					</button>
 					<span class="bd-grow" />
+					{ ! props.running && <span class="bd-caption">{ MOD } Enter to send</span> }
 					{ props.running
-						? <button class="dan" onClick={ props.onStop }>Stop</button>
-						: <button class="pri" disabled={ ! text.trim() } onClick={ () => void send() }>Send</button> }
+						? <button class="bd-btn is-icon is-danger" aria-label="Stop" title="Stop" onClick={ props.onStop }><Icon name="stop" /></button>
+						: <button class="bd-btn is-primary is-icon" aria-label="Send" title="Send" disabled={ ! text.trim() } onClick={ () => void send() }><Icon name="arrow_upward" /></button> }
 				</div>
 			</div>
 		</section>

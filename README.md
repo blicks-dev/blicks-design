@@ -155,9 +155,13 @@ counts the links that still point at the old site. Blocks from another plugin ar
 
 ## Known gaps
 
-- Styling is plain tokens; the Blicks UI skin is not applied yet.
 - Pages only (not posts or templates).
-- The agent's replies show Markdown as plain text.
+- The interface follows the Blicks UI design system and the system light or dark theme; there is
+  no theme switch of its own. Its fonts (Instrument Sans, JetBrains Mono) are used when installed
+  and fall back to the system's — the app loads nothing from the network.
+- Icons are Material Symbols Rounded, inline. `node scripts/gen-symbols.mjs` regenerates
+  `src/ui/symbols.gen.ts` when the list in that script changes (it fetches, so it is not part of
+  the build).
 - Not built yet: click an element in the preview to reference it, copying media along with a sent
   page, building from an Open Design template.
 

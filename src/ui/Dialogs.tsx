@@ -1,13 +1,28 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { PageRow, Site } from '../shared/types';
 import { api } from './api';
+import { Icon } from './icons';
 
 export function Dialog( props: { title: string; onClose: () => void; children: ComponentChildren } ) {
+	const box = useRef<HTMLDivElement>( null );
+
+	// Escape closes it, and the first field takes the keyboard so a dialog is never a dead end.
+	useEffect( () => {
+		const first = box.current?.querySelector<HTMLElement>( 'input:not([disabled]), select, form button[type="submit"]' );
+		first?.focus();
+		const onKey = ( e: KeyboardEvent ) => 'Escape' === e.key && props.onClose();
+		window.addEventListener( 'keydown', onKey );
+		return () => window.removeEventListener( 'keydown', onKey );
+	}, [] );
+
 	return (
 		<div class="bd-scrim" onClick={ ( e ) => e.target === e.currentTarget && props.onClose() }>
-			<div class="bd-dialog" role="dialog" aria-modal="true" aria-label={ props.title }>
-				<h2>{ props.title }</h2>
+			<div ref={ box } class="bd-dialog" role="dialog" aria-modal="true" aria-label={ props.title }>
+				<div class="bd-dialog-head">
+					<h2>{ props.title }</h2>
+					<button type="button" class="bd-btn is-quiet is-icon" aria-label="Close" onClick={ props.onClose }><Icon name="close" /></button>
+				</div>
 				{ props.children }
 			</div>
 		</div>
@@ -21,9 +36,9 @@ export function AddSite( props: { onClose: () => void; onAdded: ( site: { id: st
 	const [ waiting, setWaiting ] = useState<{ state: string; link: string } | null>( null );
 	const [ error, setError ] = useState( '' );
 	const field = ( key: keyof typeof form, label: string, type = 'text' ) => (
-		<label>
+		<label class="bd-label">
 			{ label }
-			<input type={ type } value={ form[ key ] } autocomplete="off" disabled={ null !== waiting }
+			<input class="bd-fld" type={ type } value={ form[ key ] } autocomplete="off" disabled={ null !== waiting }
 				onInput={ ( e ) => setForm( { ...form, [ key ]: ( e.target as HTMLInputElement ).value } ) } />
 		</label>
 	);
@@ -90,10 +105,10 @@ export function AddSite( props: { onClose: () => void; onAdded: ( site: { id: st
 					{ field( 'password', 'Application password (saved to the Keychain)', 'password' ) }
 					{ error && <p class="bd-error">{ error }</p> }
 					<div class="bd-actions">
-						<button type="button" class="bd-linkish" onClick={ () => { setManual( false ); setError( '' ); } }>Connect in the browser instead</button>
+						<button type="button" class="bd-btn is-link" onClick={ () => { setManual( false ); setError( '' ); } }>Connect in the browser instead</button>
 						<span class="bd-grow" />
-						<button type="button" onClick={ props.onClose }>Cancel</button>
-						<button type="submit" class="pri" disabled={ busy }>{ busy ? 'Checking…' : 'Save' }</button>
+						<button type="button" class="bd-btn is-quiet" onClick={ props.onClose }>Cancel</button>
+						<button type="submit" class="bd-btn is-primary" disabled={ busy }>{ busy ? 'Checking…' : 'Save' }</button>
 					</div>
 				</form>
 			</Dialog>
@@ -109,10 +124,10 @@ export function AddSite( props: { onClose: () => void; onAdded: ( site: { id: st
 					: <p class="bd-note">Opens the site's own approval screen. You log in there as usual; WordPress makes a password for this app and it is saved to the Keychain. The site needs Blicks 2 with MCP access on.</p> }
 				{ error && <p class="bd-error">{ error }</p> }
 				<div class="bd-actions">
-					<button type="button" class="bd-linkish" onClick={ () => { setManual( true ); setWaiting( null ); setError( '' ); } }>Enter a password by hand</button>
+					<button type="button" class="bd-btn is-link" onClick={ () => { setManual( true ); setWaiting( null ); setError( '' ); } }>Enter a password by hand</button>
 					<span class="bd-grow" />
-					<button type="button" onClick={ props.onClose }>Cancel</button>
-					<button type="submit" class="pri" disabled={ busy || null !== waiting }>{ waiting ? 'Waiting…' : busy ? 'Checking…' : 'Connect' }</button>
+					<button type="button" class="bd-btn is-quiet" onClick={ props.onClose }>Cancel</button>
+					<button type="submit" class="bd-btn is-primary" disabled={ busy || null !== waiting }>{ waiting ? 'Waiting…' : busy ? 'Checking…' : 'Connect' }</button>
 				</div>
 			</form>
 		</Dialog>
@@ -138,25 +153,25 @@ export function NewSession( props: { site: Site; pages: PageRow[] | null; onClos
 	return (
 		<Dialog title={ `New session on ${ props.site.name }` } onClose={ props.onClose }>
 			<form onSubmit={ create }>
-				<label>
+				<label class="bd-label">
 					Page
-					<select value={ pick } onChange={ ( e ) => setPick( ( e.target as HTMLSelectElement ).value ) }>
+					<select class="bd-fld" value={ pick } onChange={ ( e ) => setPick( ( e.target as HTMLSelectElement ).value ) }>
 						<option value="new">New draft page</option>
 						{ props.pages?.map( ( p ) => <option value={ String( p.id ) }>{ p.title } ({ p.status } #{ p.id })</option> ) }
 					</select>
 				</label>
 				{ 'new' === pick && (
-					<label>
+					<label class="bd-label">
 						Title
-						<input value={ title } onInput={ ( e ) => setTitle( ( e.target as HTMLInputElement ).value ) } />
+						<input class="bd-fld" value={ title } onInput={ ( e ) => setTitle( ( e.target as HTMLInputElement ).value ) } />
 					</label>
 				) }
 				{ 'new' !== pick && <p class="bd-note">The agent will write to this page directly. Each write is kept as a revision you can undo.</p> }
 				{ null === props.pages && <p class="bd-note">Loading pages…</p> }
 				{ error && <p class="bd-error">{ error }</p> }
 				<div class="bd-actions">
-					<button type="button" onClick={ props.onClose }>Cancel</button>
-					<button type="submit" class="pri" disabled={ busy }>{ busy ? 'Creating…' : 'Start' }</button>
+					<button type="button" class="bd-btn is-quiet" onClick={ props.onClose }>Cancel</button>
+					<button type="submit" class="bd-btn is-primary" disabled={ busy }>{ busy ? 'Creating…' : 'Start' }</button>
 				</div>
 			</form>
 		</Dialog>
@@ -183,29 +198,29 @@ export function SendToSite( props: { title: string; sites: Site[]; onClose: () =
 	if ( 0 === props.sites.length ) {
 		return (
 			<Dialog title="Send this page to a site" onClose={ props.onClose }>
-				<p>There is no other site to send to yet. Add one with <b>+ Site</b>, then come back here.</p>
-				<div class="bd-actions"><button onClick={ props.onClose }>Close</button></div>
+				<p>There is no other site to send to yet. Add one with <b>Add site</b>, then come back here.</p>
+				<div class="bd-actions"><button class="bd-btn" onClick={ props.onClose }>Close</button></div>
 			</Dialog>
 		);
 	}
 	return (
 		<Dialog title="Send this page to a site" onClose={ props.onClose }>
 			<form onSubmit={ send }>
-				<label>
+				<label class="bd-label">
 					Site
-					<select value={ siteId } onChange={ ( e ) => setSiteId( ( e.target as HTMLSelectElement ).value ) }>
+					<select class="bd-fld" value={ siteId } onChange={ ( e ) => setSiteId( ( e.target as HTMLSelectElement ).value ) }>
 						{ props.sites.map( ( s ) => <option value={ s.id }>{ s.name }</option> ) }
 					</select>
 				</label>
-				<label>
+				<label class="bd-label">
 					Page title
-					<input value={ title } onInput={ ( e ) => setTitle( ( e.target as HTMLInputElement ).value ) } />
+					<input class="bd-fld" value={ title } onInput={ ( e ) => setTitle( ( e.target as HTMLInputElement ).value ) } />
 				</label>
 				<p>Creates a new draft on { name }, checked by that site's own Blicks first. Nothing is published and no existing page changes.</p>
 				{ error && <p class="bd-error">{ error }</p> }
 				<div class="bd-actions">
-					<button type="button" onClick={ props.onClose }>Cancel</button>
-					<button type="submit" class="pri" disabled={ busy || ! siteId }>{ busy ? 'Sending…' : 'Send as draft' }</button>
+					<button type="button" class="bd-btn is-quiet" onClick={ props.onClose }>Cancel</button>
+					<button type="submit" class="bd-btn is-primary" disabled={ busy || ! siteId }>{ busy ? 'Sending…' : 'Send as draft' }</button>
 				</div>
 			</form>
 		</Dialog>
@@ -220,8 +235,8 @@ export function ConfirmPublish( props: { title: string; site: string; onClose: (
 			<p>This makes the page public on { props.site }.</p>
 			{ error && <p class="bd-error">{ error }</p> }
 			<div class="bd-actions">
-				<button onClick={ props.onClose }>Cancel</button>
-				<button class="pri" disabled={ busy } onClick={ async () => {
+				<button class="bd-btn is-quiet" onClick={ props.onClose }>Cancel</button>
+				<button class="bd-btn is-primary" disabled={ busy } onClick={ async () => {
 					setBusy( true );
 					try {
 						await props.onConfirm();
