@@ -29,8 +29,9 @@ function Item( { item }: { item: ChatItem } ) {
 	return (
 		<div class="bd-msg is-user">
 			{ item.text }
-			{ ( item.attachments?.length || item.refs?.length ) ? (
+			{ ( item.attachments?.length || item.refs?.length || item.variants ) ? (
 				<div class="bd-files">
+					{ item.variants && <span class="bd-badge"><Icon name="view_column" />{ item.variants } variants</span> }
 					{ item.refs?.map( ( r ) => <span class="bd-badge" title={ r.text }><Icon name="arrow_selector_tool" />{ refLabel( r ) }</span> ) }
 					{ item.attachments?.map( ( a ) => <span class="bd-badge"><Icon name="attach_file" />{ a.replace( 'attachments/', '' ) }</span> ) }
 				</div>
@@ -46,12 +47,15 @@ export function Chat( props: {
 	startedAt: number;
 	refs: PageRef[];
 	onRemoveRef: ( id: string ) => void;
-	onSend: ( text: string, files: { name: string; data: string }[] ) => Promise<void>;
+	onSend: ( text: string, files: { name: string; data: string }[], takes: number ) => Promise<void>;
+	/** Variants are waiting in the preview: the next message has to wait for a choice. */
+	choosing: boolean;
 	onStop: () => void;
 } ) {
 	const [ text, setText ] = useState( '' );
 	const [ files, setFiles ] = useState<File[]>( [] );
 	const [ error, setError ] = useState( '' );
+	const [ takes, setTakes ] = useState( 1 );
 	const [ now, setNow ] = useState( Date.now() );
 	const end = useRef<HTMLDivElement>( null );
 	const picker = useRef<HTMLInputElement>( null );
@@ -66,14 +70,19 @@ export function Chat( props: {
 	}, [ props.running ] );
 
 	const send = async () => {
-		if ( ! text.trim() || props.running ) {
+		if ( ! text.trim() || props.running || props.choosing ) {
+			return;
+		}
+		if ( takes > 1 && files.length ) {
+			setError( 'Attachments are not carried into variants yet. Remove them, or send one version.' );
 			return;
 		}
 		setError( '' );
 		try {
-			await props.onSend( text, await Promise.all( files.map( fileToBase64 ) ) );
+			await props.onSend( text, await Promise.all( files.map( fileToBase64 ) ), takes );
 			setText( '' );
 			setFiles( [] );
+			setTakes( 1 );
 		} catch ( err ) {
 			setError( ( err as Error ).message );
 		}
@@ -129,11 +138,16 @@ export function Chat( props: {
 					<button class="bd-btn is-quiet is-icon" aria-label="Attach a file" title="Attach a file" onClick={ () => picker.current?.click() }>
 						<Icon name="attach_file" />
 					</button>
+					<button class={ `bd-btn is-sm ${ takes > 1 ? 'is-on' : 'is-quiet' }` } aria-label={ `Versions to build: ${ takes }. Press to change.` }
+						title="Build two or three different takes side by side and keep one. Each take is a full run, so it costs that many times more."
+						onClick={ () => setTakes( takes >= 3 ? 1 : takes + 1 ) }>
+						<Icon name="view_column" small />{ 1 === takes ? '1 version' : `${ takes } variants` }
+					</button>
 					<span class="bd-grow" />
-					{ ! props.running && <span class="bd-caption">{ MOD } Enter to send</span> }
+					{ ! props.running && <span class="bd-caption">{ props.choosing ? 'Keep or discard the variants first' : `${ MOD } Enter to send` }</span> }
 					{ props.running
 						? <button class="bd-btn is-icon is-danger" aria-label="Stop" title="Stop" onClick={ props.onStop }><Icon name="stop" /></button>
-						: <button class="bd-btn is-primary is-icon" aria-label="Send" title="Send" disabled={ ! text.trim() } onClick={ () => void send() }><Icon name="arrow_upward" /></button> }
+						: <button class="bd-btn is-primary is-icon" aria-label="Send" title="Send" disabled={ ! text.trim() || props.choosing } onClick={ () => void send() }><Icon name="arrow_upward" /></button> }
 				</div>
 			</div>
 		</div>

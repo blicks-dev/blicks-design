@@ -9,7 +9,7 @@ export type SandboxState = { status: 'starting' | 'ready' | 'error'; error: stri
 export type PageRef = { id: string; block: string; text: string };
 
 export type ChatItem =
-	| { kind: 'user'; text: string; attachments?: string[]; refs?: PageRef[] }
+	| { kind: 'user'; text: string; attachments?: string[]; refs?: PageRef[]; variants?: number }
 	| { kind: 'assistant'; text: string }
 	| { kind: 'tool'; id: string; name: string; status: 'run' | 'ok' | 'err'; summary: string; detail?: string }
 	| { kind: 'error'; text: string };
@@ -26,6 +26,12 @@ export type Turn = {
 	seconds?: number;
 };
 
+/** One of several takes on the same request, built on a private copy of the page. */
+export type VariantOption = { n: number; postId: number; status: 'run' | 'ok' | 'err'; note: string; blockCount: number; previewUrl?: string | null };
+
+/** The takes waiting for the author to keep one. The page itself is untouched until then. */
+export type VariantSet = { prompt: string; at: string; options: VariantOption[] };
+
 export type Session = {
 	id: string;
 	siteId: string;
@@ -35,6 +41,7 @@ export type Session = {
 	sdkSessionId?: string;
 	items: ChatItem[];
 	turns: Turn[];
+	variants?: VariantSet | null;
 	createdAt: string;
 	updatedAt: string;
 };
@@ -57,6 +64,7 @@ export type PushEvent =
 	| { t: 'delta'; text: string }
 	| { t: 'status'; running: boolean }
 	| { t: 'turns'; turns: Turn[] }
+	| { t: 'variants'; variants: VariantSet | null }
 	| { t: 'reload' };
 
 export type PageRow = { id: number; title: string; status: string; restBase: string };

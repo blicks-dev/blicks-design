@@ -160,6 +160,23 @@ The page side is `wp/mu-plugins/blicks-design-picker.php`: one script, printed o
 preview link (and in the sandbox), that answers only the window framing it and only when that
 window is on this computer.
 
+## Variants
+
+The versions button in the composer cycles 1 version → 2 variants → 3 variants. With more than
+one, the request is built that many times at once, each on a private draft copy of the page, and
+the copies show side by side in place of the preview. Each takes a different direction: the
+request read directly, a bolder one, a quieter one.
+
+- **Keep this** writes that copy's layout onto the session's page as one turn, so Undo works.
+- **Discard all** leaves the page as it was.
+
+Either way the copies go to the site's trash. Each variant is a side branch of the conversation:
+it knows everything said so far, and what it did never joins the chat, only a short summary does.
+
+Every variant is a full agent run, so three variants cost about three times one build.
+Attachments are not carried into variants yet, and nothing else can be sent until the open
+variants are kept or discarded (`src/daemon/variants.ts`, `src/ui/Variants.tsx`).
+
 ## Send to a site
 
 **Send to site…** copies the open page to another saved site as a new draft and opens a session

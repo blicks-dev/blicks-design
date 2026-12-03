@@ -1,4 +1,4 @@
-import type { PageRef, PageRow, PreviewInfo, PushEvent, SandboxState, Session, SessionSummary, Site } from '../shared/types';
+import type { PageRef, PageRow, PreviewInfo, PushEvent, SandboxState, Session, SessionSummary, Site, VariantSet } from '../shared/types';
 
 const TOKEN = ( window as unknown as { __BD_TOKEN__: string } ).__BD_TOKEN__;
 
@@ -27,6 +27,10 @@ export const api = {
 	preview: ( id: string ) => call<PreviewInfo>( 'GET', `/sessions/${ id }/preview` ),
 	send: ( id: string, text: string, attachments: { name: string; data: string }[], refs: PageRef[] = [] ) => call( 'POST', `/sessions/${ id }/message`, { text, attachments, refs } ),
 	stop: ( id: string ) => call( 'POST', `/sessions/${ id }/stop` ),
+	variants: ( id: string, text: string, count: number, refs: PageRef[] = [] ) => call( 'POST', `/sessions/${ id }/variants`, { text, count, refs } ),
+	variantsNow: ( id: string ) => call<{ variants: VariantSet | null }>( 'GET', `/sessions/${ id }/variants` ),
+	keepVariant: ( id: string, n: number ) => call( 'POST', `/sessions/${ id }/variants-keep`, { n } ),
+	discardVariants: ( id: string ) => call( 'POST', `/sessions/${ id }/variants-discard` ),
 	undo: ( id: string, turn: number ) => call( 'POST', `/sessions/${ id }/undo`, { turn } ),
 	sendTo: ( id: string, input: { siteId: string; title: string } ) => call<{ session: Session; blockCount: number; localLinks: string[] }>( 'POST', `/sessions/${ id }/send`, input ),
 	publish: ( id: string ) => call<{ link: string }>( 'POST', `/sessions/${ id }/publish` ),

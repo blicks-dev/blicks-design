@@ -425,6 +425,20 @@ button.bd-badge:focus-visible { box-shadow: var(--shadow-focus); }
 .bd-stage.is-device { padding: 12px; }
 .bd-stage.is-device iframe { border-radius: var(--r-md); box-shadow: var(--shadow-window); }
 .bd-stage > .bd-fallback { padding: 24px; }
+
+/* ---------- Variants: the takes side by side, each a desktop page shrunk to fit ---------- */
+
+.bd-variants { display: flex; flex: 1 1 auto; min-height: 0; background: var(--plate); }
+.bd-variants-row { display: grid; flex: 1 1 auto; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); gap: 8px; min-height: 0; padding: 8px; }
+.bd-variant { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-radius: var(--r-lg); background: var(--paper); box-shadow: var(--shadow-frame); overflow: hidden; }
+.bd-variant-head { display: flex; flex: none; align-items: center; gap: 6px; height: 40px; padding: 0 6px; }
+.bd-variant-head .bd-btn.is-quiet { color: var(--ink); font-weight: 650; }
+.bd-variant-page { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; background: #ffffff; }
+.bd-variant-page iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; }
+.bd-variant-note { margin: auto; padding: 16px; max-width: 34ch; color: var(--ink-3); font: 400 13px/19px var(--sans); text-align: center; text-wrap: balance; }
+.bd-variant-note.is-err { color: var(--danger); }
+.bd-variant-foot { flex: none; padding: 8px 12px; overflow: hidden; color: var(--ink-2); font: 400 12px/16px var(--sans); text-overflow: ellipsis; white-space: nowrap; }
+
 .bd-fallback { display: grid; gap: 8px; justify-items: start; align-self: center; max-width: 46ch; }
 .bd-fallback b { font: 650 14px/20px var(--sans); }
 .bd-fallback p { color: var(--ink-2); font: 400 13px/19px var(--sans); }

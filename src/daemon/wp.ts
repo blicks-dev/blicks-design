@@ -49,6 +49,18 @@ export class Wp {
 		return { id: r.id, title, status: 'draft', restBase: 'pages' };
 	}
 
+	/** A private draft holding the same content as a page: somewhere to try a variant without touching it. */
+	async copyDraft( restBase: string, postId: number, title: string ): Promise<number> {
+		const from = await this.req( `/wp/v2/${ restBase }/${ postId }?context=edit&_fields=content` );
+		const made = await this.req( `/wp/v2/${ restBase }`, { method: 'POST', body: JSON.stringify( { title, status: 'draft', content: from.content.raw } ) } );
+		return made.id;
+	}
+
+	/** To the site's trash, not deleted: WordPress empties it by itself, and it can be fished out until then. */
+	async trash( restBase: string, postId: number ): Promise<void> {
+		await this.req( `/wp/v2/${ restBase }/${ postId }`, { method: 'DELETE' } );
+	}
+
 	/** Puts back the content a revision holds. That content was on the page before, so it is not re-validated. */
 	async restore( restBase: string, postId: number, revisionId: number ): Promise<void> {
 		const rev = await this.req( `/wp/v2/${ restBase }/${ postId }/revisions/${ revisionId }?context=edit&_fields=content` );

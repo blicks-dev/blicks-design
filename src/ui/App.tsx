@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import type { ChatItem, PageRef, PageRow, PreviewInfo, SandboxState, Session, SessionSummary, Site, Turn } from '../shared/types';
+import type { ChatItem, PageRef, PageRow, VariantSet, PreviewInfo, SandboxState, Session, SessionSummary, Site, Turn } from '../shared/types';
 import { api } from './api';
 import { Chat } from './Chat';
 import { Icon } from './icons';
@@ -30,6 +30,8 @@ export function App() {
 	const [ notice, setNotice ] = useState( '' );
 	const [ sandbox, setSandbox ] = useState<SandboxState | null>( null );
 	const [ refs, setRefs ] = useState<PageRef[]>( [] );
+	const [ variants, setVariants ] = useState<VariantSet | null>( null );
+	const [ keeping, setKeeping ] = useState( 0 );
 	const [ collapsed, setCollapsed ] = useState( () => {
 		try {
 			return '1' === localStorage.getItem( FOLDED );
@@ -82,6 +84,14 @@ export function App() {
 		}
 	}, [] );
 
+	/** The variants with a fresh link each: the links are short-lived, like the preview's. */
+	const showVariants = useCallback( async ( id: string ) => {
+		try {
+			const now = await api.variantsNow( id );
+			setVariants( ( current ) => current && now.variants ? now.variants : current );
+		} catch { /* the board still shows their state, without pictures */ }
+	}, [] );
+
 	const open = useCallback( ( id: string ) => {
 		close.current();
 		setSession( null );
@@ -90,6 +100,7 @@ export function App() {
 		setStreaming( '' );
 		setInfo( null );
 		setRefs( [] );
+		setVariants( null );
 		close.current = api.listen( id, ( event ) => {
 			switch ( event.t ) {
 				case 'hello':
@@ -98,6 +109,17 @@ export function App() {
 					setItems( event.session.items );
 					setTurns( event.session.turns );
 					setRunning( event.running );
+					setVariants( event.session.variants ?? null );
+					if ( event.session.variants ) {
+						void showVariants( id );
+					}
+					break;
+				case 'variants':
+					setVariants( event.variants );
+					// The event carries no links; ask for fresh ones once there is something to look at.
+					if ( event.variants?.options.some( ( o ) => 'ok' === o.status ) ) {
+						void showVariants( id );
+					}
 					break;
 				case 'item':
 					setItems( ( prev ) => {
@@ -131,7 +153,7 @@ export function App() {
 		} );
 		localStorage.setItem( LAST, id );
 		void loadPreview( id );
-	}, [ loadPreview, refresh ] );
+	}, [ loadPreview, refresh, showVariants ] );
 
 	useEffect( () => {
 		void refresh().then( ( state ) => {
@@ -227,8 +249,13 @@ export function App() {
 						{ session ? (
 							<Chat items={ items } streaming={ streaming } running={ running } startedAt={ startedAt }
 								refs={ refs } onRemoveRef={ ( id ) => setRefs( refs.filter( ( r ) => r.id !== id ) ) }
-								onSend={ async ( text, files ) => {
-									await api.send( session.id, text, files, refs );
+								choosing={ null !== variants && ! running }
+								onSend={ async ( text, files, takes ) => {
+									if ( takes > 1 ) {
+										await api.variants( session.id, text, takes, refs );
+									} else {
+										await api.send( session.id, text, files, refs );
+									}
 									setRefs( [] );
 								} }
 								onStop={ () => void api.stop( session.id ) } />
@@ -276,6 +303,13 @@ export function App() {
 							<button class="bd-btn is-quiet is-icon" aria-label="Send to another site" title="Send to another site" disabled={ running } onClick={ () => setDialog( 'send' ) }><Icon name="ios_share" /></button>
 							<button class="bd-btn is-primary" disabled={ running } onClick={ () => setDialog( 'publish' ) }>Publish</button>
 						</> }
+						variants={ variants }
+						keeping={ keeping }
+						onKeep={ ( n ) => {
+							setKeeping( n );
+							void api.keepVariant( session.id, n ).catch( ( err ) => setNotice( ( err as Error ).message ) ).finally( () => setKeeping( 0 ) );
+						} }
+						onDiscard={ () => void api.discardVariants( session.id ).catch( ( err ) => setNotice( ( err as Error ).message ) ) }
 						onPick={ ( ref ) => setRefs( ( prev ) => [ ...prev.filter( ( r ) => r.id !== ref.id ), ref ].slice( -8 ) ) }
 						onReload={ () => void loadPreview( session.id ) }
 						onUndo={ ( turn ) => void api.undo( session.id, turn ).catch( ( err ) => setNotice( ( err as Error ).message ) ) } />

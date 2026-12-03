@@ -15,8 +15,9 @@ import { Sandbox, SANDBOX_ID } from './sandbox';
 import { catalogFor } from './catalog';
 import { checkPage, closeBrowser } from './check';
 import { viewPage } from './view';
+import { applyVariant, variantCount, variantPrompt, variantsSummary } from './variants';
 import { cleanRefs, refsNote } from './refs';
-import type { PageRef, Site } from '../shared/types';
+import type { PageRef, Site, VariantOption, VariantSet } from '../shared/types';
 
 const HERE = dirname( fileURLToPath( import.meta.url ) );
 const PORT = Number( process.env.BLICKS_DESIGN_PORT ) || 4319;
@@ -245,6 +246,142 @@ async function startTurn( session: Session, text: string, files: { name: string;
 	} );
 }
 
+/** The set as the browser needs it: each finished variant with a fresh, short-lived link to look at it. */
+async function variantsView( session: Session ): Promise<VariantSet | null> {
+	const set = session.variants;
+	if ( ! set ) {
+		return null;
+	}
+	const { wp } = wpFor( session.siteId );
+	const options = await Promise.all( set.options.map( async ( o ) => ( {
+		...o,
+		previewUrl: 'ok' === o.status ? ( await wp.preview( o.postId ).catch( () => null ) )?.previewUrl ?? null : null,
+	} ) ) );
+	return { ...set, options };
+}
+
+/**
+ * Forgets the set and throws the private copies away. The board closes at once; the copies go to
+ * the site's trash behind it, which on a slow site takes a few seconds nobody needs to wait for.
+ */
+function dropVariants( session: Session ): void {
+	const set = session.variants;
+	if ( ! set ) {
+		return;
+	}
+	const { wp } = wpFor( session.siteId );
+	session.variants = null;
+	sessions.save( session );
+	push( session.id, { t: 'variants', variants: null } );
+	void Promise.all( set.options.map( ( o ) => wp.trash( session.restBase, o.postId ).catch( () => {} ) ) );
+}
+
+/**
+ * Builds several takes on one request at once, each on its own private copy of the page. The
+ * page is not written until the author keeps one.
+ */
+async function startVariants( session: Session, text: string, count: number, refs: PageRef[] ): Promise<void> {
+	const entry = room( session.id );
+	if ( entry.abort ) {
+		throw new HttpError( 409, 'The agent is still working on the last message.' );
+	}
+	if ( session.variants ) {
+		throw new HttpError( 409, 'Keep or discard the variants in the preview first.' );
+	}
+	const site = siteOf( session.siteId );
+	if ( ! site ) {
+		throw new HttpError( 404, 'That site is no longer saved.' );
+	}
+	const password = passwordOf( site.id );
+	const wp = new Wp( site, password );
+	const workDir = sessions.workDir( session.id );
+	const abort = new AbortController();
+	entry.abort = abort;
+
+	const add = ( item: ChatItem ) => {
+		session.items.push( item );
+		push( session.id, { t: 'item', index: session.items.length - 1, item } );
+	};
+	add( { kind: 'user', text, variants: count, ...( refs.length ? { refs } : {} ) } );
+	push( session.id, { t: 'status', running: true } );
+
+	const set: VariantSet = { prompt: text, at: new Date().toISOString(), options: [] };
+	const tell = () => {
+		sessions.save( session );
+		push( session.id, { t: 'variants', variants: set } );
+	};
+	try {
+		for ( let n = 1; n <= count; n++ ) {
+			set.options.push( { n, postId: await wp.copyDraft( session.restBase, session.postId, `${ session.title } — variant ${ n }` ), status: 'run', note: '', blockCount: 0 } );
+		}
+	} catch ( e ) {
+		await Promise.all( set.options.map( ( o ) => wp.trash( session.restBase, o.postId ).catch( () => {} ) ) );
+		entry.abort = null;
+		add( { kind: 'error', text: `The variants could not be started: ${ ( e as Error ).message }` } );
+		sessions.save( session );
+		push( session.id, { t: 'status', running: false } );
+		return;
+	}
+	session.variants = set;
+	tell();
+
+	const request = [ text, refsNote( refs ) ].filter( Boolean ).join( '\n\n' );
+	const build = async ( option: VariantOption, rules: string ) => {
+		let wrote = false;
+		let failure = '';
+		let checks = 0;
+		let views = 0;
+		const label = `variant-${ option.n }-${ Date.now() }`;
+		await runTurn( {
+			session: { ...session, postId: option.postId, title: `${ session.title } — variant ${ option.n }` },
+			site, password, rules, workDir, abort, fork: true,
+			prompt: variantPrompt( request, option.n, count ),
+			check: async () => {
+				const [ preview, login ] = await Promise.all( [ wp.preview( option.postId ), wp.editorLink( option.postId ) ] );
+				return checkPage( { previewUrl: preview.previewUrl, editorUrl: login, shotsDir: join( workDir, 'shots' ), label: `${ label }-check-${ ++checks }` } );
+			},
+			view: async ( url, phone ) => {
+				if ( views >= 6 ) {
+					throw new Error( 'Six pages have been opened this turn already; work from those.' );
+				}
+				return viewPage( { url, phone, siteUrl: site.url, shotsDir: join( workDir, 'shots' ), label: `${ label }-view-${ ++views }` } );
+			},
+			onEvent: ( event ) => {
+				// A variant is a side branch: nothing it says or does joins the session's own conversation.
+				if ( 'assistant' === event.t ) {
+					option.note = event.text.replace( /\s+/g, ' ' ).trim().slice( 0, 400 );
+				} else if ( 'tool_result' === event.t && event.wrote ) {
+					wrote = true;
+					option.blockCount = event.wrote.blockCount;
+					tell();
+				} else if ( 'done' === event.t && ! event.ok ) {
+					failure = event.error ?? 'The run failed.';
+				}
+			},
+		} );
+		option.status = wrote && ! failure ? 'ok' : 'err';
+		if ( 'err' === option.status ) {
+			option.note = failure || 'It finished without writing anything.';
+		}
+		tell();
+	};
+	void catalogFor( site, password )
+		.then( ( catalog ) => Promise.all( set.options.map( ( o ) => build( o, catalog ? `${ RULES }\n\n---\n\n${ catalog }` : RULES ) ) ) )
+		.catch( ( e ) => add( { kind: 'error', text: ( e as Error ).message } ) )
+		.finally( () => {
+			for ( const o of set.options ) {
+				if ( 'run' === o.status ) {
+					o.status = 'err';
+					o.note = 'Stopped.';
+				}
+			}
+			add( { kind: 'assistant', text: variantsSummary( set ) } );
+			tell();
+			entry.abort = null;
+			push( session.id, { t: 'status', running: false } );
+		} );
+}
+
 async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promise<void> {
 	const path = url.pathname.replace( /^\/api/, '' );
 	const method = req.method ?? 'GET';
@@ -294,7 +431,7 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			: await wp.createDraft( String( b.title ?? '' ).trim() || 'Untitled page' );
 		return json( res, 200, { session: sessions.create( { siteId, postId: page.id, restBase: page.restBase, title: page.title } ) } );
 	}
-	if ( ( m = path.match( /^\/sessions\/([\w-]+)(?:\/(\w+))?$/ ) ) ) {
+	if ( ( m = path.match( /^\/sessions\/([\w-]+)(?:\/([\w-]+))?$/ ) ) ) {
 		const session = need( m[ 1 ] );
 		const action = m[ 2 ] ?? '';
 		if ( 'GET' === method && 'events' === action ) {
@@ -323,6 +460,48 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			}
 			await startTurn( session, text, Array.isArray( b.attachments ) ? b.attachments : [], cleanRefs( b.refs ) );
 			return json( res, 202, { ok: true } );
+		}
+		if ( 'POST' === method && 'variants' === action ) {
+			const b = await body( req );
+			const text = String( b.text ?? '' ).trim();
+			if ( ! text ) {
+				throw new HttpError( 400, 'Say what to build or change.' );
+			}
+			await startVariants( session, text, variantCount( b.count ), cleanRefs( b.refs ) );
+			return json( res, 202, { ok: true } );
+		}
+		if ( 'GET' === method && 'variants' === action ) {
+			return json( res, 200, { variants: await variantsView( session ) } );
+		}
+		if ( 'POST' === method && 'variants-keep' === action ) {
+			const set = session.variants;
+			const wanted = Number( ( await body( req ) ).n );
+			const option = set?.options.find( ( o ) => o.n === wanted );
+			if ( ! set || ! option || 'ok' !== option.status ) {
+				throw new HttpError( 404, 'That variant is not there to keep.' );
+			}
+			if ( room( session.id ).abort ) {
+				throw new HttpError( 409, 'The agent is still working.' );
+			}
+			const site = siteOf( session.siteId );
+			if ( ! site ) {
+				throw new HttpError( 404, 'That site is no longer saved.' );
+			}
+			const wrote = await applyVariant( site, passwordOf( site.id ), option.postId, session.postId );
+			session.turns.push( { n: session.turns.length + 1, prompt: `${ set.prompt } (variant ${ option.n } of ${ set.options.length })`, at: new Date().toISOString(), ...wrote } );
+			session.items.push( { kind: 'assistant', text: `Variant ${ option.n } is on the page now. The others are gone; undo is in the turns menu.` } );
+			push( session.id, { t: 'item', index: session.items.length - 1, item: session.items[ session.items.length - 1 ] } );
+			dropVariants( session );
+			push( session.id, { t: 'turns', turns: session.turns } );
+			push( session.id, { t: 'reload' } );
+			return json( res, 200, { ok: true } );
+		}
+		if ( 'POST' === method && 'variants-discard' === action ) {
+			if ( room( session.id ).abort ) {
+				throw new HttpError( 409, 'Stop the agent first.' );
+			}
+			dropVariants( session );
+			return json( res, 200, { ok: true } );
 		}
 		if ( 'POST' === method && 'stop' === action ) {
 			room( session.id ).abort?.abort();

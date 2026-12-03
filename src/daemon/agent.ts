@@ -48,6 +48,8 @@ export type TurnInput = {
 	check: () => Promise<CheckResult>;
 	/** A picture of another page: one of the site's own, or a public one elsewhere. */
 	view: ( url: string, phone: boolean ) => Promise<ViewResult>;
+	/** Carry on from the session's conversation without adding to it: a variant's side branch. */
+	fork?: boolean;
 	onEvent: ( event: AgentEvent ) => void;
 };
 
@@ -127,6 +129,7 @@ export async function runTurn( input: TurnInput ): Promise<void> {
 			options: {
 				cwd: workDir,
 				resume: session.sdkSessionId,
+				forkSession: Boolean( input.fork && session.sdkSessionId ),
 				includePartialMessages: true,
 				abortController: input.abort,
 				// None of the user's own Claude Code settings, hooks, plugins or MCP servers.
