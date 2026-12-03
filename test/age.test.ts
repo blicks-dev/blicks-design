@@ -11,3 +11,15 @@ describe( 'age', () => {
 		expect( age( 'not a date', now ) ).toBe( '' );
 	} );
 } );
+
+import { clampWidth } from '../src/ui/width';
+
+describe( 'clampWidth', () => {
+	it( 'keeps the chat readable and the site visible', () => {
+		expect( clampWidth( 100, 1440 ) ).toBe( 280 );
+		expect( clampWidth( 420, 1440 ) ).toBe( 420 );
+		expect( clampWidth( 2000, 1440 ) ).toBe( 720 );
+		expect( clampWidth( 700, 1000 ) ).toBe( 600 );
+		expect( clampWidth( 400, 300 ) ).toBe( 280 );
+	} );
+} );

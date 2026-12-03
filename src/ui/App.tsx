@@ -4,11 +4,13 @@ import { api } from './api';
 import { Chat } from './Chat';
 import { Icon } from './icons';
 import { Switcher } from './Switcher';
+import { clampWidth, DEFAULT_WIDTH, MIN_WIDTH } from './width';
 import { Preview } from './Preview';
 import { AddSite, ConfirmPublish, NewSession, SendToSite } from './Dialogs';
 
 const LAST = 'blicks-design:last-session';
 const FOLDED = 'blicks-design:chat-folded';
+const WIDTH = 'blicks-design:chat-width';
 
 export function App() {
 	const [ sites, setSites ] = useState<Site[]>( [] );
@@ -35,6 +37,23 @@ export function App() {
 			return false;
 		}
 	} );
+	const [ sideWidth, setSideWidth ] = useState( () => {
+		try {
+			// The width asked for, as it was left. The stylesheet holds it to what the window allows, so a
+			// narrow window never shrinks what is remembered.
+			return Number( localStorage.getItem( WIDTH ) ) || DEFAULT_WIDTH;
+		} catch {
+			return DEFAULT_WIDTH;
+		}
+	} );
+	const [ dragging, setDragging ] = useState( false );
+	const resize = ( px: number ) => {
+		const next = clampWidth( px, window.innerWidth );
+		setSideWidth( next );
+		try {
+			localStorage.setItem( WIDTH, String( next ) );
+		} catch { /* not remembered, still resized */ }
+	};
 	/** Hiding the chat is a convenience, remembered where it can be. */
 	const fold = ( on: boolean ) => {
 		setCollapsed( on );
@@ -199,7 +218,7 @@ export function App() {
 					<button class="bd-btn is-quiet is-icon is-sm" aria-label="Dismiss" onClick={ () => setNotice( '' ) }><Icon name="close" small /></button>
 				</div>
 			) : <div /> }
-			<div class={ `bd-body${ collapsed ? ' is-wide' : '' }` }>
+			<div class={ `bd-body${ collapsed ? ' is-wide' : '' }${ dragging ? ' is-dragging' : '' }` } style={ { '--side': `${ sideWidth }px` } }>
 				{ ! collapsed && (
 					<aside class="bd-panel bd-side" aria-label="Chat">
 						<Switcher sites={ sites } site={ site } sessions={ list } current={ session?.id ?? '' } sandbox={ sandbox }
@@ -216,6 +235,26 @@ export function App() {
 						) : (
 							<p class="bd-empty">{ site ? `No session is open on ${ site.name }.` : 'Add a site to start.' }</p>
 						) }
+						{ /* The pointer is captured while dragging, so the preview frame cannot swallow the moves. */ }
+						<div class="bd-resize" role="separator" tabIndex={ 0 } aria-orientation="vertical" aria-label="Resize the chat"
+							aria-valuemin={ MIN_WIDTH } aria-valuemax={ clampWidth( 9999, window.innerWidth ) } aria-valuenow={ sideWidth }
+							title="Drag to resize. Double-click to reset."
+							onPointerDown={ ( e ) => {
+								e.preventDefault();
+								( e.currentTarget as HTMLElement ).setPointerCapture( e.pointerId );
+								setDragging( true );
+							} }
+							onPointerMove={ ( e ) => dragging && resize( e.clientX ) }
+							onPointerUp={ () => setDragging( false ) }
+							onPointerCancel={ () => setDragging( false ) }
+							onDblClick={ () => resize( DEFAULT_WIDTH ) }
+							onKeyDown={ ( e ) => {
+								const step = 'ArrowLeft' === e.key ? -16 : 'ArrowRight' === e.key ? 16 : 0;
+								if ( step ) {
+									e.preventDefault();
+									resize( sideWidth + step );
+								}
+							} } />
 					</aside>
 				) }
 				{ session ? (

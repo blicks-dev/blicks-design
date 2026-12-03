@@ -213,7 +213,14 @@ button.bd-badge:focus-visible { box-shadow: var(--shadow-focus); }
 }
 .bd-notice span { overflow-wrap: anywhere; }
 
-.bd-body { display: grid; grid-template-columns: minmax(320px, 400px) minmax(0, 1fr); min-height: 0; }
+.bd-body { display: grid; grid-template-columns: clamp(280px, var(--side, 380px), max(280px, 60vw)) minmax(0, 1fr); min-height: 0; }
+.bd-body.is-dragging { cursor: col-resize; user-select: none; }
+.bd-body.is-dragging iframe { pointer-events: none; }
+
+/* The edge between chat and site: invisible until it is pointed at, held or focused. */
+.bd-resize { position: absolute; top: 0; right: 0; bottom: 0; z-index: 4; width: 9px; cursor: col-resize; touch-action: none; }
+.bd-resize::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: 2px; background: transparent; }
+.bd-resize:hover::after, .bd-resize:focus-visible::after, .bd-body.is-dragging .bd-resize::after { background: var(--brand); }
 .bd-body.is-wide { grid-template-columns: minmax(0, 1fr); }
 /* No cards: the chat sits on the window itself, and the site runs to the window's edge. */
 .bd-panel { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
@@ -296,6 +303,9 @@ button.bd-badge:focus-visible { box-shadow: var(--shadow-focus); }
 
 /* ---------- Chat ---------- */
 
+/* The chat scrolls without showing a bar: the column is narrow and the bar says nothing new. */
+.bd-msgs, .bd-composer textarea, .bd-pop-list { scrollbar-width: none; }
+.bd-msgs::-webkit-scrollbar, .bd-composer textarea::-webkit-scrollbar, .bd-pop-list::-webkit-scrollbar { display: none; }
 .bd-chat { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
 .bd-msgs { display: flex; flex: 1 1 auto; flex-direction: column; gap: 12px; min-height: 0; padding: 8px 16px 16px; overflow-y: auto; }
 .bd-empty { margin: auto; padding: 16px; max-width: 30ch; color: var(--ink-3); text-align: center; text-wrap: balance; }
@@ -444,6 +454,7 @@ button.bd-badge:focus-visible { box-shadow: var(--shadow-focus); }
 	.bd { height: auto; min-height: 100%; }
 	.bd-body { grid-template-columns: minmax(0, 1fr); }
 	.bd-panel { min-height: 70vh; }
+	.bd-resize { display: none; }
 }
 
 /* ---------- Motion: only when it is welcome ---------- */
@@ -454,6 +465,7 @@ button.bd-badge:focus-visible { box-shadow: var(--shadow-focus); }
 	.bd-scrim { animation: bd-fade 200ms var(--ease); }
 	.bd-ms.is-spin { animation: bd-spin 900ms linear infinite; }
 	.bd-stage iframe { transition: width 200ms var(--ease); }
+	.bd-resize::after { transition: background-color 120ms var(--ease); }
 }
 
 @keyframes bd-in { from { opacity: 0; transform: translateY(6px) scale(.985); } }
