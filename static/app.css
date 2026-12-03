@@ -492,3 +492,6 @@ button.bd-badge:focus-visible { box-shadow: var(--shadow-focus); }
 @keyframes bd-in { from { opacity: 0; transform: translateY(6px) scale(.985); } }
 @keyframes bd-fade { from { opacity: 0; } }
 @keyframes bd-spin { to { transform: rotate(360deg); } }
+
+/* A file dragged over the chat: the composer says it will take it. */
+.bd-chat.is-drop .bd-composer { outline: 2px dashed var(--brand); outline-offset: -2px; }

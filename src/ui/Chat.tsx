@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ChatItem, PageRef } from '../shared/types';
-import { fileToBase64 } from './api';
+import { prepare } from './attach';
+import { isSlice, uniqueName } from './slices';
 import { Icon } from './icons';
 import { Markdown } from './Markdown';
 
@@ -33,7 +34,7 @@ function Item( { item }: { item: ChatItem } ) {
 				<div class="bd-files">
 					{ item.variants && <span class="bd-badge"><Icon name="view_column" />{ item.variants } variants</span> }
 					{ item.refs?.map( ( r ) => <span class="bd-badge" title={ r.text }><Icon name="arrow_selector_tool" />{ refLabel( r ) }</span> ) }
-					{ item.attachments?.map( ( a ) => <span class="bd-badge"><Icon name="attach_file" />{ a.replace( 'attachments/', '' ) }</span> ) }
+					{ item.attachments?.filter( ( a ) => ! isSlice( a ) ).map( ( a ) => <span class="bd-badge"><Icon name="attach_file" />{ a.replace( 'attachments/', '' ) }</span> ) }
 				</div>
 			) : null }
 		</div>
@@ -59,6 +60,16 @@ export function Chat( props: {
 	const [ error, setError ] = useState( '' );
 	const [ takes, setTakes ] = useState( 1 );
 	const [ now, setNow ] = useState( Date.now() );
+	const [ over, setOver ] = useState( false );
+	// Pasted pictures are all called `image.png`: give each its own name so none overwrites another.
+	const attach = ( added: File[] ) => setFiles( ( had ) => {
+		const next = [ ...had ];
+		for ( const file of added ) {
+			const name = uniqueName( 'image.png' === file.name ? 'pasted.png' : file.name, next.map( ( f ) => f.name ) );
+			next.push( name === file.name ? file : new File( [ file ], name, { type: file.type } ) );
+		}
+		return next;
+	} );
 	const end = useRef<HTMLDivElement>( null );
 	const picker = useRef<HTMLInputElement>( null );
 
@@ -81,7 +92,7 @@ export function Chat( props: {
 		}
 		setError( '' );
 		try {
-			await props.onSend( text, await Promise.all( files.map( fileToBase64 ) ), props.single ? 1 : takes );
+			await props.onSend( text, ( await Promise.all( files.map( prepare ) ) ).flat(), props.single ? 1 : takes );
 			setText( '' );
 			setFiles( [] );
 			setTakes( 1 );
@@ -91,10 +102,22 @@ export function Chat( props: {
 	};
 
 	return (
-		<div class="bd-chat">
+		<div class={ `bd-chat${ over ? ' is-drop' : '' }` }
+			onDragOver={ ( e ) => {
+				if ( e.dataTransfer?.types.includes( 'Files' ) ) {
+					e.preventDefault();
+					setOver( true );
+				}
+			} }
+			onDragLeave={ ( e ) => e.currentTarget === e.target && setOver( false ) }
+			onDrop={ ( e ) => {
+				e.preventDefault();
+				setOver( false );
+				attach( Array.from( e.dataTransfer?.files ?? [] ) );
+			} }>
 			<div class="bd-msgs">
 				{ 0 === props.items.length && ! props.streaming && (
-					<p class="bd-empty">Describe the page you want, or attach a mock-up or screenshot.</p>
+					<p class="bd-empty">Describe the page you want, or paste or drop a screenshot or mock-up to build from.</p>
 				) }
 				{ props.items.map( ( item ) => <Item item={ item } /> ) }
 				{ props.streaming && <div class="bd-msg is-assistant"><Markdown source={ props.streaming } /></div> }
@@ -123,6 +146,13 @@ export function Chat( props: {
 				) }
 				<textarea value={ text } placeholder="Describe a change…" aria-label="Message"
 					onInput={ ( e ) => setText( ( e.target as HTMLTextAreaElement ).value ) }
+					onPaste={ ( e ) => {
+						const pasted = Array.from( e.clipboardData?.files ?? [] );
+						if ( pasted.length ) {
+							e.preventDefault();
+							attach( pasted );
+						}
+					} }
 					onKeyDown={ ( e ) => {
 						if ( 'Enter' === e.key && ( e.metaKey || e.ctrlKey ) ) {
 							e.preventDefault();
@@ -134,10 +164,10 @@ export function Chat( props: {
 					<input ref={ picker } type="file" accept="image/*,.html,.json,.css,.md,.txt" multiple hidden
 						onChange={ ( e ) => {
 							const input = e.target as HTMLInputElement;
-							setFiles( [ ...files, ...Array.from( input.files ?? [] ) ] );
+							attach( Array.from( input.files ?? [] ) );
 							input.value = '';
 						} } />
-					<button class="bd-btn is-quiet is-icon" aria-label="Attach a file" title="Attach a file" onClick={ () => picker.current?.click() }>
+					<button class="bd-btn is-quiet is-icon" aria-label="Attach a file" title="Attach a file. You can also paste or drop a screenshot." onClick={ () => picker.current?.click() }>
 						<Icon name="attach_file" />
 					</button>
 					{ ! props.single && <button class={ `bd-btn is-sm ${ takes > 1 ? 'is-on' : 'is-quiet' }` } aria-label={ `Versions to build: ${ takes }. Press to change.` }

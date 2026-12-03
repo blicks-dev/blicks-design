@@ -177,6 +177,22 @@ Every variant is a full agent run, so three variants cost about three times one 
 Attachments are not carried into variants yet, and nothing else can be sent until the open
 variants are kept or discarded (`src/daemon/variants.ts`, `src/ui/Variants.tsx`).
 
+## Build from a screenshot
+
+Paste a screenshot into the message box (⌘V), drop an image onto the chat, or use the paperclip,
+then say "build this". The agent reads the picture, builds its layout in the site's own design
+system, and after its usual check compares its result with the picture section by section and
+fixes real layout differences, within the same two fix rounds as any turn.
+
+A tall picture (more than 1.6 times as high as wide) is also cut, in the browser, into up to
+eight overlapping screen-height pieces, so each section reaches the agent at a size it can read
+(`src/ui/slices.ts`, `src/ui/attach.ts`). The chat shows the one file you sent, not the pieces.
+
+It is a rebuild, not a copy: colours, fonts and spacing snap to the site's tokens; images become
+empty placeholders (nothing is uploaded); carousels, tabs and toggles are built as their still
+state. From your own mock-up it uses your words; from someone else's page, only the structure.
+Not carried into variants yet.
+
 ## Headers, footers and templates
 
 **New session** lists more than pages: the theme's template parts (header, footer, others) and
@@ -232,7 +248,7 @@ counts the links that still point at the old site. Blocks from another plugin ar
 - Pointing at a block needs the picker script in the page. The sandbox has it; on another site,
   copy `wp/mu-plugins/blicks-design-picker.php` into its `wp-content/mu-plugins/`. Without it the
   pointer button stays off.
-- Not built yet: copying media along with a sent page, building from an Open Design template.
+- Not built yet: showing the reference picture beside the result, taking the screenshot of an address for you, copying media along with a sent page, building from an Open Design template.
 
 ## Licence
 

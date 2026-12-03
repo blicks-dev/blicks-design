@@ -222,6 +222,7 @@ async function startTurn( session: Session, text: string, files: { name: string;
 		text,
 		refsNote( refs ),
 		attachments.length ? `Attached (read each with the Read tool before building): ${ attachments.join( ', ' ) }` : '',
+		attachments.some( ( a ) => /-part-\d+-of-\d+\.jpg$/.test( a ) ) ? 'Files named "…-part-N-of-M.jpg" are one tall picture cut from top to bottom into overlapping pieces: read them in order. The uncut file is the same picture, small: use it for the order of the sections, the pieces for what is in them. Follow "Building from a picture".' : '',
 	].filter( Boolean ).join( '\n\n' );
 
 	session.items.push( { kind: 'user', text, attachments, ...( refs.length ? { refs } : {} ) } );
