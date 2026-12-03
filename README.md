@@ -195,8 +195,10 @@ Not carried into variants yet.
 
 ## Headers, footers and templates
 
-**New session** lists more than pages: the theme's template parts (header, footer, others) and
-its templates sit in the same menu, on a block theme, for an account that may edit the theme.
+**New session** has three tabs at the top: **Page**, **Header or footer** and **Template**, each
+with how many the site has. The middle tab lists the theme's template parts by area (headers,
+footers, other parts) and opens on the first header. Both need a block theme and an account that
+may edit the theme.
 
 These have no draft. A session on one is marked **Live**: each write is on the site at once, on
 every page that uses it, and Undo in the turns menu puts the earlier version back. So there is no

@@ -134,13 +134,35 @@ export function AddSite( props: { onClose: () => void; onAdded: ( site: { id: st
 	);
 }
 
+type Kind = 'pages' | 'template-parts' | 'templates';
+
+const KINDS: { kind: Kind; label: string }[] = [
+	{ kind: 'pages', label: 'Page' },
+	{ kind: 'template-parts', label: 'Header or footer' },
+	{ kind: 'templates', label: 'Template' },
+];
+
+/** Parts sorted the way a theme thinks of them: headers, then footers, then the rest. */
+const AREAS: { area: string; label: string }[] = [
+	{ area: 'header', label: 'Headers' },
+	{ area: 'footer', label: 'Footers' },
+	{ area: '', label: 'Other parts' },
+];
+
 export function NewSession( props: { site: Site; pages: PageRow[] | null; onClose: () => void; onCreate: ( input: { postId?: number; title: string; restBase?: string; restId?: string } ) => Promise<void> } ) {
+	const [ kind, setKind ] = useState<Kind>( 'pages' );
 	const [ pick, setPick ] = useState( 'new' );
 	const [ title, setTitle ] = useState( 'Untitled page' );
 	const [ busy, setBusy ] = useState( false );
 	const [ error, setError ] = useState( '' );
+	const key = ( p: PageRow ) => p.restId ? `${ p.restBase }:${ p.restId }` : String( p.id );
+	const of = ( restBase: string ) => props.pages?.filter( ( p ) => p.restBase === restBase ) ?? [];
+	const picked = props.pages?.find( ( p ) => key( p ) === pick );
 	const create = async ( e: Event ) => {
 		e.preventDefault();
+		if ( 'pages' !== kind && ! picked ) {
+			return;
+		}
 		setBusy( true );
 		try {
 			await props.onCreate( ! picked ? { title } : picked.restId ? { title: picked.title, restBase: picked.restBase, restId: picked.restId } : { postId: picked.id, title: picked.title } );
@@ -149,39 +171,66 @@ export function NewSession( props: { site: Site; pages: PageRow[] | null; onClos
 			setBusy( false );
 		}
 	};
-	const key = ( p: PageRow ) => p.restId ? `${ p.restBase }:${ p.restId }` : String( p.id );
-	const picked = props.pages?.find( ( p ) => key( p ) === pick );
-	const of = ( restBase: string ) => props.pages?.filter( ( p ) => p.restBase === restBase ) ?? [];
-	const group = ( label: string, rows: PageRow[] ) => rows.length > 0 && (
-		<optgroup label={ label }>
-			{ rows.map( ( p ) => <option value={ key( p ) }>{ p.title } ({ p.restId ? p.status : `${ p.status } #${ p.id }` })</option> ) }
-		</optgroup>
-	);
+	const choose = ( next: Kind ) => {
+		setKind( next );
+		setError( '' );
+		// A page session starts on a new draft; the others on their first item (the header, usually).
+		const parts = of( 'template-parts' );
+		const first = 'pages' === next ? null : 'template-parts' === next ? parts.find( ( p ) => 'header' === p.area ) ?? parts[ 0 ] : of( next )[ 0 ];
+		setPick( first ? key( first ) : 'new' );
+	};
+	const option = ( p: PageRow ) => <option value={ key( p ) }>{ p.restId ? p.title : `${ p.title } (${ p.status } #${ p.id })` }</option>;
+	const parts = of( 'template-parts' );
+	const inArea = ( area: string ) => parts.filter( ( p ) => area ? p.area === area : ! AREAS.some( ( a ) => a.area && a.area === p.area ) );
+	const live = 'pages' !== kind;
 	return (
 		<Dialog title={ `New session on ${ props.site.name }` } onClose={ props.onClose }>
 			<form onSubmit={ create }>
-				<label class="bd-label">
-					What to work on
-					<select class="bd-fld" value={ pick } onChange={ ( e ) => setPick( ( e.target as HTMLSelectElement ).value ) }>
-						<option value="new">New draft page</option>
-						{ group( 'Pages', of( 'pages' ) ) }
-						{ group( 'Headers, footers and other parts', of( 'template-parts' ) ) }
-						{ group( 'Templates', of( 'templates' ) ) }
-					</select>
-				</label>
-				{ 'new' === pick && (
+				<div class="bd-seg bd-kinds" role="group" aria-label="What to work on">
+					{ KINDS.map( ( k ) => (
+						<button type="button" aria-pressed={ kind === k.kind } onClick={ () => choose( k.kind ) }>
+							{ k.label }{ 'pages' !== k.kind && props.pages && <span class="bd-count">{ of( k.kind ).length }</span> }
+						</button>
+					) ) }
+				</div>
+				{ null === props.pages && <p class="bd-note">Loading what the site has…</p> }
+				{ props.pages && 'pages' === kind && (
+					<label class="bd-label">
+						Page
+						<select class="bd-fld" value={ pick } onChange={ ( e ) => setPick( ( e.target as HTMLSelectElement ).value ) }>
+							<option value="new">New draft page</option>
+							{ of( 'pages' ).map( option ) }
+						</select>
+					</label>
+				) }
+				{ props.pages && 'template-parts' === kind && ( parts.length > 0 ? (
+					<label class="bd-label">
+						Part
+						<select class="bd-fld" value={ pick } onChange={ ( e ) => setPick( ( e.target as HTMLSelectElement ).value ) }>
+							{ AREAS.map( ( a ) => inArea( a.area ).length > 0 && <optgroup label={ a.label }>{ inArea( a.area ).map( option ) }</optgroup> ) }
+						</select>
+					</label>
+				) : <p class="bd-note">This site's theme has no headers or footers to edit. Template parts come with block themes.</p> ) }
+				{ props.pages && 'templates' === kind && ( of( 'templates' ).length > 0 ? (
+					<label class="bd-label">
+						Template
+						<select class="bd-fld" value={ pick } onChange={ ( e ) => setPick( ( e.target as HTMLSelectElement ).value ) }>
+							{ of( 'templates' ).map( option ) }
+						</select>
+					</label>
+				) : <p class="bd-note">This site's theme has no templates to edit. Templates come with block themes.</p> ) }
+				{ 'pages' === kind && 'new' === pick && (
 					<label class="bd-label">
 						Title
 						<input class="bd-fld" value={ title } onInput={ ( e ) => setTitle( ( e.target as HTMLInputElement ).value ) } />
 					</label>
 				) }
-				{ picked && ! picked.restId && <p class="bd-note">The agent will write to this page directly. Each write is kept as a revision you can undo.</p> }
-				{ picked?.restId && <p class="bd-note"><b>This is live.</b> A header, footer or template has no draft: each write shows on { props.site.builtin ? 'the sandbox' : props.site.name } at once, on every page that uses it. Each write can be undone from the turns menu.</p> }
-				{ null === props.pages && <p class="bd-note">Loading pages…</p> }
+				{ 'pages' === kind && picked && <p class="bd-note">The agent will write to this page directly. Each write is kept as a revision you can undo.</p> }
+				{ live && picked && <p class="bd-note"><b>This is live.</b> A { 'templates' === kind ? 'template' : 'header or footer' } has no draft: each write shows on { props.site.builtin ? 'the sandbox' : props.site.name } at once, on every page that uses it. Each write can be undone from the turns menu.</p> }
 				{ error && <p class="bd-error">{ error }</p> }
 				<div class="bd-actions">
 					<button type="button" class="bd-btn is-quiet" onClick={ props.onClose }>Cancel</button>
-					<button type="submit" class="bd-btn is-primary" disabled={ busy }>{ busy ? 'Creating…' : 'Start' }</button>
+					<button type="submit" class="bd-btn is-primary" disabled={ busy || ( live && ! picked ) }>{ busy ? 'Creating…' : 'Start' }</button>
 				</div>
 			</form>
 		</Dialog>

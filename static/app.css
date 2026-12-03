@@ -417,6 +417,9 @@ button.bd-badge:focus-visible { box-shadow: var(--shadow-focus); }
 }
 .bd-seg button:hover { color: var(--ink); }
 .bd-seg button:focus-visible { box-shadow: var(--shadow-focus); }
+.bd-kinds { display: flex; margin-bottom: 14px; }
+.bd-kinds button { flex: 1 1 auto; white-space: nowrap; width: auto; height: 30px; padding: 0 10px; gap: 6px; font: inherit; font-size: 13px; }
+.bd-count { font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .bd-seg button[aria-pressed="true"] { background: var(--paper); color: var(--brand); box-shadow: var(--shadow-thumb); }
 
 .bd-stage { display: flex; flex: 1 1 auto; justify-content: center; min-height: 0; background: var(--plate); overflow: auto; }
