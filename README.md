@@ -215,6 +215,31 @@ markup: it can keep, move or drop each whole, not edit it. To restyle a header i
 Blicks blocks, with the menu written out as links rather than managed in WordPress menus, and
 with no toggle menu on phones. The check looks at the front end only, not the Site Editor.
 
+## Quick text edits
+
+Changing a few words does not need the agent. Three ways, all showing in the page at once and
+saving nothing until you press **Keep**:
+
+- **Type in the page.** The text button above the preview (or a double-click) makes a heading,
+  paragraph, list item or button label editable in place. Enter keeps it, Escape cancels.
+- **Ask for a rewording.** Point at text, then say what you want ("shorter", "more formal"). A
+  small fast model with no tools answers in a few seconds and the new wording is swapped into
+  the page. Ask again for another. A request that is more than wording goes to the agent as usual.
+- **Keep / Discard** above the page saves every unsaved edit as one turn, with one undo, or puts
+  the page back.
+
+Keep does not involve the agent either: the app reads the layout, changes those strings and
+writes it back through the site's Blicks, so the write is validated and leaves a revision
+(`src/daemon/quick.ts`).
+
+Only plain wording is editable this way. Text with bold, a link or a line break inside it, and
+text that comes from a Loop, the header or the theme, is marked "not plain text": ask in the chat.
+
+What the app draws in the page (outlines, the "edited, not saved" tag) is one custom element,
+`<blicks-design-layer>`, with a closed shadow root, laid over the page. The page's blocks are
+never wrapped or restyled, so the preview stays what will be saved. It ships in
+`wp/mu-plugins/blicks-design-picker.php`, with the pointer.
+
 ## Send to a site
 
 **Send to site…** copies the open page to another saved site as a new draft and opens a session

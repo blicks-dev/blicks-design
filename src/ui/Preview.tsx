@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import type { PageRef, PreviewInfo, Turn, VariantSet } from '../shared/types';
+import type { PageRef, PreviewInfo, TextEdit, Turn, VariantSet } from '../shared/types';
 import { Icon } from './icons';
 import { Pop } from './Switcher';
 import { Variants } from './Variants';
@@ -26,33 +26,59 @@ export function Preview( props: {
 	keeping: number;
 	onKeep: ( n: number ) => void;
 	onDiscard: () => void;
+	/** Wording changed in the page and not saved yet. */
+	edits: TextEdit[];
+	savingEdits: boolean;
+	onEdit: ( edit: TextEdit ) => void;
+	onLocked: () => void;
+	onKeepEdits: () => void;
+	onDiscardEdits: () => void;
 } ) {
 	const [ width, setWidth ] = useState<string>( '100%' );
 	const [ canPick, setCanPick ] = useState( false );
-	const [ picking, setPicking ] = useState( false );
+	const [ canEdit, setCanEdit ] = useState( false );
+	const [ mode, setMode ] = useState<'' | 'pick' | 'edit'>( '' );
+	const picking = 'pick' === mode;
 	const [ showTurns, setShowTurns ] = useState( false );
 	const frame = useRef<HTMLIFrameElement>( null );
 	const { info } = props;
 	const origin = info?.previewUrl ? new URL( info.previewUrl ).origin : '';
 
 	// The page answers only if it carries the picker script. Until it says so, the button stays off.
-	const tell = ( type: 'hello' | 'pick' | 'cancel' ) => {
+	const tell = ( type: 'hello' | 'pick' | 'edit' | 'cancel' | 'preview' | 'revert', extra: Record<string, string> = {} ) => {
 		if ( origin ) {
-			frame.current?.contentWindow?.postMessage( { source: 'blicks-design', type }, origin );
+			frame.current?.contentWindow?.postMessage( { ...extra, source: 'blicks-design', type }, origin );
 		}
 	};
+	const toggle = ( next: 'pick' | 'edit' ) => {
+		tell( mode === next ? 'cancel' : next );
+		setMode( mode === next ? '' : next );
+	};
+	// The page shows every unsaved wording: after a reload, and when the fast model suggests one.
+	useEffect( () => {
+		if ( canEdit ) {
+			props.edits.forEach( ( e ) => tell( 'preview', { id: e.id, text: e.text } ) );
+		}
+	}, [ props.edits, canEdit ] );
 	useEffect( () => {
 		setCanPick( false );
-		setPicking( false );
+		setCanEdit( false );
+		setMode( '' );
 		const onMessage = ( e: MessageEvent ) => {
 			const d = e.data;
 			if ( e.origin !== origin || e.source !== frame.current?.contentWindow || 'blicks-design-frame' !== d?.source ) {
 				return;
 			}
+			const text = ( value: unknown ) => String( value ?? '' ).slice( 0, 2000 );
 			if ( 'ready' === d.type ) {
 				setCanPick( true );
+				setCanEdit( Array.isArray( d.can ) && d.can.includes( 'edit' ) );
+			} else if ( 'edited' === d.type && d.ref && 'string' === typeof d.ref.id ) {
+				props.onEdit( { id: d.ref.id, block: text( d.ref.block ), before: text( d.ref.before ), text: text( d.ref.text ) } );
+			} else if ( 'locked' === d.type ) {
+				props.onLocked();
 			} else if ( 'picked' === d.type || 'cancelled' === d.type ) {
-				setPicking( false );
+				setMode( '' );
 				if ( 'picked' === d.type && d.ref && 'string' === typeof d.ref.id ) {
 					props.onPick( { id: d.ref.id, block: String( d.ref.block ?? '' ), text: String( d.ref.text ?? '' ) } );
 				}
@@ -73,13 +99,23 @@ export function Preview( props: {
 					</div>
 					<button class={ `bd-btn is-icon ${ picking ? 'is-on' : 'is-quiet' }` } aria-pressed={ picking } disabled={ ! canPick }
 						aria-label="Point at a block" title={ canPick ? 'Point at a block to refer to it in your message' : 'This site\'s preview cannot be pointed at yet' }
-						onClick={ () => {
-							tell( picking ? 'cancel' : 'pick' );
-							setPicking( ! picking );
-						} }><Icon name="arrow_selector_tool" /></button>
+						onClick={ () => toggle( 'pick' ) }><Icon name="arrow_selector_tool" /></button>
+					<button class={ `bd-btn is-icon ${ 'edit' === mode ? 'is-on' : 'is-quiet' }` } aria-pressed={ 'edit' === mode } disabled={ ! canEdit }
+						aria-label="Edit text in the page" title={ canEdit ? 'Edit text in the page: click a heading, paragraph, list item or button and type. Double-click works too.' : 'This site\'s preview cannot be edited in place yet' }
+						onClick={ () => toggle( 'edit' ) }><Icon name="text_fields" /></button>
 					<button class="bd-btn is-quiet is-icon" aria-label="Reload the preview" title="Reload the preview" onClick={ props.onReload }><Icon name="refresh" /></button>
 				</> }
 				<span class="bd-bar-title" title={ props.variants ? props.variants.prompt : props.title }>{ props.variants ? `${ props.variants.options.length } variants · ${ props.variants.prompt }` : props.title }</span>
+				{ ! props.variants && props.edits.length > 0 && <>
+					<span class="bd-badge is-warn" role="status">{ props.edits.length } unsaved { 1 === props.edits.length ? 'edit' : 'edits' }</span>
+					<button class="bd-btn is-quiet is-sm" disabled={ props.savingEdits } title="Put the page's wording back as it was" onClick={ () => {
+						tell( 'revert' );
+						props.onDiscardEdits();
+					} }>Discard</button>
+					<button class="bd-btn is-primary is-sm" disabled={ props.busy || props.savingEdits } title="Save this wording to the page. One undo step." onClick={ props.onKeepEdits }>
+						{ props.savingEdits ? <Icon name="progress_activity" small spin /> : <Icon name="check" small /> }Keep
+					</button>
+				</> }
 				{ props.variants && <button class="bd-btn is-quiet is-sm" disabled={ props.busy || props.keeping > 0 } title="Throw all the variants away and keep the page as it is" onClick={ props.onDiscard }>Discard all</button> }
 				{ props.busy
 					? <span class="bd-badge" role="status">Building</span>

@@ -8,6 +8,9 @@ export type SandboxState = { status: 'starting' | 'ready' | 'error'; error: stri
 /** A block the user clicked in the preview: its `uniqueId`, its kind (`heading`) and its first words. */
 export type PageRef = { id: string; block: string; text: string };
 
+/** New wording for one block, made in the preview and not saved yet. `before` is what it read. */
+export type TextEdit = { id: string; block: string; before: string; text: string };
+
 export type ChatItem =
 	| { kind: 'user'; text: string; attachments?: string[]; refs?: PageRef[]; variants?: number }
 	| { kind: 'assistant'; text: string }

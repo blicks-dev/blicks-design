@@ -1,4 +1,4 @@
-import type { PageRef, PageRow, PreviewInfo, PushEvent, SandboxState, Session, SessionSummary, Site, VariantSet } from '../shared/types';
+import type { TextEdit, PageRef, PageRow, PreviewInfo, PushEvent, SandboxState, Session, SessionSummary, Site, VariantSet } from '../shared/types';
 
 const TOKEN = ( window as unknown as { __BD_TOKEN__: string } ).__BD_TOKEN__;
 
@@ -26,6 +26,8 @@ export const api = {
 	editor: ( id: string ) => call<{ url: string }>( 'GET', `/sessions/${ id }/editor` ),
 	preview: ( id: string ) => call<PreviewInfo>( 'GET', `/sessions/${ id }/preview` ),
 	send: ( id: string, text: string, attachments: { name: string; data: string }[], refs: PageRef[] = [] ) => call( 'POST', `/sessions/${ id }/message`, { text, attachments, refs } ),
+	quickAsk: ( id: string, text: string, refs: PageRef[] ) => call<{ pass?: boolean; edits?: TextEdit[] }>( 'POST', `/sessions/${ id }/quick-ask`, { text, refs } ),
+	quickSave: ( id: string, edits: TextEdit[] ) => call<{ ok: boolean; changed: number }>( 'POST', `/sessions/${ id }/quick-save`, { edits } ),
 	stop: ( id: string ) => call( 'POST', `/sessions/${ id }/stop` ),
 	variants: ( id: string, text: string, count: number, refs: PageRef[] = [] ) => call( 'POST', `/sessions/${ id }/variants`, { text, count, refs } ),
 	variantsNow: ( id: string ) => call<{ variants: VariantSet | null }>( 'GET', `/sessions/${ id }/variants` ),

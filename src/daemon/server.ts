@@ -18,7 +18,8 @@ import { checkPage, closeBrowser } from './check';
 import { viewPage } from './view';
 import { applyVariant, variantCount, variantPrompt, variantsSummary } from './variants';
 import { cleanRefs, refsNote } from './refs';
-import { siteWide, type PageRef, type PreviewInfo, type Site, type VariantOption, type VariantSet } from '../shared/types';
+import { readTexts, rephrase, saveEdits, tidy } from './quick';
+import { siteWide, type TextEdit, type PageRef, type PreviewInfo, type Site, type VariantOption, type VariantSet } from '../shared/types';
 
 const HERE = dirname( fileURLToPath( import.meta.url ) );
 const PORT = Number( process.env.BLICKS_DESIGN_PORT ) || 4319;
@@ -504,6 +505,83 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			}
 			await startTurn( session, text, Array.isArray( b.attachments ) ? b.attachments : [], cleanRefs( b.refs ) );
 			return json( res, 202, { ok: true } );
+		}
+		if ( 'POST' === method && 'quick-ask' === action ) {
+			// A rewording of pointed-at text, answered in seconds and shown in the preview before
+			// anything is saved. `pass` hands the request to the full agent instead.
+			const b = await body( req );
+			const text = String( b.text ?? '' ).trim();
+			const refs = cleanRefs( b.refs );
+			const entry = room( session.id );
+			const site = siteOf( session.siteId );
+			if ( ! text || 0 === refs.length || ! site || entry.abort || session.variants ) {
+				return json( res, 200, { pass: true } );
+			}
+			const abort = new AbortController();
+			entry.abort = abort;
+			push( session.id, { t: 'status', running: true } );
+			try {
+				const targets = await readTexts( site, passwordOf( site.id ), session.postId, refs.map( ( r ) => r.id ) );
+				const found = targets ? await rephrase( text, targets, sessions.workDir( session.id ), abort ) : null;
+				if ( ! targets || ! found ) {
+					return json( res, 200, { pass: true } );
+				}
+				const edits: TextEdit[] = found.map( ( e ) => {
+					const from = targets.find( ( t ) => t.id === e.id );
+					return { id: e.id, block: from?.block ?? '', before: from?.text ?? '', text: e.text };
+				} ).filter( ( e ) => e.text !== e.before );
+				if ( 0 === edits.length ) {
+					return json( res, 200, { pass: true } );
+				}
+				const add = ( item: ChatItem ) => {
+					session.items.push( item );
+					push( session.id, { t: 'item', index: session.items.length - 1, item } );
+				};
+				add( { kind: 'user', text, refs } );
+				add( { kind: 'assistant', text: `${ edits.map( ( e ) => `- “${ e.before }” → **“${ e.text }”**` ).join( '\n' ) }\n\nShown in the preview, not saved yet. **Keep** or **Discard** above the page, or ask for another wording.` } );
+				sessions.save( session );
+				return json( res, 200, { edits } );
+			} catch {
+				return json( res, 200, { pass: true } );
+			} finally {
+				entry.abort = null;
+				push( session.id, { t: 'status', running: false } );
+			}
+		}
+		if ( 'POST' === method && 'quick-save' === action ) {
+			if ( room( session.id ).abort ) {
+				throw new HttpError( 409, 'Wait for the agent to finish, or stop it, before saving edits.' );
+			}
+			if ( session.variants ) {
+				throw new HttpError( 409, 'Keep or discard the variants first.' );
+			}
+			const site = siteOf( session.siteId );
+			if ( ! site ) {
+				throw new HttpError( 404, 'That site is no longer saved.' );
+			}
+			const given = ( await body( req ) ).edits;
+			const edits: TextEdit[] = ( Array.isArray( given ) ? given : [] ).slice( 0, 40 ).map( ( e ) => ( {
+				id: String( e?.id ?? '' ), block: String( e?.block ?? '' ), before: String( e?.before ?? '' ), text: String( e?.text ?? '' ),
+			} ) ).filter( ( e ) => /^[A-Za-z0-9_-]{1,40}$/.test( e.id ) );
+			if ( 0 === edits.length ) {
+				throw new HttpError( 400, 'There is nothing to save.' );
+			}
+			let wrote;
+			try {
+				wrote = await saveEdits( site, passwordOf( site.id ), session.postId, edits );
+			} catch ( e ) {
+				throw new HttpError( 400, ( e as Error ).message );
+			}
+			const first = tidy( edits[ 0 ].text );
+			session.turns.push( {
+				n: session.turns.length + 1,
+				prompt: 1 === edits.length ? `Text edit: “${ first.slice( 0, 60 ) }”` : `${ edits.length } text edits: “${ first.slice( 0, 40 ) }”…`,
+				at: new Date().toISOString(), revisionId: wrote.revisionId, blockCount: wrote.blockCount, seconds: 0,
+			} );
+			sessions.save( session );
+			push( session.id, { t: 'turns', turns: session.turns } );
+			push( session.id, { t: 'reload' } );
+			return json( res, 200, { ok: true, changed: wrote.changed } );
 		}
 		if ( 'POST' === method && 'variants' === action ) {
 			const b = await body( req );

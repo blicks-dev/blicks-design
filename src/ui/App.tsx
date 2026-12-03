@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { siteWide, type ChatItem, type PageRef, type PageRow, type VariantSet, type PreviewInfo, type SandboxState, type Session, type SessionSummary, type Site, type Turn } from '../shared/types';
+import { siteWide, type TextEdit, type ChatItem, type PageRef, type PageRow, type VariantSet, type PreviewInfo, type SandboxState, type Session, type SessionSummary, type Site, type Turn } from '../shared/types';
 import { api } from './api';
 import { Chat } from './Chat';
 import { Icon } from './icons';
@@ -32,6 +32,20 @@ export function App() {
 	const [ refs, setRefs ] = useState<PageRef[]>( [] );
 	const [ variants, setVariants ] = useState<VariantSet | null>( null );
 	const [ keeping, setKeeping ] = useState( 0 );
+	const [ edits, setEdits ] = useState<TextEdit[]>( [] );
+	const [ savingEdits, setSavingEdits ] = useState( false );
+	/** One entry per block: the latest wording, against what the page read before any of it. */
+	const addEdits = ( added: TextEdit[] ) => setEdits( ( had ) => {
+		let next = had;
+		for ( const edit of added ) {
+			const before = next.find( ( e ) => e.id === edit.id )?.before ?? edit.before;
+			next = next.filter( ( e ) => e.id !== edit.id );
+			if ( edit.text !== before ) {
+				next = [ ...next, { ...edit, before } ];
+			}
+		}
+		return next;
+	} );
 	const [ collapsed, setCollapsed ] = useState( () => {
 		try {
 			return '1' === localStorage.getItem( FOLDED );
@@ -101,6 +115,7 @@ export function App() {
 		setInfo( null );
 		setRefs( [] );
 		setVariants( null );
+		setEdits( [] );
 		close.current = api.listen( id, ( event ) => {
 			switch ( event.t ) {
 				case 'hello':
@@ -254,6 +269,16 @@ export function App() {
 									if ( takes > 1 ) {
 										await api.variants( session.id, text, takes, refs );
 									} else {
+										// New wording for pointed-at text comes back in seconds and shows in the page unsaved.
+										// Anything else passes through to the agent.
+										const quick = refs.length > 0 && 0 === files.length ? await api.quickAsk( session.id, text, refs ).catch( () => null ) : null;
+										if ( quick?.edits?.length ) {
+											addEdits( quick.edits );
+											return;
+										}
+										if ( edits.length > 0 ) {
+											throw new Error( 'Keep or discard the unsaved text edits above the page first.' );
+										}
 										await api.send( session.id, text, files, refs );
 									}
 									setRefs( [] );
@@ -307,6 +332,20 @@ export function App() {
 									<button class="bd-btn is-primary" disabled={ running } onClick={ () => setDialog( 'publish' ) }>Publish</button>
 								</> }
 						</> }
+						edits={ edits } savingEdits={ savingEdits }
+						onEdit={ ( edit ) => addEdits( [ edit ] ) }
+						onLocked={ () => setNotice( 'That text cannot be edited in place: it has formatting or a link inside it, or it comes from somewhere else. Ask for the change in the chat instead.' ) }
+						onDiscardEdits={ () => setEdits( [] ) }
+						onKeepEdits={ () => {
+							// Cleared first: the save reloads the page, and a reloaded page is shown every unsaved edit again.
+							const saving = edits;
+							setEdits( [] );
+							setSavingEdits( true );
+							api.quickSave( session.id, saving ).catch( ( err ) => {
+								setEdits( saving );
+								setNotice( ( err as Error ).message );
+							} ).finally( () => setSavingEdits( false ) );
+						} }
 						variants={ variants }
 						keeping={ keeping }
 						onKeep={ ( n ) => {
