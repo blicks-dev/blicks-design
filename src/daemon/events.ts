@@ -49,7 +49,7 @@ export function summarise( name: string, ok: boolean, text: string, json: unknow
 			return true === result.valid ? 'clean' : `${ errors } error${ 1 === errors ? '' : 's' }`;
 		}
 	}
-	if ( 'check-page' === name ) {
+	if ( 'check-page' === name || 'view-page' === name ) {
 		return text.split( '\n' )[ 0 ].slice( 0, 80 );
 	}
 	if ( 'update-post-layout' === name ) {
@@ -118,7 +118,7 @@ export class EventMapper {
 					const failed = dig( json, 'isError' )?.isError === true;
 					const ok = ! block.is_error && ! failed;
 					const event: AgentEvent = { t: 'tool_result', id: block.tool_use_id, ok, summary: summarise( name, ok, text, json ) };
-					if ( 'check-page' === name ) {
+					if ( 'check-page' === name || 'view-page' === name ) {
 						event.detail = text.slice( 0, 2000 );
 					}
 					const written = ok && 'update-post-layout' === name ? dig( json, 'written' ) : null;

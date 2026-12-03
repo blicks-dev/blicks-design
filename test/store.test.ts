@@ -36,6 +36,8 @@ describe( 'decide', () => {
 	const work = '/tmp/work';
 	it( 'allows Blicks MCP tools', () => {
 		expect( decide( 'mcp__blicks__blicks-validate-layout', {}, work ).allow ).toBe( true );
+		expect( decide( 'mcp__app__view-page', {}, work ).allow ).toBe( true );
+		expect( decide( 'WebFetch', {}, work ).allow ).toBe( false );
 	} );
 	it( 'withholds publishing and page creation', () => {
 		expect( decide( 'mcp__blicks__blicks-set-post-status', {}, work ).allow ).toBe( false );

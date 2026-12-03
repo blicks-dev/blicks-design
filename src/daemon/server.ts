@@ -14,6 +14,7 @@ import { relaunchWithTrust, trustSystemCas } from './trust';
 import { Sandbox, SANDBOX_ID } from './sandbox';
 import { catalogFor } from './catalog';
 import { checkPage, closeBrowser } from './check';
+import { viewPage } from './view';
 import { cleanRefs, refsNote } from './refs';
 import type { PageRef, Site } from '../shared/types';
 
@@ -222,8 +223,16 @@ async function startTurn( session: Session, text: string, files: { name: string;
 			label: `turn-${ session.turns.length }-check-${ ++checks }`,
 		} );
 	};
+	// Looking elsewhere is for reference, not for browsing: a handful of pages a turn.
+	let views = 0;
+	const view = async ( url: string, phone: boolean ) => {
+		if ( views >= 6 ) {
+			throw new Error( 'Six pages have been opened this turn already; work from those.' );
+		}
+		return viewPage( { url, phone, siteUrl: site.url, shotsDir: join( workDir, 'shots' ), label: `turn-${ session.turns.length }-view-${ ++views }` } );
+	};
 	void catalogFor( site, password ).then( ( catalog ) => runTurn( {
-		session, site, password, prompt, check, rules: catalog ? `${ RULES }\n\n---\n\n${ catalog }` : RULES, workDir, abort,
+		session, site, password, prompt, check, view, rules: catalog ? `${ RULES }\n\n---\n\n${ catalog }` : RULES, workDir, abort,
 		onEvent: ( event ) => apply( session, text, state, event ),
 	} ) ).finally( () => {
 		if ( state.wrote ) {

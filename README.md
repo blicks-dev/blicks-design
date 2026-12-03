@@ -132,6 +132,22 @@ site can switch the links off with the `blicks_mcp_editor_links` filter; the chi
 browser, where you are signed in as yourself. Only the sandbox, which has no password to type,
 signs your browser in on the way (`wp/mu-plugins/blicks-design-sandbox.php`, inert elsewhere).
 
+## Looking at other pages
+
+The agent can ask for a picture of a page other than the one it is building (`view-page`):
+
+- **A page of the session's site**, by path — the home page, say, when asked to match it.
+- **A public page elsewhere**, by full address, when you name one as a reference.
+
+It gets a picture and the address it ended on, never the page's text or markup. The page is
+opened in a fresh, signed-out browser window: no site password, no cookies, no downloads. A page
+from elsewhere must be on the open web — an address on this computer or a private network is
+refused, and so is anything such a page tries to load from one. Six pages a turn at most.
+
+A picture can still carry words, and words on someone else's page can try to steer the agent.
+Its rules tell it to treat them as content; it still holds write access to one draft, so name
+references you trust.
+
 ## Point at a block
 
 The pointer button above the preview turns on pointing: hover outlines the Blicks block under the

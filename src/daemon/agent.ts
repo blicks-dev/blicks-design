@@ -1,9 +1,11 @@
 import { createSdkMcpServer, query, tool } from '@anthropic-ai/claude-agent-sdk';
+import { z } from 'zod';
 import { resolve, sep } from 'node:path';
 import type { AgentEvent, Session, Site } from '../shared/types';
 import { EventMapper } from './events';
 import { basicAuth } from './sites';
 import type { CheckResult } from './check';
+import type { ViewResult } from './view';
 
 const FILE_TOOLS = new Set( [ 'Read', 'Write', 'Edit', 'Glob', 'Grep' ] );
 
@@ -15,7 +17,7 @@ export function decide( tool: string, input: Record<string, unknown>, workDir: s
 	if ( WITHHELD.includes( tool ) ) {
 		return { allow: false, why: 'Creating pages and publishing are done by the author in the app, not by the agent.' };
 	}
-	if ( 'mcp__app__check-page' === tool ) {
+	if ( 'mcp__app__check-page' === tool || 'mcp__app__view-page' === tool ) {
 		return { allow: true };
 	}
 	if ( tool.startsWith( 'mcp__blicks__' ) ) {
@@ -44,6 +46,8 @@ export type TurnInput = {
 	abort: AbortController;
 	/** Looks at the session's page as it is now. */
 	check: () => Promise<CheckResult>;
+	/** A picture of another page: one of the site's own, or a public one elsewhere. */
+	view: ( url: string, phone: boolean ) => Promise<ViewResult>;
 	onEvent: ( event: AgentEvent ) => void;
 };
 
@@ -91,6 +95,24 @@ export async function runTurn( input: TurnInput ): Promise<void> {
 						};
 					} catch ( e ) {
 						return { content: [ { type: 'text' as const, text: `The check could not run: ${ ( e as Error ).message }` } ], isError: true };
+					}
+				}
+			),
+			tool(
+				'view-page',
+				'Look at a page other than the one you are building: a picture of it, nothing else. Give "url" as a path on this site ("/" for the home page, "/about/") to see how the rest of the site looks, or as a full https address to see a public page the author named as a reference. Set "phone" to true for a 390px-wide picture instead of 1280px. The page is opened signed out, so drafts do not show. Use check-page, not this, for the page you are building.',
+				{ url: z.string().describe( 'A path on this site, or a full https address.' ), phone: z.boolean().optional().describe( 'A phone-width picture instead of a desktop one.' ) },
+				async ( args ) => {
+					try {
+						const result = await input.view( args.url, true === args.phone );
+						return {
+							content: [
+								{ type: 'text' as const, text: `${ result.summary }\n${ result.report }` },
+								{ type: 'image' as const, data: result.image, mimeType: 'image/jpeg' },
+							],
+						};
+					} catch ( e ) {
+						return { content: [ { type: 'text' as const, text: `The page could not be opened: ${ ( e as Error ).message }` } ], isError: true };
 					}
 				}
 			),

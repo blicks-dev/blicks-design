@@ -12,7 +12,7 @@ const MAX_HEIGHT = 3200;
 let browser: Promise<Browser> | null = null;
 
 /** One headless browser for the daemon's lifetime: the user's own Chrome, else Playwright's. */
-function launch(): Promise<Browser> {
+export function launch(): Promise<Browser> {
 	browser ??= chromium.launch( { channel: 'chrome', headless: true } )
 		.catch( () => chromium.launch( { headless: true } ) )
 		.catch( ( e ) => {
