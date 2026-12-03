@@ -100,13 +100,24 @@ add_action(
 		add_filter( 'redirect_canonical', '__return_false' );
 		add_filter( 'show_admin_bar', '__return_false' );
 
-		// Let this one unpublished post through, for this request only.
+		// Let this one unpublished post past WordPress's "is this public?" check. `the_posts` runs
+		// right after that check and before the query's posts are cached, so the real status goes
+		// back there — a persistent object cache must never hold the draft as published.
 		add_filter(
 			'posts_results',
 			static function ( array $posts, WP_Query $q ) use ( $id ): array {
-				if ( $q->is_main_query() && 1 === count( $posts ) && $id === (int) $posts[0]->ID && 'trash' !== $posts[0]->post_status ) {
-					$posts[0]->post_status = 'publish';
+				if ( ! $q->is_main_query() || 1 !== count( $posts ) || $id !== (int) $posts[0]->ID || 'trash' === $posts[0]->post_status ) {
+					return $posts;
 				}
+				$post = $posts[0];
+				$status = $post->post_status;
+				$post->post_status = 'publish';
+				$restore = static function ( array $shown ) use ( $post, $status, &$restore ): array {
+					$post->post_status = $status;
+					remove_filter( 'the_posts', $restore, PHP_INT_MIN );
+					return $shown;
+				};
+				add_filter( 'the_posts', $restore, PHP_INT_MIN );
 				return $posts;
 			},
 			10,

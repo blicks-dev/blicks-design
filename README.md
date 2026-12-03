@@ -75,9 +75,14 @@ deletes the entry and its Keychain item, not the password on the site.
 ## Inline preview
 
 A draft only renders for a signed-in user, and a browser will not send the site's login cookie
-into a frame on another origin. The sandbox has the helper already. On a real site, copy
-`wp/mu-plugins/blicks-chat-preview.php` (only that file) into `wp-content/mu-plugins/` once. It hands the app a signed link that opens one post for 15
-minutes. Without it the pane offers **Open draft in browser** instead; everything else works.
+into a frame on another origin. So the app asks the site for a signed link that opens one post
+for 15 minutes, and frames that.
+
+Blicks hands these out itself (`GET /wp-json/blicks/v1/preview-link/<id>`, for an account that
+can edit the post, while MCP access is on), so a site with a current Blicks 2 needs nothing
+installed. For a site whose Blicks predates that, copy `wp/mu-plugins/blicks-chat-preview.php`
+(only that file) into its `wp-content/mu-plugins/`; the app falls back to it. With neither, the
+pane offers **Open draft in browser** instead; everything else works.
 
 ## What the agent may do
 

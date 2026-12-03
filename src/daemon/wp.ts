@@ -23,8 +23,9 @@ export class Wp {
 		}
 		const body = await res.json().catch( () => null );
 		if ( ! res.ok ) {
-			const error = new Error( body?.message ?? `${ res.status } ${ res.statusText }` ) as Error & { status: number };
+			const error = new Error( body?.message ?? `${ res.status } ${ res.statusText }` ) as Error & { status: number; code?: string };
 			error.status = res.status;
+			error.code = body?.code;
 			throw error;
 		}
 		return body;
@@ -71,11 +72,26 @@ export class Wp {
 		}
 	}
 
-	/** A signed draft URL from the preview helper, or null when the site does not have it. */
+	private async previewLink( postId: number ): Promise<string | null> {
+		try {
+			return ( await this.req( `/blicks/v1/preview-link/${ postId }` ) ).url ?? null;
+		} catch ( e ) {
+			// No such route: an older Blicks. Anything else is a real answer about this post.
+			if ( 'rest_no_route' !== ( e as { code?: string } ).code ) {
+				throw e;
+			}
+		}
+		return ( await this.req( `/blicks-chat/v1/preview/${ postId }` ) ).url ?? null;
+	}
+
+	/**
+	 * A signed draft URL, or null when the site cannot give one. Blicks itself gives them; the
+	 * helper file in `wp/mu-plugins/` does the same for a site whose Blicks predates that.
+	 */
 	async preview( postId: number ): Promise<PreviewInfo> {
 		let previewUrl: string | null = null;
 		try {
-			const given = ( await this.req( `/blicks-chat/v1/preview/${ postId }` ) ).url ?? null;
+			const given = await this.previewLink( postId );
 			// WordPress builds the link from its own home URL. When the site was added under another
 			// origin (a non-default port), keep the path and token but frame it through that origin.
 			if ( given ) {
