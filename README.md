@@ -1,22 +1,21 @@
 # Blicks Design
 
-Build WordPress pages by chatting. You talk to Claude on the left and watch a live
-[Blicks](https://wordpress.org/plugins/blicks/) draft change on the right.
+A local app for building web pages by chatting.
 
-The agent never writes HTML. It sends block JSON to the site's Blicks MCP server, Blicks checks
-it and writes the markup, and every change can be undone.
+Chat with Claude on the left and watch the page change live on the right. Ask for a whole
+landing page, paste a screenshot to rebuild, or point at one part of the page and say what to
+change. Every change can be undone.
 
-It comes with its own WordPress (Playground: PHP and SQLite running in WebAssembly), so you can
-start without Docker, a local server or a live site.
+The app runs on your computer at <http://127.0.0.1:4319> and comes with its own sandbox site, so
+you can start building straight away.
 
 ## What you need
 
-- **macOS**, because site passwords are kept in the Keychain
-- **Node.js 22** or newer, and **pnpm**
-- **Claude Code**, installed and signed in. The app runs on your Claude Code login, so it needs
-  no API key.
-- **Google Chrome** (optional). The agent uses it to screenshot and check its own work.
-- **Blicks 2**, which provides the MCP server (see step 3 below)
+- macOS
+- Node.js 22 or newer, and pnpm
+- Claude Code, installed and signed in. The app uses your Claude Code login, so no API key is
+  needed.
+- Google Chrome (optional), so the app can screenshot and check each page it builds
 
 ## Get started
 
@@ -32,81 +31,56 @@ start without Docker, a local server or a live site.
    pnpm start
    ```
 
-3. Open <http://127.0.0.1:4319>. The built-in WordPress takes about 20 seconds the first time
-   and about 4 seconds after that.
-
-   Until Blicks 2 is on WordPress.org, point the app at a built copy of the plugin:
-
-   ```bash
-   BLICKS_DESIGN_PLUGIN=/path/to/blicks pnpm start
-   ```
-
-4. Press **+** in the sessions menu, choose **Built-in sandbox**, and start a new page.
-5. Describe what you want, for example *"a landing page for a coffee roaster with a hero,
+3. Open <http://127.0.0.1:4319> and wait for the sandbox to start. It takes about 20 seconds
+   the first time and about 4 seconds after that.
+4. Open the sessions menu, press **+**, and start a new page.
+5. Describe the page you want, for example: *"a landing page for a coffee roaster with a hero,
    three features and a signup form."*
 
 ## What you can do
 
-- **Paste a screenshot or mock-up** and say "build this". The agent rebuilds it with your
-  site's own colours, fonts and spacing.
-- **Point at a block** in the preview and say "make this bigger".
-- **Edit text in place**: double-click a heading or button label.
-- **Try 2 or 3 variants** side by side and keep the one you like.
-- **Undo any turn.** Each change is saved as a WordPress revision.
-- **Edit headers, footers and templates**, not only pages.
-- **Send a page to another site** as a new draft.
-- **Publish** when you are ready. The app asks first, and the agent cannot publish by itself.
+- **Chat to build.** Ask for a page, a section or a small change.
+- **Build from a picture.** Paste or drop a screenshot or mock-up and say "build this".
+- **Point and ask.** Click a part of the preview, then say "make this bigger".
+- **Edit text yourself.** Double-click a heading or button label and type.
+- **Compare variants.** Build 2 or 3 versions side by side and keep one.
+- **Undo any turn** from the turns menu.
+- **Preview at different widths:** desktop, tablet and phone.
+- **Publish** when you are ready. The app always asks first.
 
-After each save, the agent screenshots the page at desktop and phone widths, checks that the
-block editor accepts every block, and fixes what it finds.
+After each change, the app screenshots the page at desktop and phone widths and fixes any
+problems it finds before it replies.
 
-## Connect your own site
+## Use your own site
+
+The sandbox is enough to try the app. To build on a real site:
 
 1. Open the site picker at the top of the chat and choose **Add a site**.
 2. Enter the site's address and press **Connect**.
-3. Approve "Blicks Design" on WordPress's own sign-in screen.
+3. Approve the app on the site's sign-in screen.
 
-You never type or copy a password. The app saves an application password in your Keychain. To
-cut the app off, revoke it under **Users → Profile → Application Passwords** on your site.
-
-The site needs Blicks 2 with MCP access turned on. Some features need a small file copied into
-the site's `wp-content/mu-plugins/` folder:
-
-| Feature | File |
-|---|---|
-| Point at a block, edit text in place | `wp/mu-plugins/blicks-design-picker.php` |
-| Edit headers, footers and templates | `wp/mu-plugins/blicks-design-templates.php` |
-
-The built-in sandbox already has both.
-
-## What the agent is allowed to do
-
-- It can read and write the one page or part you opened, using the Blicks MCP tools.
-- It can read and write files in that session's own folder.
-- It **cannot** create pages, publish, run shell commands or browse the web freely.
-- It does not use your Claude Code settings, hooks, plugins or other MCP servers.
+You never type a password into the app. It saves its access in your macOS Keychain, and you can
+revoke it from your site at any time.
 
 ## Development
 
 ```bash
 pnpm dev          # rebuild on change and restart
-pnpm test         # unit tests
-pnpm typecheck
+pnpm test         # run the tests
+pnpm typecheck    # check types
 ```
 
-| Where | What |
+| Folder | What is in it |
 |---|---|
-| `src/daemon/` | Local server, agent driver, sandbox, site connections |
+| `src/daemon/` | The local server and the agent |
 | `src/ui/` | The interface (Preact) |
 | `agent/` | The agent's instructions |
-| `wp/mu-plugins/` | Helper files for the sandbox and connected sites |
-| `~/Library/Application Support/Blicks Design/` | Sandbox site, saved sites and sessions |
+| `~/Library/Application Support/Blicks Design/` | Your sessions, saved sites and the sandbox |
 
-To start with a fresh sandbox site, delete the `sandbox/` folder there.
+To reset the sandbox, delete the `sandbox/` folder in that last location.
 
-For how each part works and what has been measured, read
-[docs/how-it-works.md](docs/how-it-works.md).
+How each part works, in detail: [docs/how-it-works.md](docs/how-it-works.md).
 
 ## Licence
 
-GPL-2.0-or-later, the same as Blicks. See [LICENSE](LICENSE).
+GPL-2.0-or-later. See [LICENSE](LICENSE).
