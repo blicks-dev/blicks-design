@@ -210,7 +210,7 @@ async function startTurn( session: Session, text: string, files: { name: string;
 		const wp = new Wp( site, password );
 		const [ preview, login ] = await Promise.all( [
 			wp.preview( session.postId ),
-			wp.loginUrl( `post.php?post=${ session.postId }&action=edit` ),
+			wp.editorLink( session.postId ),
 		] );
 		return checkPage( {
 			previewUrl: preview.previewUrl,
@@ -294,9 +294,10 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			return;
 		}
 		if ( 'GET' === method && 'editor' === action ) {
-			// The sandbox has no password to type, so its editor link signs in on the way.
+			// The sandbox has no password to type, so its editor link signs in on the way. A real
+			// site's does not: that would sign the author's own browser in over whoever is there.
 			const { wp } = wpFor( session.siteId );
-			const login = await wp.loginUrl( `post.php?post=${ session.postId }&action=edit` );
+			const login = SANDBOX_ID === session.siteId ? await wp.loginUrl( `post.php?post=${ session.postId }&action=edit` ) : null;
 			return json( res, 200, { url: login ?? ( await wp.preview( session.postId ) ).editUrl } );
 		}
 		if ( 'GET' === method && 'preview' === action ) {

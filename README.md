@@ -119,11 +119,18 @@ The chip reads `looks clean · 2 screenshots` or `N problems · …`; hover it f
 `· editor not checked` on the chip means the editor half did not run — the page render was still
 checked. Screenshots are kept in `sessions/<id>/work/shots/`. One check takes about 11 s.
 
-The editor half needs to be signed in. The sandbox mints a short-lived sign-in link for that
-(`wp/mu-plugins/blicks-chat-sandbox.php`: HMAC-signed, valid 60 s, only handed to an
-authenticated administrator request, inert outside the sandbox). The same link is behind **Open
-in editor**, so the sandbox editor opens without a login screen. A real site has no such link:
-there the check covers the rendered page only, and Open in editor goes to the normal login.
+The editor half needs a signed-in browser, and the app has only an application password, which
+signs REST requests in and nothing else. So it asks the site for a one-use link
+(`GET /wp-json/blicks/v1/editor-link/<id>`), and its own headless Chrome opens that. Blicks hands
+one out only while MCP access is on, only to an account that can edit the post, and never to one
+of its MCP-only agent passwords. The link opens for 60 seconds, works once, names the account and
+the post (so it cannot be pointed anywhere else), and the session it starts ends after an hour. A
+site can switch the links off with the `blicks_mcp_editor_links` filter; the chip then reads
+`· editor not checked`.
+
+**Open in editor** never uses that link on a real site: it opens the normal edit URL in your own
+browser, where you are signed in as yourself. Only the sandbox, which has no password to type,
+signs your browser in on the way (`wp/mu-plugins/blicks-chat-sandbox.php`, inert elsewhere).
 
 ## Send to a site
 

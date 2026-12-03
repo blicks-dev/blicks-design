@@ -60,6 +60,35 @@ export class Wp {
 		return r.link;
 	}
 
+	/**
+	 * A one-use link that opens this post's edit screen signed in — for the app's own headless
+	 * browser, never the author's. Blicks gives them while MCP access is on; null when it does not.
+	 */
+	async editorLink( postId: number ): Promise<string | null> {
+		try {
+			const given = ( await this.req( `/blicks/v1/editor-link/${ postId }` ) ).url ?? null;
+			return given ? this.onOwnOrigin( given ) : null;
+		} catch ( e ) {
+			if ( 'rest_no_route' !== ( e as { code?: string } ).code ) {
+				throw e;
+			}
+		}
+		// The sandbox, on a Blicks that predates the route.
+		return this.loginUrl( `post.php?post=${ postId }&action=edit` );
+	}
+
+	/**
+	 * WordPress builds links from its own home URL. When the site was added under another origin
+	 * (a non-default port), keep the path and token but go through that origin.
+	 */
+	private onOwnOrigin( given: string ): string {
+		const link = new URL( given );
+		const own = new URL( this.site.url );
+		link.protocol = own.protocol;
+		link.host = own.host;
+		return link.toString();
+	}
+
 	/** A one-minute sign-in link into the sandbox's admin, or null on a site without one. */
 	async loginUrl( to: string ): Promise<string | null> {
 		try {
@@ -92,15 +121,7 @@ export class Wp {
 		let previewUrl: string | null = null;
 		try {
 			const given = await this.previewLink( postId );
-			// WordPress builds the link from its own home URL. When the site was added under another
-			// origin (a non-default port), keep the path and token but frame it through that origin.
-			if ( given ) {
-				const link = new URL( given );
-				const own = new URL( this.site.url );
-				link.protocol = own.protocol;
-				link.host = own.host;
-				previewUrl = link.toString();
-			}
+			previewUrl = given ? this.onOwnOrigin( given ) : null;
 		} catch ( e ) {
 			if ( 404 !== ( e as { status?: number } ).status ) {
 				throw e;
