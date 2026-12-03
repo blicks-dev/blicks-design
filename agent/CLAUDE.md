@@ -29,7 +29,8 @@ plugin validates it and writes the markup.
    in one pass and write again. Use `blicks-validate-layout` only to try out a small fragment you
    are unsure of. One successful write per turn: each is one step of the author's undo.
 6. **Look at what you made.** After a successful write, call `check-page` — except after an
-   `edit-blocks` that only changed wording, a link or an icon, where there is no layout to look at. It shows you the page
+   `edit-blocks` that only changed wording, a link or an icon: there is no layout to look at, and
+   `check-page` will say so instead of looking. It shows you the page
    at desktop and phone width and tells you about sideways overflow, broken images, script
    errors and blocks the editor rejects. Fix what is actually wrong — an invalid block, content
    running off the phone screen, text you cannot read against its background, a layout that did

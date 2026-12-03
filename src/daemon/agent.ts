@@ -6,7 +6,7 @@ import { EventMapper } from './events';
 import { basicAuth } from './sites';
 import type { CheckResult } from './check';
 import type { ViewResult } from './view';
-import { patchPost, type Op } from './patch';
+import { patchPost, wordingOnly, type Op } from './patch';
 
 const FILE_TOOLS = new Set( [ 'Read', 'Write', 'Edit', 'Glob', 'Grep' ] );
 
@@ -78,6 +78,9 @@ export async function runTurn( input: TurnInput ): Promise<void> {
 		};
 	}
 
+	// What this turn has written so far: a check is only worth its time when something could have moved.
+	const wrote = { any: false, layout: false };
+
 	// The app's own tool, served in-process: the agent's eyes on what it just wrote.
 	const app = createSdkMcpServer( {
 		name: 'app',
@@ -88,6 +91,9 @@ export async function runTurn( input: TurnInput ): Promise<void> {
 				{},
 				async () => {
 					try {
+						if ( wrote.any && ! wrote.layout ) {
+							return { content: [ { type: 'text' as const, text: 'Not looked at: this turn changed only wording, links or icons, which moves nothing on the page. The write was validated when it was saved. Tell the author it is done; do not call check-page again this turn.' } ] };
+						}
 						const result = await input.check();
 						return {
 							content: [
@@ -140,6 +146,10 @@ export async function runTurn( input: TurnInput ): Promise<void> {
 					try {
 						const ops = args.edits.map( ( e ) => ( { ...e, id: e.id ?? '', where: e.where ?? 'end' } ) ) as unknown as Op[];
 						const result = await patchPost( site, input.password, session.postId, ops );
+						if ( true === result?.written ) {
+							wrote.any = true;
+							wrote.layout ||= ! wordingOnly( ops );
+						}
 						return { content: [ { type: 'text' as const, text: JSON.stringify( result ) } ], isError: true !== result?.written && ! result?.errors && Boolean( result?.error ) };
 					} catch ( e ) {
 						return { content: [ { type: 'text' as const, text: `The edit could not be made: ${ ( e as Error ).message }` } ], isError: true };
@@ -175,6 +185,11 @@ export async function runTurn( input: TurnInput ): Promise<void> {
 				disallowedTools: WITHHELD,
 				canUseTool: async ( tool, toolInput ) => {
 					const verdict = decide( tool, toolInput, workDir );
+					if ( verdict.allow && tool.endsWith( 'blicks-update-post-layout' ) ) {
+						// A whole-page write: assume it moved things, whether or not it goes through.
+						wrote.any = true;
+						wrote.layout = true;
+					}
 					return verdict.allow
 						? { behavior: 'allow', updatedInput: toolInput }
 						: { behavior: 'deny', message: verdict.why ?? 'Not allowed.' };

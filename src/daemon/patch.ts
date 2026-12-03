@@ -36,6 +36,14 @@ function locate( blocks: Json[], id: string ): Spot | null {
 
 const holds = ( block: Json, id: string ): boolean => id === block?.attributes?.uniqueId || ( block?.innerBlocks ?? [] ).some( ( b: Json ) => holds( b, id ) );
 
+/** Attributes that hold words, a link or an icon: changing one moves nothing on the page. */
+const WORDING = new Set( [ 'content', 'text', 'label', 'desc', 'url', 'alt', 'icon', 'title', 'placeholder' ] );
+
+/** Whether a set of edits changed only wording, links or icons, so there is no layout to look at after. */
+export function wordingOnly( ops: Op[] ): boolean {
+	return ops.length > 0 && ops.every( ( op ) => 'set' === op.op && ! op.blicks && Object.keys( op.attributes ?? {} ).every( ( key ) => WORDING.has( key ) ) );
+}
+
 /** Puts blocks at a place: beside `ref`, or inside it (the page itself when there is no `ref`). */
 function place( blocks: Json[], ref: string | undefined, where: Where, added: Json[] ): string | null {
 	if ( 'before' === where || 'after' === where ) {

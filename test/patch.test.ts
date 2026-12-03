@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyOps, type Op } from '../src/daemon/patch';
+import { applyOps, wordingOnly, type Op } from '../src/daemon/patch';
 
 const page = () => [
 	{ name: 'blicks/section', attributes: { uniqueId: 's1' }, innerBlocks: [
@@ -57,5 +57,15 @@ describe( 'applyOps', () => {
 		const { blocks, errors } = run( [ { op: 'move', id: 's1', ref: 'h1', where: 'after' } ] );
 		expect( errors ).toHaveLength( 1 );
 		expect( ids( blocks )[ 0 ] ).toEqual( [ 's1', [ 'h1', 't1' ] ] );
+	} );
+} );
+
+describe( 'wordingOnly', () => {
+	it( 'is true only for words, links and icons', () => {
+		expect( wordingOnly( [ { op: 'set', id: 'h1', attributes: { content: 'Hi' } }, { op: 'set', id: 'b1', attributes: { text: 'Go', url: '/go', icon: 'arrowRight' } } ] ) ).toBe( true );
+		expect( wordingOnly( [ { op: 'set', id: 'h1', attributes: { content: 'Hi', level: 2 } } ] ) ).toBe( false );
+		expect( wordingOnly( [ { op: 'set', id: 'h1', attributes: { content: 'Hi' }, blicks: { 'typography.color': null } } ] ) ).toBe( false );
+		expect( wordingOnly( [ { op: 'remove', id: 'h1' } ] ) ).toBe( false );
+		expect( wordingOnly( [] ) ).toBe( false );
 	} );
 } );
