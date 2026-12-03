@@ -139,11 +139,20 @@ export function App() {
 	const site = sites.find( ( s ) => s.id === siteId ) ?? null;
 	const sessionSite = session ? sites.find( ( s ) => s.id === session.siteId ) : null;
 
-	const newSession = () => {
+	// The list, one group to a site, in the order of the site menu. Sessions of a site that has
+	// since been removed stay readable in a last group of their own.
+	const groups = [
+		...sites.map( ( s ) => ( { site: s as Site | null, name: s.name, rows: list.filter( ( x ) => x.siteId === s.id ) } ) ),
+		{ site: null, name: 'Removed sites', rows: list.filter( ( x ) => ! sites.some( ( s ) => s.id === x.siteId ) ) },
+	].filter( ( g ) => g.site || g.rows.length );
+
+	const newSession = ( on?: Site ) => {
+		const site = on ?? sites.find( ( s ) => s.id === siteId ) ?? null;
 		if ( ! site ) {
 			setDialog( 'site' );
 			return;
 		}
+		setSiteId( site.id );
 		if ( site.builtin && 'ready' !== sandbox?.status ) {
 			setNotice( 'error' === sandbox?.status ? sandbox.error : 'The sandbox is still starting.' );
 			return;
@@ -200,17 +209,24 @@ export function App() {
 			) : <div /> }
 			<div class="bd-body">
 				<nav class="bd-sessions" aria-label="Sessions">
-					<div class="bd-sessions-head">
-						<h3 class="bd-micro">Sessions</h3>
-						<button class="bd-btn is-quiet is-icon is-sm" aria-label="New session" title="New session" onClick={ newSession }><Icon name="add" /></button>
-					</div>
-					{ list.map( ( s ) => (
-						<button class="bd-node" aria-current={ s.id === session?.id ? 'true' : undefined } onClick={ () => open( s.id ) }>
-							<span>{ s.title }</span>
-							<span class="bd-caption">{ sites.find( ( x ) => x.id === s.siteId )?.name ?? 'Removed site' } · { s.turns } turn{ 1 === s.turns ? '' : 's' }</span>
-						</button>
+					{ groups.map( ( group ) => (
+						<section class="bd-group" aria-label={ `Sessions on ${ group.name }` }>
+							<div class="bd-sessions-head">
+								<h3 class="bd-micro" title={ group.name }>{ group.name }</h3>
+								{ group.site
+									? <button class="bd-btn is-quiet is-icon is-sm" aria-label={ `New session on ${ group.name }` } title={ `New session on ${ group.name }` } onClick={ () => newSession( group.site! ) }><Icon name="add" /></button>
+									: <span class="bd-head-gap" /> }
+							</div>
+							{ group.rows.map( ( s ) => (
+								<button class="bd-node" aria-current={ s.id === session?.id ? 'true' : undefined } onClick={ () => open( s.id ) }>
+									<span>{ s.title }</span>
+									<span class="bd-caption">{ s.turns } turn{ 1 === s.turns ? '' : 's' }</span>
+								</button>
+							) ) }
+							{ 0 === group.rows.length && <p class="bd-note bd-group-empty">No sessions yet.</p> }
+						</section>
 					) ) }
-					{ 0 === list.length && <p class="bd-note" style={ { padding: '0 10px' } }>No sessions yet.</p> }
+					{ 0 === groups.length && <p class="bd-note bd-group-empty">No sites yet. Add one to start.</p> }
 				</nav>
 				{ session ? (
 					<>
@@ -230,7 +246,7 @@ export function App() {
 					<div class="bd-blank">
 						<h2>Build a page by describing it</h2>
 						<p>Start a session and say what you want. The built-in sandbox is a private WordPress that runs inside this app, so nothing reaches a real site until you send it there.</p>
-						<button class="bd-btn is-primary" onClick={ newSession }><Icon name="add" />New session</button>
+						<button class="bd-btn is-primary" onClick={ () => newSession() }><Icon name="add" />New session</button>
 					</div>
 				) }
 			</div>

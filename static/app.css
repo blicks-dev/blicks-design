@@ -222,8 +222,12 @@ button.bd-badge:focus-visible { box-shadow: var(--shadow-focus); }
 
 /* ---------- Sessions ---------- */
 
-.bd-sessions { display: flex; flex-direction: column; gap: 2px; min-height: 0; padding: 4px 4px 0 0; overflow-y: auto; }
-.bd-sessions-head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 6px 10px; }
+.bd-sessions { display: flex; flex-direction: column; gap: 16px; min-height: 0; padding: 4px 4px 0 0; overflow-y: auto; }
+.bd-group { display: grid; gap: 2px; }
+.bd-sessions-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px 2px 10px; }
+.bd-sessions-head h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bd-head-gap { height: var(--field-h-sm); }
+.bd-group-empty { padding: 0 10px; color: var(--ink-3); }
 
 .bd-node {
 	display: grid;
