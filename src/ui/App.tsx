@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import type { ChatItem, PageRef, PageRow, VariantSet, PreviewInfo, SandboxState, Session, SessionSummary, Site, Turn } from '../shared/types';
+import { siteWide, type ChatItem, type PageRef, type PageRow, type VariantSet, type PreviewInfo, type SandboxState, type Session, type SessionSummary, type Site, type Turn } from '../shared/types';
 import { api } from './api';
 import { Chat } from './Chat';
 import { Icon } from './icons';
@@ -249,7 +249,7 @@ export function App() {
 						{ session ? (
 							<Chat items={ items } streaming={ streaming } running={ running } startedAt={ startedAt }
 								refs={ refs } onRemoveRef={ ( id ) => setRefs( refs.filter( ( r ) => r.id !== id ) ) }
-								choosing={ null !== variants && ! running }
+								choosing={ null !== variants && ! running } single={ siteWide( session ) }
 								onSend={ async ( text, files, takes ) => {
 									if ( takes > 1 ) {
 										await api.variants( session.id, text, takes, refs );
@@ -300,8 +300,12 @@ export function App() {
 									setNotice( ( err as Error ).message );
 								} );
 							} }><Icon name="edit_square" /></button>
-							<button class="bd-btn is-quiet is-icon" aria-label="Send to another site" title="Send to another site" disabled={ running } onClick={ () => setDialog( 'send' ) }><Icon name="ios_share" /></button>
-							<button class="bd-btn is-primary" disabled={ running } onClick={ () => setDialog( 'publish' ) }>Publish</button>
+							{ siteWide( session )
+								? <span class="bd-badge is-warn" title="A header, footer or template has no draft: each write is on the site at once.">Live</span>
+								: <>
+									<button class="bd-btn is-quiet is-icon" aria-label="Send to another site" title="Send to another site" disabled={ running } onClick={ () => setDialog( 'send' ) }><Icon name="ios_share" /></button>
+									<button class="bd-btn is-primary" disabled={ running } onClick={ () => setDialog( 'publish' ) }>Publish</button>
+								</> }
 						</> }
 						variants={ variants }
 						keeping={ keeping }

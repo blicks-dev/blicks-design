@@ -1,7 +1,7 @@
 import { createSdkMcpServer, query, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { resolve, sep } from 'node:path';
-import type { AgentEvent, Session, Site } from '../shared/types';
+import { siteWide, type AgentEvent, type Session, type Site } from '../shared/types';
 import { EventMapper } from './events';
 import { basicAuth } from './sites';
 import type { CheckResult } from './check';
@@ -61,7 +61,9 @@ export async function runTurn( input: TurnInput ): Promise<void> {
 		input.rules,
 		'## This session',
 		`- Site: ${ site.url }`,
-		`- The page you are building: post ID ${ session.postId } ("${ session.title }"). Write only to this post.`,
+		siteWide( session )
+			? `- What you are building: the site's "${ session.title }" ${ 'templates' === session.restBase ? 'template' : 'template part' } (slug \`${ session.slug ?? '' }\`), post ID ${ session.postId }. It is not a page: it shows on every page that uses it, and each write is live at once. Follow "Headers, footers and templates". Write only to this post.`
+			: `- The page you are building: post ID ${ session.postId } ("${ session.title }"). Write only to this post.`,
 		`- Working folder for spec files and attachments: ${ workDir }`,
 	].join( '\n' );
 

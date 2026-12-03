@@ -37,6 +37,9 @@ export type Session = {
 	siteId: string;
 	postId: number;
 	restBase: string;
+	/** A header, footer or template is addressed by `theme//slug`, not by its number. */
+	restId?: string;
+	slug?: string;
 	title: string;
 	sdkSessionId?: string;
 	items: ChatItem[];
@@ -46,7 +49,10 @@ export type Session = {
 	updatedAt: string;
 };
 
-export type SessionSummary = Pick<Session, 'id' | 'siteId' | 'postId' | 'title' | 'updatedAt'> & { turns: number };
+export type SessionSummary = Pick<Session, 'id' | 'siteId' | 'postId' | 'restBase' | 'title' | 'updatedAt'> & { turns: number };
+
+/** A header, footer or template rather than a page: it has no draft, so every write is live. */
+export const siteWide = ( at: { restBase: string } ): boolean => 'template-parts' === at.restBase || 'templates' === at.restBase;
 
 /** What the agent driver reports, already stripped of SDK detail. */
 export type AgentEvent =
@@ -67,6 +73,6 @@ export type PushEvent =
 	| { t: 'variants'; variants: VariantSet | null }
 	| { t: 'reload' };
 
-export type PageRow = { id: number; title: string; status: string; restBase: string };
+export type PageRow = { id: number; title: string; status: string; restBase: string; restId?: string; slug?: string; area?: string };
 
 export type PreviewInfo = { previewUrl: string | null; editUrl: string; draftUrl: string };

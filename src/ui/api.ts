@@ -22,7 +22,7 @@ export const api = {
 	connectStatus: ( state: string ) => call<{ status: 'waiting' | 'done' | 'rejected' | 'error'; siteId?: string; error?: string }>( 'GET', `/connect/${ state }` ),
 	removeSite: ( id: string ) => call( 'DELETE', `/sites/${ id }` ),
 	pages: ( siteId: string ) => call<{ pages: PageRow[] }>( 'GET', `/sites/${ siteId }/pages` ),
-	createSession: ( input: { siteId: string; postId?: number; title?: string } ) => call<{ session: Session }>( 'POST', '/sessions', input ),
+	createSession: ( input: { siteId: string; postId?: number; title?: string; restBase?: string; restId?: string } ) => call<{ session: Session }>( 'POST', '/sessions', input ),
 	editor: ( id: string ) => call<{ url: string }>( 'GET', `/sessions/${ id }/editor` ),
 	preview: ( id: string ) => call<PreviewInfo>( 'GET', `/sessions/${ id }/preview` ),
 	send: ( id: string, text: string, attachments: { name: string; data: string }[], refs: PageRef[] = [] ) => call( 'POST', `/sessions/${ id }/message`, { text, attachments, refs } ),

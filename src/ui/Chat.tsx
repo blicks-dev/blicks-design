@@ -50,6 +50,8 @@ export function Chat( props: {
 	onSend: ( text: string, files: { name: string; data: string }[], takes: number ) => Promise<void>;
 	/** Variants are waiting in the preview: the next message has to wait for a choice. */
 	choosing: boolean;
+	/** A header, footer or template: no private copies, so no variants. */
+	single?: boolean;
 	onStop: () => void;
 } ) {
 	const [ text, setText ] = useState( '' );
@@ -73,13 +75,13 @@ export function Chat( props: {
 		if ( ! text.trim() || props.running || props.choosing ) {
 			return;
 		}
-		if ( takes > 1 && files.length ) {
+		if ( ! props.single && takes > 1 && files.length ) {
 			setError( 'Attachments are not carried into variants yet. Remove them, or send one version.' );
 			return;
 		}
 		setError( '' );
 		try {
-			await props.onSend( text, await Promise.all( files.map( fileToBase64 ) ), takes );
+			await props.onSend( text, await Promise.all( files.map( fileToBase64 ) ), props.single ? 1 : takes );
 			setText( '' );
 			setFiles( [] );
 			setTakes( 1 );
@@ -138,11 +140,11 @@ export function Chat( props: {
 					<button class="bd-btn is-quiet is-icon" aria-label="Attach a file" title="Attach a file" onClick={ () => picker.current?.click() }>
 						<Icon name="attach_file" />
 					</button>
-					<button class={ `bd-btn is-sm ${ takes > 1 ? 'is-on' : 'is-quiet' }` } aria-label={ `Versions to build: ${ takes }. Press to change.` }
+					{ ! props.single && <button class={ `bd-btn is-sm ${ takes > 1 ? 'is-on' : 'is-quiet' }` } aria-label={ `Versions to build: ${ takes }. Press to change.` }
 						title="Build two or three different takes side by side and keep one. Each take is a full run, so it costs that many times more."
 						onClick={ () => setTakes( takes >= 3 ? 1 : takes + 1 ) }>
 						<Icon name="view_column" small />{ 1 === takes ? '1 version' : `${ takes } variants` }
-					</button>
+					</button> }
 					<span class="bd-grow" />
 					{ ! props.running && <span class="bd-caption">{ props.choosing ? 'Keep or discard the variants first' : `${ MOD } Enter to send` }</span> }
 					{ props.running

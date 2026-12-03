@@ -12,12 +12,13 @@ import { Connector } from './connect';
 import { runTurn } from './agent';
 import { relaunchWithTrust, trustSystemCas } from './trust';
 import { Sandbox, SANDBOX_ID } from './sandbox';
-import { catalogFor } from './catalog';
+import { catalogFor, Mcp } from './catalog';
+import { basicAuth } from './sites';
 import { checkPage, closeBrowser } from './check';
 import { viewPage } from './view';
 import { applyVariant, variantCount, variantPrompt, variantsSummary } from './variants';
 import { cleanRefs, refsNote } from './refs';
-import type { PageRef, Site, VariantOption, VariantSet } from '../shared/types';
+import { siteWide, type PageRef, type PreviewInfo, type Site, type VariantOption, type VariantSet } from '../shared/types';
 
 const HERE = dirname( fileURLToPath( import.meta.url ) );
 const PORT = Number( process.env.BLICKS_DESIGN_PORT ) || 4319;
@@ -126,6 +127,29 @@ function wpFor( siteId: string ): { wp: Wp; password: string } {
 	return { wp: new Wp( site, password ), password };
 }
 
+/** Where the session's work can be seen: a signed draft link for a page, a live page for a header, footer or template. */
+function previewOf( wp: Wp, session: Session ): Promise<PreviewInfo> {
+	return siteWide( session ) && session.restId
+		? wp.previewSiteWide( session.restBase, session.restId, session.slug ?? '' )
+		: wp.preview( session.postId );
+}
+
+/** Whether the site's Blicks lets an agent at template parts or templates. It does not unless the site opted in. */
+async function templatesOpen( siteId: string, restBase: string ): Promise<boolean> {
+	const site = siteOf( siteId );
+	if ( ! site ) {
+		return false;
+	}
+	try {
+		const mcp = new Mcp( `${ site.url }/wp-json/blicks/mcp`, basicAuth( site.username, passwordOf( siteId ) ) );
+		await mcp.open();
+		const listed = await mcp.call( 'blicks-list-posts', { postType: 'templates' === restBase ? 'wp_template' : 'wp_template_part', perPage: 1 } );
+		return ! listed?.error;
+	} catch {
+		return false;
+	}
+}
+
 /** Applies one agent event to the stored session and tells every open tab. */
 function apply( session: Session, prompt: string, state: { wrote: boolean }, event: AgentEvent ): void {
 	const add = ( item: ChatItem ) => {
@@ -213,9 +237,10 @@ async function startTurn( session: Session, text: string, files: { name: string;
 	let checks = 0;
 	const check = async () => {
 		const wp = new Wp( site, password );
+		// The Site Editor is not opened for a header, footer or template: only the front end is looked at.
 		const [ preview, login ] = await Promise.all( [
-			wp.preview( session.postId ),
-			wp.editorLink( session.postId ),
+			previewOf( wp, session ),
+			siteWide( session ) ? null : wp.editorLink( session.postId ),
 		] );
 		return checkPage( {
 			previewUrl: preview.previewUrl,
@@ -287,6 +312,9 @@ async function startVariants( session: Session, text: string, count: number, ref
 	}
 	if ( session.variants ) {
 		throw new HttpError( 409, 'Keep or discard the variants in the preview first.' );
+	}
+	if ( siteWide( session ) ) {
+		throw new HttpError( 400, 'Variants work on pages only: a header, footer or template has no private copy to try them on.' );
 	}
 	const site = siteOf( session.siteId );
 	if ( ! site ) {
@@ -420,12 +448,26 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 		return json( res, 200, { ok: true } );
 	}
 	if ( 'GET' === method && ( m = path.match( /^\/sites\/([\w-]+)\/pages$/ ) ) ) {
-		return json( res, 200, { pages: await wpFor( m[ 1 ] ).wp.pages() } );
+		const { wp } = wpFor( m[ 1 ] );
+		const [ pages, wide ] = await Promise.all( [ wp.pages(), wp.siteWide() ] );
+		return json( res, 200, { pages: [ ...pages, ...wide ] } );
 	}
 	if ( 'POST' === method && '/sessions' === path ) {
 		const b = await body( req );
 		const siteId = String( b.siteId ?? '' );
 		const { wp } = wpFor( siteId );
+		const restBase = String( b.restBase ?? 'pages' );
+		if ( siteWide( { restBase } ) ) {
+			const restId = String( b.restId ?? '' );
+			if ( ! /^[\w.-]+\/\/[\w.-]+$/.test( restId ) ) {
+				throw new HttpError( 400, 'Pick a header, footer or template.' );
+			}
+			if ( ! await templatesOpen( siteId, restBase ) ) {
+				throw new HttpError( 400, 'This site\'s Blicks keeps headers, footers and templates closed to agents. To open them, copy wp/mu-plugins/blicks-design-templates.php from this app into the site\'s wp-content/mu-plugins/, then try again.' );
+			}
+			const part = await wp.adopt( restBase, restId );
+			return json( res, 200, { session: sessions.create( { siteId, postId: part.id, restBase, restId, slug: part.slug, title: part.title } ) } );
+		}
 		const page = b.postId
 			? { id: Number( b.postId ), title: String( b.title ?? 'Untitled' ), restBase: 'pages' }
 			: await wp.createDraft( String( b.title ?? '' ).trim() || 'Untitled page' );
@@ -446,11 +488,12 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			// The sandbox has no password to type, so its editor link signs in on the way. A real
 			// site's does not: that would sign the author's own browser in over whoever is there.
 			const { wp } = wpFor( session.siteId );
-			const login = SANDBOX_ID === session.siteId ? await wp.loginUrl( `post.php?post=${ session.postId }&action=edit` ) : null;
-			return json( res, 200, { url: login ?? ( await wp.preview( session.postId ) ).editUrl } );
+			const wide = siteWide( session ) && session.restId;
+			const login = SANDBOX_ID === session.siteId ? await wp.loginUrl( wide ? Wp.siteEditor( session.restBase, session.restId ?? '' ) : `post.php?post=${ session.postId }&action=edit` ) : null;
+			return json( res, 200, { url: login ?? ( await previewOf( wp, session ) ).editUrl } );
 		}
 		if ( 'GET' === method && 'preview' === action ) {
-			return json( res, 200, await wpFor( session.siteId ).wp.preview( session.postId ) );
+			return json( res, 200, await previewOf( wpFor( session.siteId ).wp, session ) );
 		}
 		if ( 'POST' === method && 'message' === action ) {
 			const b = await body( req );
@@ -516,7 +559,7 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			if ( ! turn || ! turn.revisionId ) {
 				throw new HttpError( 400, 'That turn has no saved version to go back to.' );
 			}
-			await wpFor( session.siteId ).wp.restore( session.restBase, session.postId, turn.revisionId );
+			await wpFor( session.siteId ).wp.restore( session.restBase, session.restId ?? session.postId, turn.revisionId );
 			for ( const t of session.turns ) {
 				t.undone = t.undone || t.n >= n;
 			}
@@ -528,6 +571,9 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 		if ( 'POST' === method && 'send' === action ) {
 			if ( room( session.id ).abort ) {
 				throw new HttpError( 409, 'Wait for the agent to finish, or stop it, before sending.' );
+			}
+			if ( siteWide( session ) ) {
+				throw new HttpError( 400, 'Only pages can be sent to another site.' );
 			}
 			const b = await body( req );
 			const from = siteOf( session.siteId );
@@ -550,6 +596,9 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			return json( res, 200, { session: next, blockCount: sent.blockCount, localLinks: sent.localLinks } );
 		}
 		if ( 'POST' === method && 'publish' === action ) {
+			if ( siteWide( session ) ) {
+				throw new HttpError( 400, 'A header, footer or template is live already: there is nothing to publish.' );
+			}
 			return json( res, 200, { link: await wpFor( session.siteId ).wp.publish( session.restBase, session.postId ) } );
 		}
 	}

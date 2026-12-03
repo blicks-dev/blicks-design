@@ -134,7 +134,7 @@ export function AddSite( props: { onClose: () => void; onAdded: ( site: { id: st
 	);
 }
 
-export function NewSession( props: { site: Site; pages: PageRow[] | null; onClose: () => void; onCreate: ( input: { postId?: number; title: string } ) => Promise<void> } ) {
+export function NewSession( props: { site: Site; pages: PageRow[] | null; onClose: () => void; onCreate: ( input: { postId?: number; title: string; restBase?: string; restId?: string } ) => Promise<void> } ) {
 	const [ pick, setPick ] = useState( 'new' );
 	const [ title, setTitle ] = useState( 'Untitled page' );
 	const [ busy, setBusy ] = useState( false );
@@ -143,21 +143,30 @@ export function NewSession( props: { site: Site; pages: PageRow[] | null; onClos
 		e.preventDefault();
 		setBusy( true );
 		try {
-			const page = props.pages?.find( ( p ) => String( p.id ) === pick );
-			await props.onCreate( page ? { postId: page.id, title: page.title } : { title } );
+			await props.onCreate( ! picked ? { title } : picked.restId ? { title: picked.title, restBase: picked.restBase, restId: picked.restId } : { postId: picked.id, title: picked.title } );
 		} catch ( err ) {
 			setError( ( err as Error ).message );
 			setBusy( false );
 		}
 	};
+	const key = ( p: PageRow ) => p.restId ? `${ p.restBase }:${ p.restId }` : String( p.id );
+	const picked = props.pages?.find( ( p ) => key( p ) === pick );
+	const of = ( restBase: string ) => props.pages?.filter( ( p ) => p.restBase === restBase ) ?? [];
+	const group = ( label: string, rows: PageRow[] ) => rows.length > 0 && (
+		<optgroup label={ label }>
+			{ rows.map( ( p ) => <option value={ key( p ) }>{ p.title } ({ p.restId ? p.status : `${ p.status } #${ p.id }` })</option> ) }
+		</optgroup>
+	);
 	return (
 		<Dialog title={ `New session on ${ props.site.name }` } onClose={ props.onClose }>
 			<form onSubmit={ create }>
 				<label class="bd-label">
-					Page
+					What to work on
 					<select class="bd-fld" value={ pick } onChange={ ( e ) => setPick( ( e.target as HTMLSelectElement ).value ) }>
 						<option value="new">New draft page</option>
-						{ props.pages?.map( ( p ) => <option value={ String( p.id ) }>{ p.title } ({ p.status } #{ p.id })</option> ) }
+						{ group( 'Pages', of( 'pages' ) ) }
+						{ group( 'Headers, footers and other parts', of( 'template-parts' ) ) }
+						{ group( 'Templates', of( 'templates' ) ) }
 					</select>
 				</label>
 				{ 'new' === pick && (
@@ -166,7 +175,8 @@ export function NewSession( props: { site: Site; pages: PageRow[] | null; onClos
 						<input class="bd-fld" value={ title } onInput={ ( e ) => setTitle( ( e.target as HTMLInputElement ).value ) } />
 					</label>
 				) }
-				{ 'new' !== pick && <p class="bd-note">The agent will write to this page directly. Each write is kept as a revision you can undo.</p> }
+				{ picked && ! picked.restId && <p class="bd-note">The agent will write to this page directly. Each write is kept as a revision you can undo.</p> }
+				{ picked?.restId && <p class="bd-note"><b>This is live.</b> A header, footer or template has no draft: each write shows on { props.site.builtin ? 'the sandbox' : props.site.name } at once, on every page that uses it. Each write can be undone from the turns menu.</p> }
 				{ null === props.pages && <p class="bd-note">Loading pages…</p> }
 				{ error && <p class="bd-error">{ error }</p> }
 				<div class="bd-actions">

@@ -177,6 +177,28 @@ Every variant is a full agent run, so three variants cost about three times one 
 Attachments are not carried into variants yet, and nothing else can be sent until the open
 variants are kept or discarded (`src/daemon/variants.ts`, `src/ui/Variants.tsx`).
 
+## Headers, footers and templates
+
+**New session** lists more than pages: the theme's template parts (header, footer, others) and
+its templates sit in the same menu, on a block theme, for an account that may edit the theme.
+
+These have no draft. A session on one is marked **Live**: each write is on the site at once, on
+every page that uses it, and Undo in the turns menu puts the earlier version back. So there is no
+Publish, no Send to site and no variants here. The preview is a real page of the site: the home
+page, or for the Pages, Single Posts and 404 templates a page that uses them.
+
+Blicks keeps these closed to agents unless the site opts in. The sandbox does; on another site,
+copy `wp/mu-plugins/blicks-design-templates.php` into its `wp-content/mu-plugins/` (it turns on
+the filter Blicks provides, `blicks_mcp_post_types`). Without it the session will not open.
+
+One that still comes from the theme's files is saved once as it stands when the session opens,
+which is what the Site Editor does on its first save; its Reset there undoes it.
+
+The theme's own blocks (site title, navigation, patterns, post content) reach the agent as fixed
+markup: it can keep, move or drop each whole, not edit it. To restyle a header it rebuilds it in
+Blicks blocks, with the menu written out as links rather than managed in WordPress menus, and
+with no toggle menu on phones. The check looks at the front end only, not the Site Editor.
+
 ## Send to a site
 
 **Send to site…** copies the open page to another saved site as a new draft and opens a session
@@ -200,7 +222,7 @@ counts the links that still point at the old site. Blocks from another plugin ar
 
 ## Known gaps
 
-- Pages only (not posts or templates).
+- Pages, template parts and templates; not posts. Classic themes have no parts or templates.
 - The interface follows the Blicks UI design system and the system light or dark theme; there is
   no theme switch of its own. Its fonts (Instrument Sans, JetBrains Mono) are used when installed
   and fall back to the system's — the app loads nothing from the network.

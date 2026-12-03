@@ -44,6 +44,74 @@ export class Wp {
 		return rows.map( ( r: any ) => ( { id: r.id, title: r.title?.raw || '(no title)', status: r.status, restBase: 'pages' } ) );
 	}
 
+	/**
+	 * The theme's headers, footers and templates. Empty for an account that may not edit the theme,
+	 * and on a classic theme, which has none.
+	 */
+	async siteWide(): Promise<PageRow[]> {
+		const list = async ( restBase: string ): Promise<PageRow[]> => {
+			try {
+				const rows = await this.req( `/wp/v2/${ restBase }?context=edit&_fields=id,slug,title,area,source,wp_id` );
+				// eslint-disable-next-line @typescript-eslint/no-explicit-any
+				return rows.map( ( r: any ) => ( {
+					id: Number( r.wp_id ) || 0,
+					title: r.title?.raw || r.title?.rendered || r.slug,
+					status: 'custom' === r.source ? 'edited' : 'from the theme',
+					restBase, restId: String( r.id ), slug: String( r.slug ), area: r.area,
+				} ) );
+			} catch {
+				return [];
+			}
+		};
+		return ( await Promise.all( [ list( 'template-parts' ), list( 'templates' ) ] ) ).flat();
+	}
+
+	/**
+	 * The post behind a header, footer or template. One that still comes from a theme file has no
+	 * post to write to, so it is saved once as it stands: what the Site Editor does on its first
+	 * save, and what its "Reset" undoes.
+	 */
+	async adopt( restBase: string, restId: string ): Promise<PageRow> {
+		const path = `/wp/v2/${ restBase }/${ restId }`;
+		let row = await this.req( `${ path }?context=edit` );
+		if ( 'custom' !== row.source || ! row.wp_id ) {
+			row = await this.req( path, { method: 'POST', body: JSON.stringify( { content: row.content?.raw ?? '' } ) } );
+		}
+		if ( ! row.wp_id ) {
+			throw new Error( 'The site did not save a copy of that to edit.' );
+		}
+		return { id: Number( row.wp_id ), title: row.title?.raw || row.title?.rendered || row.slug, status: 'edited', restBase, restId, slug: String( row.slug ) };
+	}
+
+	/** A public address where a header, footer or template can be seen: it has no page of its own. */
+	async showing( restBase: string, slug: string ): Promise<string> {
+		const first = async ( type: string ): Promise<string | null> => ( await this.req( `/wp/v2/${ type }?per_page=1&status=publish&_fields=link` ).catch( () => [] ) )[ 0 ]?.link ?? null;
+		let link: string | null = null;
+		if ( 'templates' === restBase ) {
+			if ( /^page(-|$)/.test( slug ) ) {
+				link = await first( 'pages' );
+			} else if ( /^single(-|$)/.test( slug ) ) {
+				link = await first( 'posts' );
+			} else if ( '404' === slug ) {
+				link = `${ this.site.url }/?p=2147483000`;
+			}
+		}
+		const url = new URL( link ? this.onOwnOrigin( link ) : `${ this.site.url }/` );
+		// A page cache would go on showing the header as it was.
+		url.searchParams.set( 'bd', String( Date.now() ) );
+		return url.toString();
+	}
+
+	/** What the app shows for a header, footer or template: a live page, and the Site Editor. */
+	async previewSiteWide( restBase: string, restId: string, slug: string ): Promise<PreviewInfo> {
+		const previewUrl = await this.showing( restBase, slug );
+		return { previewUrl, editUrl: `${ this.site.url }/wp-admin/${ Wp.siteEditor( restBase, restId ) }`, draftUrl: previewUrl };
+	}
+
+	static siteEditor( restBase: string, restId: string ): string {
+		return `site-editor.php?postType=${ 'templates' === restBase ? 'wp_template' : 'wp_template_part' }&postId=${ encodeURIComponent( restId ) }&canvas=edit`;
+	}
+
 	async createDraft( title: string ): Promise<PageRow> {
 		const r = await this.req( '/wp/v2/pages', { method: 'POST', body: JSON.stringify( { title, status: 'draft', content: '' } ) } );
 		return { id: r.id, title, status: 'draft', restBase: 'pages' };
@@ -62,7 +130,7 @@ export class Wp {
 	}
 
 	/** Puts back the content a revision holds. That content was on the page before, so it is not re-validated. */
-	async restore( restBase: string, postId: number, revisionId: number ): Promise<void> {
+	async restore( restBase: string, postId: number | string, revisionId: number ): Promise<void> {
 		const rev = await this.req( `/wp/v2/${ restBase }/${ postId }/revisions/${ revisionId }?context=edit&_fields=content` );
 		await this.req( `/wp/v2/${ restBase }/${ postId }`, { method: 'POST', body: JSON.stringify( { content: rev.content.raw } ) } );
 	}
