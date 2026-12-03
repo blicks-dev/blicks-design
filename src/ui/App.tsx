@@ -328,7 +328,8 @@ export function App() {
 							{ siteWide( session )
 								? <span class="bd-badge is-warn" title="A header, footer or template has no draft: each write is on the site at once.">Live</span>
 								: <>
-									<button class="bd-btn is-quiet is-icon" aria-label="Send to another site" title="Send to another site" disabled={ running } onClick={ () => setDialog( 'send' ) }><Icon name="ios_share" /></button>
+									{ 'connect' !== sites.find( ( s ) => s.id === session.siteId )?.kind &&
+										<button class="bd-btn is-quiet is-icon" aria-label="Send to another site" title="Send to another site" disabled={ running } onClick={ () => setDialog( 'send' ) }><Icon name="ios_share" /></button> }
 									<button class="bd-btn is-primary" disabled={ running } onClick={ () => setDialog( 'publish' ) }>Publish</button>
 								</> }
 						</> }
@@ -382,7 +383,7 @@ export function App() {
 				} } />
 			) }
 			{ 'send' === dialog && session && (
-				<SendToSite title={ session.title } sites={ sites.filter( ( s ) => s.id !== session.siteId ) } onClose={ () => setDialog( '' ) } onSend={ async ( input ) => {
+				<SendToSite title={ session.title } sites={ sites.filter( ( s ) => s.id !== session.siteId && 'connect' !== s.kind ) } onClose={ () => setDialog( '' ) } onSend={ async ( input ) => {
 					const sent = await api.sendTo( session.id, input );
 					const where = sites.find( ( s ) => s.id === input.siteId )?.name ?? 'the site';
 					const links = sent.localLinks.length;

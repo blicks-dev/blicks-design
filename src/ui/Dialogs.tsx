@@ -102,7 +102,7 @@ export function AddSite( props: { onClose: () => void; onAdded: ( site: { id: st
 					{ field( 'name', 'Name' ) }
 					{ field( 'url', 'Site URL' ) }
 					{ field( 'username', 'WordPress username' ) }
-					{ field( 'password', 'Application password (saved to the Keychain)', 'password' ) }
+					{ field( 'password', 'Application or Blicks Connect password (saved to the Keychain)', 'password' ) }
 					{ error && <p class="bd-error">{ error }</p> }
 					<div class="bd-actions">
 						<button type="button" class="bd-btn is-link" onClick={ () => { setManual( false ); setError( '' ); } }>Connect in the browser instead</button>
@@ -121,7 +121,7 @@ export function AddSite( props: { onClose: () => void; onAdded: ( site: { id: st
 				{ field( 'name', 'Name (optional)' ) }
 				{ waiting
 					? <p class="bd-note">Waiting for you to approve “Blicks Design” on the site, in the tab that just opened. <a href={ waiting.link } target="_blank" rel="noreferrer">Open it again</a></p>
-					: <p class="bd-note">Opens the site's own approval screen. You log in there as usual; WordPress makes a password for this app and it is saved to the Keychain. The site needs Blicks 2 with MCP access on.</p> }
+					: <p class="bd-note">Opens the site's own approval screen. You log in there as usual; WordPress makes a password for this app and it is saved to the Keychain. The site needs Blicks 2 with MCP access on. A site with Blicks Connect instead: add a connection under Settings → Blicks Connect and enter its password by hand.</p> }
 				{ error && <p class="bd-error">{ error }</p> }
 				<div class="bd-actions">
 					<button type="button" class="bd-btn is-link" onClick={ () => { setManual( true ); setWaiting( null ); setError( '' ); } }>Enter a password by hand</button>
