@@ -228,6 +228,25 @@ Measured once in the sandbox on a 58-block page: adding a card and changing a gr
 seconds, changing one heading 42, each with a page check. Most of what is left is the model
 starting up, reading the layout and the check, not the write.
 
+## A model process that stays running
+
+Starting Claude Code is the slow part of a short turn: about seven seconds of loading, signing in
+and connecting to the site, before the model has read a word. So each session keeps one model
+process running between turns (`LiveAgent` in `src/daemon/agent.ts`). It starts when the session
+is opened in the app, ahead of the first message, and each message after that is handed to the
+same process.
+
+- At most two are kept, each about 250 MB; opening a third session lets the one left alone
+  longest go. One left alone for ten minutes goes too. The next message starts a new one.
+- Stop interrupts the turn and keeps the process. One that has not wound down in four seconds is
+  let go instead.
+- A process is made for one set of rules, catalog and password; when any of them changes, the
+  next turn starts a fresh one.
+- Variants do not use it: each is a side branch in a process of its own, as before.
+
+Measured in the sandbox on a 62-block page, changing one heading: 17 seconds before, 9 to 10
+with the process already running. The daemon's log has the timeline of every turn (`[turn …]`).
+
 ## Quick text edits
 
 Changing a few words does not need the agent. Three ways, all showing in the page at once and

@@ -1,4 +1,5 @@
 import { createSdkMcpServer, query, tool } from '@anthropic-ai/claude-agent-sdk';
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { resolve, sep } from 'node:path';
 import { siteWide, type AgentEvent, type Session, type Site } from '../shared/types';
@@ -54,12 +55,15 @@ export type TurnInput = {
 	onEvent: ( event: AgentEvent ) => void;
 };
 
-/** Runs one chat turn through Claude Code and reports what happened. Resolves when the turn ends. */
-export async function runTurn( input: TurnInput ): Promise<void> {
-	const { session, site, workDir } = input;
-	const mapper = new EventMapper();
-	const context = [
-		input.rules,
+/** What stays the same for as long as a session's model process lives. */
+type Base = Pick<TurnInput, 'session' | 'site' | 'password' | 'rules' | 'workDir'>;
+
+/** What one turn brings with it: its eyes on the page, and what it has written so far. */
+type Hands = Pick<TurnInput, 'check' | 'view'> & { wrote: { any: boolean; layout: boolean } };
+
+function contextOf( { session, site, rules, workDir }: Base ): string {
+	return [
+		rules,
 		'## This session',
 		`- Site: ${ site.url }`,
 		siteWide( session )
@@ -67,22 +71,18 @@ export async function runTurn( input: TurnInput ): Promise<void> {
 			: `- The page you are building: post ID ${ session.postId } ("${ session.title }"). Write only to this post.`,
 		`- Working folder for spec files and attachments: ${ workDir }`,
 	].join( '\n' );
+}
 
-	// A streamed prompt (rather than a plain string) is what lets the permission callback run.
-	async function* prompt() {
-		yield {
-			type: 'user' as const,
-			message: { role: 'user' as const, content: input.prompt },
-			parent_tool_use_id: null,
-			session_id: session.sdkSessionId ?? '',
-		};
-	}
+const said = ( text: string, isError = false ) => ( { content: [ { type: 'text' as const, text } ], ...( isError ? { isError: true } : {} ) } );
+const IDLE = 'No message from the author is being worked on.';
 
-	// What this turn has written so far: a check is only worth its time when something could have moved.
-	const wrote = { any: false, layout: false };
-
-	// The app's own tool, served in-process: the agent's eyes on what it just wrote.
-	const app = createSdkMcpServer( {
+/**
+ * The app's own tools, served in-process. They are made once per model process, which can outlive
+ * a turn, so each call asks `hands()` for the turn it belongs to.
+ */
+function appServer( base: Base, hands: () => Hands | null ) {
+	const { session, site } = base;
+	return createSdkMcpServer( {
 		name: 'app',
 		tools: [
 			tool(
@@ -90,11 +90,15 @@ export async function runTurn( input: TurnInput ): Promise<void> {
 				'Look at the session\'s page as it is saved right now: screenshots at desktop and phone width, sideways overflow, broken images, script errors, and whether every block is valid in the block editor. Takes no input. Call it after a successful write.',
 				{},
 				async () => {
+					const turn = hands();
+					if ( ! turn ) {
+						return said( IDLE, true );
+					}
 					try {
-						if ( wrote.any && ! wrote.layout ) {
-							return { content: [ { type: 'text' as const, text: 'Not looked at: this turn changed only wording, links or icons, which moves nothing on the page. The write was validated when it was saved. Tell the author it is done; do not call check-page again this turn.' } ] };
+						if ( turn.wrote.any && ! turn.wrote.layout ) {
+							return said( 'Not looked at: this turn changed only wording, links or icons, which moves nothing on the page. The write was validated when it was saved. Tell the author it is done; do not call check-page again this turn.' );
 						}
-						const result = await input.check();
+						const result = await turn.check();
 						return {
 							content: [
 								{ type: 'text' as const, text: `${ result.summary }\n${ result.report }` },
@@ -105,7 +109,7 @@ export async function runTurn( input: TurnInput ): Promise<void> {
 							],
 						};
 					} catch ( e ) {
-						return { content: [ { type: 'text' as const, text: `The check could not run: ${ ( e as Error ).message }` } ], isError: true };
+						return said( `The check could not run: ${ ( e as Error ).message }`, true );
 					}
 				}
 			),
@@ -114,8 +118,12 @@ export async function runTurn( input: TurnInput ): Promise<void> {
 				'Look at a page other than the one you are building: a picture of it, nothing else. Give "url" as a path on this site ("/" for the home page, "/about/") to see how the rest of the site looks, or as a full https address to see a public page the author named as a reference. Set "phone" to true for a 390px-wide picture instead of 1280px. The page is opened signed out, so drafts do not show. Use check-page, not this, for the page you are building.',
 				{ url: z.string().describe( 'A path on this site, or a full https address.' ), phone: z.boolean().optional().describe( 'A phone-width picture instead of a desktop one.' ) },
 				async ( args ) => {
+					const turn = hands();
+					if ( ! turn ) {
+						return said( IDLE, true );
+					}
 					try {
-						const result = await input.view( args.url, true === args.phone );
+						const result = await turn.view( args.url, true === args.phone );
 						return {
 							content: [
 								{ type: 'text' as const, text: `${ result.summary }\n${ result.report }` },
@@ -123,7 +131,7 @@ export async function runTurn( input: TurnInput ): Promise<void> {
 							],
 						};
 					} catch ( e ) {
-						return { content: [ { type: 'text' as const, text: `The page could not be opened: ${ ( e as Error ).message }` } ], isError: true };
+						return said( `The page could not be opened: ${ ( e as Error ).message }`, true );
 					}
 				}
 			),
@@ -143,90 +151,148 @@ export async function runTurn( input: TurnInput ): Promise<void> {
 					} ) ).min( 1 ).max( 60 ),
 				},
 				async ( args ) => {
+					const turn = hands();
+					if ( ! turn ) {
+						return said( IDLE, true );
+					}
 					try {
 						const ops = args.edits.map( ( e ) => ( { ...e, id: e.id ?? '', where: e.where ?? 'end' } ) ) as unknown as Op[];
-						const result = await patchPost( site, input.password, session.postId, ops );
+						const result = await patchPost( site, base.password, session.postId, ops );
 						if ( true === result?.written ) {
-							wrote.any = true;
-							wrote.layout ||= ! wordingOnly( ops );
+							turn.wrote.any = true;
+							turn.wrote.layout ||= ! wordingOnly( ops );
 						}
 						return { content: [ { type: 'text' as const, text: JSON.stringify( result ) } ], isError: true !== result?.written && ! result?.errors && Boolean( result?.error ) };
 					} catch ( e ) {
-						return { content: [ { type: 'text' as const, text: `The edit could not be made: ${ ( e as Error ).message }` } ], isError: true };
+						return said( `The edit could not be made: ${ ( e as Error ).message }`, true );
 					}
 				}
 			),
 		],
 	} );
+}
 
+/** Everything `query()` is told, bar the prompt and how the run is stopped. */
+function optionsOf( base: Base, hands: () => Hands | null, resume: string | undefined ) {
+	const { site, workDir } = base;
+	return {
+		cwd: workDir,
+		resume,
+		includePartialMessages: true,
+		// None of the user's own Claude Code settings, hooks, plugins or MCP servers.
+		settingSources: [],
+		strictMcpConfig: true,
+		mcpServers: {
+			app: appServer( base, hands ),
+			blicks: {
+				type: 'http' as const,
+				url: `${ site.url }/wp-json/blicks/mcp`,
+				headers: { Authorization: basicAuth( site.username, base.password ) },
+			},
+		},
+		tools: [ ...FILE_TOOLS ],
+		disallowedTools: WITHHELD,
+		canUseTool: async ( name: string, toolInput: Record<string, unknown> ) => {
+			const verdict = decide( name, toolInput, workDir );
+			const turn = hands();
+			if ( ! turn ) {
+				return { behavior: 'deny' as const, message: IDLE };
+			}
+			if ( verdict.allow && name.endsWith( 'blicks-update-post-layout' ) ) {
+				// A whole-page write: assume it moved things, whether or not it goes through.
+				turn.wrote.any = true;
+				turn.wrote.layout = true;
+			}
+			return verdict.allow
+				? { behavior: 'allow' as const, updatedInput: toolInput }
+				: { behavior: 'deny' as const, message: verdict.why ?? 'Not allowed.' };
+		},
+		systemPrompt: { type: 'preset' as const, preset: 'claude_code' as const, append: contextOf( base ) },
+		env: { ...process.env } as Record<string, string>,
+	};
+}
+
+const userMessage = ( text: string, sdkSessionId: string | undefined ) => ( {
+	type: 'user' as const,
+	message: { role: 'user' as const, content: text },
+	parent_tool_use_id: null,
+	session_id: sdkSessionId ?? '',
+} );
+
+/**
+ * A timeline of one turn in the daemon's log — where its seconds actually go — and the turn's
+ * stream turned into the app's events.
+ */
+class Relay {
+	private mapper = new EventMapper();
+	private began = Date.now();
+	private spoke = false;
+
+	constructor( private id: string, private onEvent: ( event: AgentEvent ) => void ) {}
+
+	mark( what: string ): void {
+		console.log( `[turn ${ this.id.slice( 0, 8 ) } +${ ( ( Date.now() - this.began ) / 1000 ).toFixed( 1 ) }s] ${ what }` );
+	}
+
+	/** Passes one stream message on. True once the turn's result has gone out. */
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	take( raw: any, stopped = false ): boolean {
+		if ( 'system' === raw.type && 'init' === raw.subtype ) {
+			this.mark( 'model process ready' );
+		} else if ( 'stream_event' === raw.type && 'message_start' === raw.event?.type ) {
+			this.mark( 'model answering' );
+			this.spoke = false;
+		} else if ( 'stream_event' === raw.type && 'content_block_start' === raw.event?.type && ! this.spoke ) {
+			this.spoke = true;
+			this.mark( `first output (${ raw.event.content_block?.type })` );
+		} else if ( 'result' === raw.type ) {
+			const u = raw.usage ?? {};
+			this.mark( `done · api ${ ( ( raw.duration_api_ms ?? 0 ) / 1000 ).toFixed( 1 ) }s · ${ raw.num_turns } model calls · in ${ u.input_tokens ?? 0 } + cached ${ u.cache_read_input_tokens ?? 0 } + newly cached ${ u.cache_creation_input_tokens ?? 0 } · out ${ u.output_tokens ?? 0 }` );
+		}
+		let finished = false;
+		for ( const event of this.mapper.map( raw ) ) {
+			if ( 'tool' === event.t ) {
+				this.mark( `tool call written: ${ event.name }` );
+			} else if ( 'tool_result' === event.t ) {
+				this.mark( `tool answered: ${ event.summary || ( event.ok ? 'ok' : 'failed' ) }`.slice( 0, 90 ) );
+			}
+			if ( 'done' === event.t ) {
+				finished = true;
+				this.onEvent( stopped ? { t: 'done', ok: false, error: 'Stopped.' } : event );
+			} else {
+				this.onEvent( event );
+			}
+		}
+		return finished;
+	}
+}
+
+/**
+ * Runs one chat turn in a model process of its own, which ends with the turn. Resolves when the
+ * turn ends. Variants use this: each is a side branch of the conversation on its own copy of the page.
+ */
+export async function runTurn( input: TurnInput ): Promise<void> {
+	const { session } = input;
+	const hands: Hands = { check: input.check, view: input.view, wrote: { any: false, layout: false } };
+	const relay = new Relay( session.id, input.onEvent );
+	// A streamed prompt (rather than a plain string) is what lets the permission callback run.
+	async function* prompt() {
+		yield userMessage( input.prompt, session.sdkSessionId );
+	}
 	let finished = false;
 	try {
 		const stream = query( {
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any
 			prompt: prompt() as any,
 			options: {
-				cwd: workDir,
-				resume: session.sdkSessionId,
+				...optionsOf( input, () => hands, session.sdkSessionId ),
 				forkSession: Boolean( input.fork && session.sdkSessionId ),
-				includePartialMessages: true,
 				abortController: input.abort,
-				// None of the user's own Claude Code settings, hooks, plugins or MCP servers.
-				settingSources: [],
-				strictMcpConfig: true,
-				mcpServers: {
-					app,
-					blicks: {
-						type: 'http',
-						url: `${ site.url }/wp-json/blicks/mcp`,
-						headers: { Authorization: basicAuth( site.username, input.password ) },
-					},
-				},
-				tools: [ ...FILE_TOOLS ],
-				disallowedTools: WITHHELD,
-				canUseTool: async ( tool, toolInput ) => {
-					const verdict = decide( tool, toolInput, workDir );
-					if ( verdict.allow && tool.endsWith( 'blicks-update-post-layout' ) ) {
-						// A whole-page write: assume it moved things, whether or not it goes through.
-						wrote.any = true;
-						wrote.layout = true;
-					}
-					return verdict.allow
-						? { behavior: 'allow', updatedInput: toolInput }
-						: { behavior: 'deny', message: verdict.why ?? 'Not allowed.' };
-				},
-				systemPrompt: { type: 'preset', preset: 'claude_code', append: context },
-				env: { ...process.env } as Record<string, string>,
 			},
 		} );
-		// A timeline of the turn in the daemon's log: where the seconds of a turn actually go.
-		const began = Date.now();
-		const mark = ( what: string ) => console.log( `[turn ${ session.id.slice( 0, 8 ) } +${ ( ( Date.now() - began ) / 1000 ).toFixed( 1 ) }s] ${ what }` );
-		let spoke = false;
-		mark( `start · rules ${ Math.round( context.length / 1024 ) } KB · ${ session.sdkSessionId ? 'resumed' : 'new' }` );
+		relay.mark( `start · rules ${ Math.round( contextOf( input ).length / 1024 ) } KB · ${ session.sdkSessionId ? 'resumed' : 'new' }` );
 		for await ( const message of stream ) {
-			// eslint-disable-next-line @typescript-eslint/no-explicit-any
-			const raw = message as any;
-			if ( 'system' === raw.type && 'init' === raw.subtype ) {
-				mark( 'model process ready' );
-			} else if ( 'stream_event' === raw.type && 'message_start' === raw.event?.type ) {
-				mark( 'model answering' );
-				spoke = false;
-			} else if ( 'stream_event' === raw.type && 'content_block_start' === raw.event?.type && ! spoke ) {
-				spoke = true;
-				mark( `first output (${ raw.event.content_block?.type })` );
-			} else if ( 'result' === raw.type ) {
-				const u = raw.usage ?? {};
-				mark( `done · api ${ ( ( raw.duration_api_ms ?? 0 ) / 1000 ).toFixed( 1 ) }s · ${ raw.num_turns } model calls · in ${ u.input_tokens ?? 0 } + cached ${ u.cache_read_input_tokens ?? 0 } + newly cached ${ u.cache_creation_input_tokens ?? 0 } · out ${ u.output_tokens ?? 0 }` );
-			}
-			for ( const event of mapper.map( message ) ) {
-				if ( 'tool' === event.t ) {
-					mark( `tool call written: ${ event.name }` );
-				} else if ( 'tool_result' === event.t ) {
-					mark( `tool answered: ${ event.summary || ( event.ok ? 'ok' : 'failed' ) }`.slice( 0, 90 ) );
-				}
-				finished ||= 'done' === event.t;
-				input.onEvent( event );
-			}
+			finished = relay.take( message ) || finished;
 		}
 		if ( ! finished ) {
 			input.onEvent( { t: 'done', ok: ! input.abort.signal.aborted, error: input.abort.signal.aborted ? 'Stopped.' : undefined } );
@@ -237,3 +303,193 @@ export async function runTurn( input: TurnInput ): Promise<void> {
 		}
 	}
 }
+
+/** How long a stopped turn gets to wind down before its model process is let go instead. */
+const STOP_GRACE_MS = 4000;
+
+/**
+ * One session's model process, kept running between turns. Starting it is the slow part of a
+ * turn — about seven seconds of loading, signing in and connecting to the site — so it is paid
+ * once, when the session is opened, rather than on every message.
+ */
+class LiveAgent {
+	used = Date.now();
+	private born = Date.now();
+	private inbox: ReturnType<typeof userMessage>[] = [];
+	private wake: ( () => void ) | null = null;
+	private gone = false;
+	private sdkSessionId: string | undefined;
+	private turn: ( Hands & { relay: Relay; stopped: boolean; grace?: NodeJS.Timeout; settle: () => void; onEvent: ( event: AgentEvent ) => void } ) | null = null;
+	private stream: ReturnType<typeof query>;
+
+	constructor( private base: Base, readonly key: string, private onGone: () => void ) {
+		this.sdkSessionId = base.session.sdkSessionId;
+		this.stream = query( {
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			prompt: this.feed() as any,
+			options: optionsOf( base, () => this.turn, this.sdkSessionId ),
+		} );
+		void this.pump();
+	}
+
+	get busy(): boolean {
+		return null !== this.turn;
+	}
+
+	get alive(): boolean {
+		return ! this.gone;
+	}
+
+	/** The author's messages, handed to the process one turn at a time, for as long as it lives. */
+	private async* feed() {
+		while ( ! this.gone ) {
+			const next = this.inbox.shift();
+			if ( next ) {
+				yield next;
+			} else {
+				await new Promise<void>( ( r ) => ( this.wake = r ) );
+			}
+		}
+	}
+
+	private async pump(): Promise<void> {
+		let why = 'The model process stopped before the turn ended. Send the message again.';
+		try {
+			for await ( const message of this.stream ) {
+				// eslint-disable-next-line @typescript-eslint/no-explicit-any
+				const raw = message as any;
+				if ( 'system' === raw.type && 'init' === raw.subtype && raw.session_id ) {
+					this.sdkSessionId = raw.session_id;
+				}
+				if ( this.turn?.relay.take( raw, this.turn.stopped ) ) {
+					this.finish();
+				}
+			}
+		} catch ( e ) {
+			why = ( e as Error ).message || why;
+		}
+		this.close( why );
+	}
+
+	/** Runs one turn. Resolves when it ends, however it ends. */
+	run( input: TurnInput ): Promise<void> {
+		if ( this.turn || this.gone ) {
+			return Promise.reject( new Error( 'The agent is still working on the last message.' ) );
+		}
+		this.used = Date.now();
+		return new Promise<void>( ( settle ) => {
+			const relay = new Relay( input.session.id, input.onEvent );
+			const turn = { check: input.check, view: input.view, wrote: { any: false, layout: false }, relay, stopped: false, settle, onEvent: input.onEvent, grace: undefined as NodeJS.Timeout | undefined };
+			this.turn = turn;
+			relay.mark( `start · model process ${ Math.round( ( Date.now() - this.born ) / 1000 ) }s old` );
+			if ( this.sdkSessionId && this.sdkSessionId !== input.session.sdkSessionId ) {
+				// Learned while the process was warming up, before there was a turn to tell.
+				input.onEvent( { t: 'session', sdkSessionId: this.sdkSessionId } );
+			}
+			input.abort.signal.addEventListener( 'abort', () => {
+				if ( this.turn !== turn ) {
+					return;
+				}
+				turn.stopped = true;
+				relay.mark( 'stop asked' );
+				void this.stream.interrupt().catch( () => undefined );
+				// A process that will not wind down is let go; the next message starts a new one.
+				turn.grace = setTimeout( () => this.turn === turn && this.close( 'Stopped.' ), STOP_GRACE_MS );
+			}, { once: true } );
+			this.inbox.push( userMessage( input.prompt, this.sdkSessionId ) );
+			this.wake?.();
+		} );
+	}
+
+	private finish(): void {
+		const turn = this.turn;
+		this.turn = null;
+		this.used = Date.now();
+		if ( turn ) {
+			clearTimeout( turn.grace );
+			turn.settle();
+		}
+	}
+
+	/** Lets the process go. A turn still running is ended with `why`. */
+	close( why = 'Stopped.' ): void {
+		if ( this.gone ) {
+			return;
+		}
+		this.gone = true;
+		const turn = this.turn;
+		if ( turn ) {
+			turn.onEvent( { t: 'done', ok: false, error: turn.stopped ? 'Stopped.' : why } );
+			this.finish();
+		}
+		this.wake?.();
+		try {
+			this.stream.close();
+		} catch {
+			// Already gone.
+		}
+		this.onGone();
+	}
+}
+
+/** Model processes kept running, by session. Each holds about 250 MB, so only a few, and not for ever. */
+const warm = new Map<string, LiveAgent>();
+const WARM_MAX = 2;
+const WARM_IDLE_MS = 10 * 60_000;
+
+const keyOf = ( base: Base ) => createHash( 'sha1' )
+	.update( [ contextOf( base ), base.site.username, base.password ].join( '\n' ) )
+	.digest( 'hex' );
+
+/**
+ * Makes sure a session has a model process running and ready, starting one if it has none (or
+ * has one made for rules, a catalog or a password that have since changed).
+ */
+export function warmUp( base: Base ): LiveAgent {
+	const id = base.session.id;
+	const key = keyOf( base );
+	const had = warm.get( id );
+	if ( had?.alive && ( had.key === key || had.busy ) ) {
+		had.used = Date.now();
+		return had;
+	}
+	had?.close();
+	// Room for this one: the session left alone longest goes first. One that is working stays.
+	const idle = [ ...warm.entries() ].filter( ( [ , a ] ) => ! a.busy ).sort( ( a, b ) => a[ 1 ].used - b[ 1 ].used );
+	while ( warm.size >= WARM_MAX && idle.length ) {
+		idle.shift()?.[ 1 ].close();
+	}
+	const agent: LiveAgent = new LiveAgent( base, key, () => warm.get( id ) === agent && warm.delete( id ) );
+	warm.set( id, agent );
+	return agent;
+}
+
+/** Runs one chat turn in the session's own model process, started now if it is not already running. */
+export async function liveTurn( input: TurnInput ): Promise<void> {
+	if ( input.abort.signal.aborted ) {
+		input.onEvent( { t: 'done', ok: false, error: 'Stopped.' } );
+		return;
+	}
+	try {
+		await warmUp( input ).run( input );
+	} catch ( e ) {
+		input.onEvent( { t: 'done', ok: false, error: ( e as Error ).message } );
+	}
+}
+
+/** Lets go of one session's model process, or of every one. */
+export function coolDown( sessionId?: string ): void {
+	for ( const [ id, agent ] of [ ...warm.entries() ] ) {
+		if ( undefined === sessionId || id === sessionId ) {
+			agent.close();
+		}
+	}
+}
+
+setInterval( () => {
+	for ( const agent of [ ...warm.values() ] ) {
+		if ( ! agent.busy && Date.now() - agent.used > WARM_IDLE_MS ) {
+			agent.close();
+		}
+	}
+}, 60_000 ).unref();

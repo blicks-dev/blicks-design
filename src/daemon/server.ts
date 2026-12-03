@@ -9,7 +9,7 @@ import { SiteStore } from './sites';
 import { Wp } from './wp';
 import { sendPage } from './send';
 import { Connector } from './connect';
-import { runTurn } from './agent';
+import { coolDown, liveTurn, runTurn, warmUp } from './agent';
 import { relaunchWithTrust, trustSystemCas } from './trust';
 import { Sandbox, SANDBOX_ID } from './sandbox';
 import { catalogFor, Mcp } from './catalog';
@@ -201,6 +201,27 @@ function apply( session: Session, prompt: string, state: { wrote: boolean }, eve
 	sessions.save( session );
 }
 
+const rulesWith = ( catalog: string | null | undefined ) => ( catalog ? `${ RULES }\n\n---\n\n${ catalog }` : RULES );
+
+/**
+ * Starts the session's model process ahead of the first message, so the seconds it takes to load
+ * are spent while the author is still reading the page. Best effort: a turn starts one anyway.
+ */
+function prewarm( session: Session ): void {
+	try {
+		const site = siteOf( session.siteId );
+		if ( ! site || room( session.id ).abort ) {
+			return;
+		}
+		const password = passwordOf( site.id );
+		void catalogFor( site, password )
+			.then( ( catalog ) => void warmUp( { session, site, password, rules: rulesWith( catalog ), workDir: sessions.workDir( session.id ) } ) )
+			.catch( () => undefined );
+	} catch {
+		// No site, no password, sandbox not up yet: the first message will say so.
+	}
+}
+
 async function startTurn( session: Session, text: string, files: { name: string; data: string }[], refs: PageRef[] = [] ): Promise<void> {
 	const entry = room( session.id );
 	if ( entry.abort ) {
@@ -259,8 +280,8 @@ async function startTurn( session: Session, text: string, files: { name: string;
 		}
 		return viewPage( { url, phone, siteUrl: site.url, shotsDir: join( workDir, 'shots' ), label: `turn-${ session.turns.length }-view-${ ++views }` } );
 	};
-	void catalogFor( site, password ).then( ( catalog ) => runTurn( {
-		session, site, password, prompt, check, view, rules: catalog ? `${ RULES }\n\n---\n\n${ catalog }` : RULES, workDir, abort,
+	void catalogFor( site, password ).then( ( catalog ) => liveTurn( {
+		session, site, password, prompt, check, view, rules: rulesWith( catalog ), workDir, abort,
 		onEvent: ( event ) => apply( session, text, state, event ),
 	} ) ).finally( () => {
 		if ( state.wrote ) {
@@ -396,7 +417,7 @@ async function startVariants( session: Session, text: string, count: number, ref
 		tell();
 	};
 	void catalogFor( site, password )
-		.then( ( catalog ) => Promise.all( set.options.map( ( o ) => build( o, catalog ? `${ RULES }\n\n---\n\n${ catalog }` : RULES ) ) ) )
+		.then( ( catalog ) => Promise.all( set.options.map( ( o ) => build( o, rulesWith( catalog ) ) ) ) )
 		.catch( ( e ) => add( { kind: 'error', text: ( e as Error ).message } ) )
 		.finally( () => {
 			for ( const o of set.options ) {
@@ -447,6 +468,7 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 	}
 	if ( 'DELETE' === method && ( m = path.match( /^\/sites\/([\w-]+)$/ ) ) ) {
 		sites.remove( m[ 1 ] );
+		coolDown();
 		return json( res, 200, { ok: true } );
 	}
 	if ( 'GET' === method && ( m = path.match( /^\/sites\/([\w-]+)\/pages$/ ) ) ) {
@@ -484,6 +506,7 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			entry.clients.add( res );
 			res.write( `data: ${ JSON.stringify( { t: 'hello', session, running: null !== entry.abort } satisfies PushEvent ) }\n\n` );
 			req.on( 'close', () => entry.clients.delete( res ) );
+			prewarm( session );
 			return;
 		}
 		if ( 'GET' === method && 'editor' === action ) {
@@ -769,6 +792,7 @@ if ( ! relaunchWithTrust() ) {
 		} );
 	}
 	process.on( 'exit', () => {
+		coolDown();
 		sandbox.stop();
 		void closeBrowser();
 	} );
