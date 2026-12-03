@@ -128,3 +128,7 @@ counts the links that still point at the old site. Blocks from another plugin ar
 - The agent's replies show Markdown as plain text.
 - Not built yet: click an element in the preview to reference it, copying media along with a sent
   page, building from an Open Design template.
+
+## Licence
+
+GPL-2.0-or-later, the same as Blicks. See [`LICENSE`](LICENSE).

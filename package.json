@@ -3,7 +3,8 @@
 	"version": "0.1.0",
 	"private": true,
 	"type": "module",
-	"description": "Blicks Chat — private local app: chat with Claude Code on the left, a live Blicks draft on the right. Never ships.",
+	"description": "Blicks Chat — a local app: chat with Claude Code on the left, a live Blicks draft on the right.",
+	"license": "GPL-2.0-or-later",
 	"scripts": {
 		"build": "node scripts/build.mjs",
 		"dev": "node scripts/build.mjs --watch",
