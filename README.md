@@ -1,66 +1,104 @@
-# Blicks Design
+<h1 align="center">Blicks Design: Build web pages by chatting</h1>
 
-A local app for building web pages by chatting.
+<p align="center">
+  <img src="docs/images/app.png" alt="Blicks Design: chat on the left, the live page on the right" width="100%">
+</p>
 
-Chat with Claude on the left and watch the page change live on the right. Ask for a whole
-landing page, paste a screenshot to rebuild, or point at one part of the page and say what to
-change. Every change can be undone.
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#what-you-can-do">Features</a> ·
+  <a href="#use-your-own-site">Your own site</a> ·
+  <a href="docs/how-it-works.md">How it works</a>
+</p>
 
-The app runs on your computer at <http://127.0.0.1:4319> and comes with its own sandbox site, so
-you can start building straight away.
+<p align="center">
+  <img src="https://img.shields.io/badge/license-GPL--2.0--or--later-blue" alt="License: GPL-2.0-or-later">
+  <img src="https://img.shields.io/badge/platform-macOS-lightgrey" alt="Platform: macOS">
+  <img src="https://img.shields.io/badge/node-%E2%89%A522-brightgreen" alt="Node 22 or newer">
+  <img src="https://img.shields.io/badge/quickstart-2%20commands-orange" alt="Quick start: 2 commands">
+</p>
 
-## What you need
+---
 
-- macOS
-- Node.js 22 or newer, and pnpm
-- Claude Code, installed and signed in. The app uses your Claude Code login, so no API key is
-  needed.
-- Google Chrome (optional), so the app can screenshot and check each page it builds
+## What is Blicks Design
 
-## Get started
+Blicks Design is a local app where you chat with Claude on the left and watch the page change
+live on the right. Ask for a whole landing page, paste a screenshot to rebuild, or click one part
+of the page and say what to change.
 
-1. Install:
+It runs on your computer and comes with its own sandbox site. Start building in under a minute,
+with no server to set up and no API key.
 
-   ```bash
-   pnpm install
-   ```
+## Why Blicks Design
 
-2. Start the app:
+- 💬 **Chat, then look.** Every reply lands in the live preview a few seconds later.
+- 🖼️ **Start from a picture.** Paste a screenshot or mock-up and say "build this".
+- 👆 **Point at what you mean.** Click a part of the page, then say "make this bigger".
+- ✅ **It checks its own work.** After each change it screenshots the page at desktop and phone
+  widths and fixes what looks wrong.
+- ↩️ **Nothing is final.** Undo any turn. Publishing always asks first.
+- 🔒 **Runs locally.** The app listens only on your computer and uses your Claude Code login.
 
-   ```bash
-   pnpm start
-   ```
+## Quick start
 
-3. Open <http://127.0.0.1:4319> and wait for the sandbox to start. It takes about 20 seconds
-   the first time and about 4 seconds after that.
-4. Open the sessions menu, press **+**, and start a new page.
-5. Describe the page you want, for example: *"a landing page for a coffee roaster with a hero,
-   three features and a signup form."*
+### 🧑‍💻 Run from source
+
+You need macOS, Node.js 22 or newer, pnpm, and [Claude Code](https://claude.com/claude-code)
+installed and signed in.
+
+```bash
+pnpm install
+pnpm start
+```
+
+Open <http://127.0.0.1:4319>. The sandbox site takes about 20 seconds to start the first time
+and about 4 seconds after that.
+
+Google Chrome is optional. With it installed, the app can screenshot and check each page it
+builds.
+
+### Your first page
+
+1. Open the sessions menu and press **+**.
+2. Choose **Page** and start a new draft.
+3. Describe it: *"a landing page for a coffee roaster with a hero, three features and a signup
+   form."*
+4. Watch the preview update. Ask for changes in plain words.
+5. Press **Publish** when you are happy with it.
 
 ## What you can do
 
-- **Chat to build.** Ask for a page, a section or a small change.
-- **Build from a picture.** Paste or drop a screenshot or mock-up and say "build this".
-- **Point and ask.** Click a part of the preview, then say "make this bigger".
-- **Edit text yourself.** Double-click a heading or button label and type.
-- **Compare variants.** Build 2 or 3 versions side by side and keep one.
-- **Undo any turn** from the turns menu.
-- **Preview at different widths:** desktop, tablet and phone.
-- **Publish** when you are ready. The app always asks first.
-
-After each change, the app screenshots the page at desktop and phone widths and fixes any
-problems it finds before it replies.
+| | |
+|---|---|
+| **Chat to build** | Ask for a page, a section or a small change. |
+| **Build from a picture** | Paste, drop or attach a screenshot or mock-up. |
+| **Point and ask** | Click a block in the preview to add it to your message. |
+| **Edit text yourself** | Double-click a heading or button label and type. No AI needed. |
+| **Compare variants** | Build 2 or 3 versions side by side and keep one. |
+| **Undo any turn** | Every change is one step you can take back. |
+| **Preview any width** | Switch between desktop, tablet and phone. |
+| **Headers and footers** | Edit site-wide parts and templates, not only pages. |
+| **Send to another site** | Copy a page to a connected site as a new draft. |
 
 ## Use your own site
 
-The sandbox is enough to try the app. To build on a real site:
+The sandbox is enough to try everything. To build on a real site:
 
 1. Open the site picker at the top of the chat and choose **Add a site**.
 2. Enter the site's address and press **Connect**.
-3. Approve the app on the site's sign-in screen.
+3. Approve the app on the site's own sign-in screen.
 
-You never type a password into the app. It saves its access in your macOS Keychain, and you can
+You never type a password into the app. Its access is stored in your macOS Keychain, and you can
 revoke it from your site at any time.
+
+## What the agent can and cannot do
+
+- ✅ Read and change the one page you opened
+- ✅ Read and write files in that session's own folder
+- ✅ Take screenshots of pages to check its work
+- ❌ Create new pages or publish
+- ❌ Run shell commands or browse the web freely
+- ❌ Use your Claude Code settings, hooks, plugins or other tools
 
 ## Development
 
@@ -79,8 +117,15 @@ pnpm typecheck    # check types
 
 To reset the sandbox, delete the `sandbox/` folder in that last location.
 
-How each part works, in detail: [docs/how-it-works.md](docs/how-it-works.md).
+How each part works, with measured timings → [docs/how-it-works.md](docs/how-it-works.md)
 
-## Licence
+## Roadmap
+
+- [ ] Show the reference picture beside the result
+- [ ] Screenshot a web address for you to build from
+- [ ] Carry images along when sending a page to another site
+- [ ] Build from an Open Design template
+
+## License
 
 GPL-2.0-or-later. See [LICENSE](LICENSE).
