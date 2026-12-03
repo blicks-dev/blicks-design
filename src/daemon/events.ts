@@ -52,7 +52,7 @@ export function summarise( name: string, ok: boolean, text: string, json: unknow
 	if ( 'check-page' === name || 'view-page' === name ) {
 		return text.split( '\n' )[ 0 ].slice( 0, 80 );
 	}
-	if ( 'update-post-layout' === name ) {
+	if ( 'update-post-layout' === name || 'edit-blocks' === name ) {
 		const result = dig( json, 'written' );
 		if ( result && true === result.written ) {
 			return `${ result.blockCount } blocks · rev ${ result.revisionId }`;
@@ -121,7 +121,7 @@ export class EventMapper {
 					if ( 'check-page' === name || 'view-page' === name ) {
 						event.detail = text.slice( 0, 2000 );
 					}
-					const written = ok && 'update-post-layout' === name ? dig( json, 'written' ) : null;
+					const written = ok && ( 'update-post-layout' === name || 'edit-blocks' === name ) ? dig( json, 'written' ) : null;
 					if ( written && true === written.written ) {
 						event.wrote = { revisionId: Number( written.revisionId ) || 0, blockCount: Number( written.blockCount ) || 0 };
 					}

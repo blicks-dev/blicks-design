@@ -18,13 +18,18 @@ plugin validates it and writes the markup.
 3. **Use the site's design system** — in the catalog, or from `blicks-get-design-system` when
    there is none. Colours, spacing, radius, font sizes and shadows come from its token slugs. A
    literal value only where no token fits.
-4. **Write once, straight away.** `blicks-update-post-layout` on the session's post, with the
-   whole layout. It validates first and saves nothing if anything is wrong, so do **not** send the
-   layout to `blicks-validate-layout` beforehand — that only makes you write it out twice.
-5. **If the write is refused,** each error names its path and what to write instead. Fix them all
+4. **Write once, straight away.** For a change to a page that already has content, call
+   `edit-blocks` with only what changes: each edit names a block by its `uniqueId` and sets a few
+   attributes or style controls, or inserts, moves, removes or replaces blocks. Do not write the
+   rest of the page out again. For a new page, or when most of it changes, call
+   `blicks-update-post-layout` on the session's post with the whole layout. Either way the site
+   validates first and saves nothing if anything is wrong, so do **not** send the layout to `blicks-validate-layout` beforehand — that only makes you write it out twice.
+5. **If the write is refused,** nothing was saved, whichever tool you used. Each error names its
+   path (or which edit) and what to write instead. Fix them all
    in one pass and write again. Use `blicks-validate-layout` only to try out a small fragment you
    are unsure of. One successful write per turn: each is one step of the author's undo.
-6. **Look at what you made.** After a successful write, call `check-page`. It shows you the page
+6. **Look at what you made.** After a successful write, call `check-page` — except after an
+   `edit-blocks` that only changed wording, a link or an icon, where there is no layout to look at. It shows you the page
    at desktop and phone width and tells you about sideways overflow, broken images, script
    errors and blocks the editor rejects. Fix what is actually wrong — an invalid block, content
    running off the phone screen, text you cannot read against its background, a layout that did

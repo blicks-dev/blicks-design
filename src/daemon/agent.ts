@@ -6,6 +6,7 @@ import { EventMapper } from './events';
 import { basicAuth } from './sites';
 import type { CheckResult } from './check';
 import type { ViewResult } from './view';
+import { patchPost, type Op } from './patch';
 
 const FILE_TOOLS = new Set( [ 'Read', 'Write', 'Edit', 'Glob', 'Grep' ] );
 
@@ -17,7 +18,7 @@ export function decide( tool: string, input: Record<string, unknown>, workDir: s
 	if ( WITHHELD.includes( tool ) ) {
 		return { allow: false, why: 'Creating pages and publishing are done by the author in the app, not by the agent.' };
 	}
-	if ( 'mcp__app__check-page' === tool || 'mcp__app__view-page' === tool ) {
+	if ( 'mcp__app__check-page' === tool || 'mcp__app__view-page' === tool || 'mcp__app__edit-blocks' === tool ) {
 		return { allow: true };
 	}
 	if ( tool.startsWith( 'mcp__blicks__' ) ) {
@@ -117,6 +118,31 @@ export async function runTurn( input: TurnInput ): Promise<void> {
 						};
 					} catch ( e ) {
 						return { content: [ { type: 'text' as const, text: `The page could not be opened: ${ ( e as Error ).message }` } ], isError: true };
+					}
+				}
+			),
+			tool(
+				'edit-blocks',
+				'Change part of the session\'s page without writing the whole layout out again. Send only the changes; the app applies them to the page as it is saved now and writes it through blicks-update-post-layout, so the result reads the same (written, revisionId, blockCount, or errors) and nothing is saved if any edit or the validation fails. Each edit names a block by its uniqueId from blicks-get-post-layout. Ops: "set" {id, attributes?, blicks?} changes only the keys you give (an attribute or a whole style control; null removes it); "replace" {id, block} swaps one block for a new one, children included; "remove" {id}; "insert" {ref?, where, blocks} adds new blocks "before" or "after" the block ref, or at the "start" or "end" inside ref (the page itself when ref is left out); "move" {id, ref?, where} the same way. Edits apply in order. Use this for a change to an existing page; use blicks-update-post-layout for a new page or when most of it changes.',
+				{
+					edits: z.array( z.object( {
+						op: z.enum( [ 'set', 'replace', 'remove', 'insert', 'move' ] ),
+						id: z.string().optional().describe( 'uniqueId of the block to set, replace, remove or move.' ),
+						attributes: z.record( z.string(), z.any() ).optional().describe( 'set: attributes to change. null removes one.' ),
+						blicks: z.record( z.string(), z.any() ).optional().describe( 'set: style controls to change, each given whole as { slot: { breakpoint: value } }. null removes one.' ),
+						block: z.record( z.string(), z.any() ).optional().describe( 'replace: the new block.' ),
+						blocks: z.array( z.record( z.string(), z.any() ) ).optional().describe( 'insert: the new blocks, without uniqueId.' ),
+						ref: z.string().optional().describe( 'insert/move: uniqueId of the block to place beside or inside.' ),
+						where: z.enum( [ 'before', 'after', 'start', 'end' ] ).optional().describe( 'insert/move: before or after ref, or at the start or end inside it.' ),
+					} ) ).min( 1 ).max( 60 ),
+				},
+				async ( args ) => {
+					try {
+						const ops = args.edits.map( ( e ) => ( { ...e, id: e.id ?? '', where: e.where ?? 'end' } ) ) as unknown as Op[];
+						const result = await patchPost( site, input.password, session.postId, ops );
+						return { content: [ { type: 'text' as const, text: JSON.stringify( result ) } ], isError: true !== result?.written && ! result?.errors && Boolean( result?.error ) };
+					} catch ( e ) {
+						return { content: [ { type: 'text' as const, text: `The edit could not be made: ${ ( e as Error ).message }` } ], isError: true };
 					}
 				}
 			),

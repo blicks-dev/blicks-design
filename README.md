@@ -215,6 +215,19 @@ markup: it can keep, move or drop each whole, not edit it. To restyle a header i
 Blicks blocks, with the menu written out as links rather than managed in WordPress menus, and
 with no toggle menu on phones. The check looks at the front end only, not the Site Editor.
 
+## Edits as patches
+
+For a change to a page that already has content, the agent no longer writes the whole layout out
+again. It calls the app's `edit-blocks` tool with only the changes, each naming a block by its
+`uniqueId`: `set` a few attributes or style controls, `insert`, `move`, `remove` or `replace`
+blocks. The app applies them to the page as saved and writes it through the site's Blicks, so
+validation, the revision and undo are the same, and nothing is saved if any edit is refused
+(`src/daemon/patch.ts`). A new page, or a rewrite of most of one, still goes whole.
+
+Measured once in the sandbox on a 58-block page: adding a card and changing a grid took 58
+seconds, changing one heading 42, each with a page check. Most of what is left is the model
+starting up, reading the layout and the check, not the write.
+
 ## Quick text edits
 
 Changing a few words does not need the agent. Three ways, all showing in the page at once and
