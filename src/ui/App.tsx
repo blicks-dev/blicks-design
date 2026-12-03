@@ -280,7 +280,7 @@ export function App() {
 						onReload={ () => void loadPreview( session.id ) }
 						onUndo={ ( turn ) => void api.undo( session.id, turn ).catch( ( err ) => setNotice( ( err as Error ).message ) ) } />
 				) : (
-					<section class="bd-panel bd-blank" aria-label="Preview">
+					<section class="bd-panel bd-preview bd-blank" aria-label="Preview">
 						{ collapsed && <button class="bd-btn is-quiet is-icon bd-blank-open" aria-label="Show the chat" title="Show the chat" onClick={ () => fold( false ) }><Icon name="left_panel_open" /></button> }
 						<h2>Build a page by describing it</h2>
 						{ site && ! site.builtin

@@ -29,6 +29,7 @@
 	--shadow-card: 0 1px 2px rgb(16 24 40 / 5%);
 	--shadow-pop: 0 2px 6px rgb(16 24 40 / 8%), 0 16px 36px -12px rgb(16 24 40 / 30%);
 	--shadow-window: 0 1px 2px rgb(16 24 40 / 6%), 0 12px 40px -16px rgb(16 24 40 / 22%);
+	--shadow-frame: 0 0 0 1px rgb(16 24 40 / 5%), 0 1px 3px rgb(16 24 40 / 7%), 0 6px 16px -8px rgb(16 24 40 / 10%);
 	--shadow-focus: 0 0 0 2px var(--brand);
 	--scrim: rgb(16 24 40 / 36%);
 
@@ -72,6 +73,7 @@
 		--shadow-card: 0 1px 2px rgb(0 0 0 / 40%);
 		--shadow-pop: 0 2px 6px rgb(0 0 0 / 40%), 0 16px 36px -12px rgb(0 0 0 / 70%);
 		--shadow-window: 0 1px 2px rgb(0 0 0 / 30%), 0 12px 40px -16px rgb(0 0 0 / 60%);
+		--shadow-frame: 0 0 0 1px rgb(255 255 255 / 6%), 0 1px 3px rgb(0 0 0 / 40%), 0 6px 16px -8px rgb(0 0 0 / 50%);
 		--scrim: rgb(0 0 0 / 56%);
 	}
 }
@@ -224,6 +226,10 @@ button.bd-badge:focus-visible { box-shadow: var(--shadow-focus); }
 .bd-body.is-wide { grid-template-columns: minmax(0, 1fr); }
 /* No cards: the chat sits on the window itself, and the site runs to the window's edge. */
 .bd-panel { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+
+/* The site sits in one lightly raised frame; inside it the page runs side to side. */
+.bd-preview { margin: 8px 8px 8px 0; border-radius: var(--r-xl); background: var(--paper); box-shadow: var(--shadow-frame); }
+.bd-body.is-wide .bd-preview { margin-left: 8px; }
 
 /* ---------- The chat column's header: site, sessions, fold ---------- */
 
@@ -454,6 +460,7 @@ button.bd-badge:focus-visible { box-shadow: var(--shadow-focus); }
 	.bd { height: auto; min-height: 100%; }
 	.bd-body { grid-template-columns: minmax(0, 1fr); }
 	.bd-panel { min-height: 70vh; }
+	.bd-preview { margin: 8px; }
 	.bd-resize { display: none; }
 }
 
