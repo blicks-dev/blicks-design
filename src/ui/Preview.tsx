@@ -1,0 +1,57 @@
+import { useState } from 'preact/hooks';
+import type { PreviewInfo, Turn } from '../shared/types';
+
+const WIDTHS = [ [ 'Desktop', '100%' ], [ 'Tablet', '782px' ], [ 'Phone', '390px' ] ] as const;
+
+export function Preview( props: {
+	info: PreviewInfo | null;
+	error: string;
+	nonce: number;
+	turns: Turn[];
+	busy: boolean;
+	onReload: () => void;
+	onUndo: ( turn: number ) => void;
+} ) {
+	const [ width, setWidth ] = useState<string>( '100%' );
+	const { info } = props;
+	return (
+		<section class="bc-preview" aria-label="Preview">
+			<div class="bc-bar">
+				{ WIDTHS.map( ( [ label, w ] ) => (
+					<button class={ w === width ? 'on' : '' } onClick={ () => setWidth( w ) }>{ label }</button>
+				) ) }
+				<button onClick={ props.onReload }>Reload</button>
+				<span class="bc-grow" />
+				{ info && <span class={ `bc-tag ${ info.previewUrl ? 'ok' : 'warn' }` }>{ info.previewUrl ? 'Live draft' : 'Preview helper missing' }</span> }
+				{ info && <a class="bc-btn" href={ info.draftUrl } target="_blank" rel="noreferrer">Open draft</a> }
+			</div>
+			<div class="bc-stage">
+				{ props.error && <div class="bc-fallback"><b>Preview unavailable</b><p>{ props.error }</p></div> }
+				{ info?.previewUrl && (
+					// The key remounts the frame after each write, which is the reload.
+					<iframe key={ props.nonce } title="Draft preview" src={ info.previewUrl } style={ { width } } />
+				) }
+				{ info && ! info.previewUrl && (
+					<div class="bc-fallback">
+						<b>No inline preview on this site</b>
+						<p>The preview helper is not installed, so a draft cannot load here. Copy <code>tools/blicks-chat/wp/mu-plugins/blicks-chat-preview.php</code> into the site's <code>wp-content/mu-plugins/</code>, then Reload.</p>
+						<a class="bc-btn pri" href={ info.draftUrl } target="_blank" rel="noreferrer">Open draft in browser</a>
+					</div>
+				) }
+			</div>
+			<div class="bc-turns">
+				<h3>Turns</h3>
+				{ 0 === props.turns.length && <p class="bc-note">Nothing written yet.</p> }
+				{ [ ...props.turns ].reverse().map( ( turn ) => (
+					<div class={ `bc-turn ${ turn.undone ? 'is-undone' : '' }` }>
+						<div class="bc-grow">
+							<span>{ turn.n } · { turn.prompt.slice( 0, 70 ) }</span>
+							<small>{ turn.blockCount } blocks{ turn.seconds ? ` · ${ turn.seconds }s` : '' } · before: rev { turn.revisionId }{ turn.undone ? ' · undone' : '' }</small>
+						</div>
+						<button disabled={ props.busy || turn.undone || ! turn.revisionId } onClick={ () => props.onUndo( turn.n ) }>Undo</button>
+					</div>
+				) ) }
+			</div>
+		</section>
+	);
+}

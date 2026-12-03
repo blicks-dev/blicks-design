@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import { EventMapper, dig, summarise } from '../src/daemon/events';
+
+const toolUse = ( id: string, name: string ) => ( { type: 'assistant', parent_tool_use_id: null, message: { content: [ { type: 'tool_use', id, name, input: {} } ] } } );
+const toolResult = ( id: string, payload: unknown, is_error = false ) => ( {
+	type: 'user', parent_tool_use_id: null,
+	message: { content: [ { type: 'tool_result', tool_use_id: id, is_error, content: [ { type: 'text', text: 'string' === typeof payload ? payload : JSON.stringify( payload ) } ] } ] },
+} );
+
+describe( 'EventMapper', () => {
+	it( 'reports the session id from init', () => {
+		expect( new EventMapper().map( { type: 'system', subtype: 'init', session_id: 'abc' } ) ).toEqual( [ { t: 'session', sdkSessionId: 'abc' } ] );
+	} );
+
+	it( 'streams text deltas and ignores other stream events', () => {
+		const m = new EventMapper();
+		expect( m.map( { type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Hi' } } } ) ).toEqual( [ { t: 'text', delta: 'Hi' } ] );
+		expect( m.map( { type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_delta', delta: { type: 'input_json_delta', partial_json: '{' } } } ) ).toEqual( [] );
+	} );
+
+	it( 'strips the MCP prefix from tool names', () => {
+		expect( new EventMapper().map( toolUse( 't1', 'mcp__blicks__blicks-validate-layout' ) ) ).toEqual( [ { t: 'tool', id: 't1', name: 'validate-layout' } ] );
+	} );
+
+	it( 'summarises a validation with errors', () => {
+		const m = new EventMapper();
+		m.map( toolUse( 't1', 'mcp__blicks__blicks-validate-layout' ) );
+		expect( m.map( toolResult( 't1', { valid: false, errors: [ {}, {}, {} ] } ) ) ).toEqual( [ { t: 'tool_result', id: 't1', ok: true, summary: '3 errors' } ] );
+	} );
+
+	it( 'reports a write with its revision, even when the adapter nests the result', () => {
+		const m = new EventMapper();
+		m.map( toolUse( 't2', 'mcp__blicks__blicks-update-post-layout' ) );
+		const [ event ] = m.map( toolResult( 't2', { structuredContent: { id: 5, written: true, blockCount: 43, revisionId: 918 } } ) );
+		expect( event ).toEqual( { t: 'tool_result', id: 't2', ok: true, summary: '43 blocks · rev 918', wrote: { revisionId: 918, blockCount: 43 } } );
+	} );
+
+	it( 'does not report a write when the tool failed', () => {
+		const m = new EventMapper();
+		m.map( toolUse( 't3', 'mcp__blicks__blicks-update-post-layout' ) );
+		const [ event ] = m.map( toolResult( 't3', 'Revisions are turned off for this post.', true ) );
+		expect( event ).toMatchObject( { ok: false, summary: 'Revisions are turned off for this post.' } );
+		expect( event ).not.toHaveProperty( 'wrote' );
+	} );
+
+	it( 'says when a write was refused', () => {
+		const m = new EventMapper();
+		m.map( toolUse( 't5', 'mcp__blicks__blicks-update-post-layout' ) );
+		const [ event ] = m.map( toolResult( 't5', { written: false, errors: [ {}, {} ] } ) );
+		expect( event ).toMatchObject( { summary: 'refused · 2 errors' } );
+		expect( event ).not.toHaveProperty( 'wrote' );
+	} );
+
+	it( 'keeps the check report for the chip', () => {
+		const m = new EventMapper();
+		m.map( toolUse( 't6', 'mcp__app__check-page' ) );
+		expect( m.map( toolResult( 't6', 'looks clean · 2 screenshots\nEditor: all 49 blocks are valid.' ) ) ).toEqual( [
+			{ t: 'tool_result', id: 't6', ok: true, summary: 'looks clean · 2 screenshots', detail: 'looks clean · 2 screenshots\nEditor: all 49 blocks are valid.' },
+		] );
+	} );
+
+	it( 'drops sub-agent messages', () => {
+		expect( new EventMapper().map( { ...toolUse( 't4', 'Read' ), parent_tool_use_id: 'parent' } ) ).toEqual( [] );
+	} );
+
+	it( 'maps the result', () => {
+		const m = new EventMapper();
+		expect( m.map( { type: 'result', subtype: 'success' } ) ).toEqual( [ { t: 'done', ok: true } ] );
+		expect( m.map( { type: 'result', subtype: 'error_max_turns' } ) ).toEqual( [ { t: 'done', ok: false, error: 'error max turns' } ] );
+	} );
+} );
+
+describe( 'helpers', () => {
+	it( 'dig finds a key at depth and gives up on none', () => {
+		expect( dig( { a: [ { b: { valid: true } } ] }, 'valid' ) ).toEqual( { valid: true } );
+		expect( dig( { a: 1 }, 'valid' ) ).toBeNull();
+	} );
+	it( 'summarise says clean for a valid layout', () => {
+		expect( summarise( 'validate-layout', true, '', { valid: true } ) ).toBe( 'clean' );
+	} );
+} );

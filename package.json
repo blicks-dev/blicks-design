@@ -1,0 +1,26 @@
+{
+	"name": "@blicks/chat",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"description": "Blicks Chat — private local app: chat with Claude Code on the left, a live Blicks draft on the right. Never ships.",
+	"scripts": {
+		"build": "node scripts/build.mjs",
+		"dev": "node scripts/build.mjs --watch",
+		"start": "node scripts/build.mjs && node dist/daemon.mjs",
+		"test": "vitest run",
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@anthropic-ai/claude-agent-sdk": "^0.3.335",
+		"@wp-playground/cli": "^3.1.67",
+		"playwright-core": "^1.65.2",
+		"preact": "^10.27.2"
+	},
+	"devDependencies": {
+		"@types/node": "^22.10.0",
+		"esbuild": "^0.25.10",
+		"typescript": "^5.9.3",
+		"vitest": "^3.2.4"
+	}
+}

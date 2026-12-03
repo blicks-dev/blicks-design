@@ -1,0 +1,415 @@
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { dirname, join, basename } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import type { AgentEvent, ChatItem, PushEvent, Session } from '../shared/types';
+import { SessionStore } from './sessions';
+import { SiteStore } from './sites';
+import { Wp } from './wp';
+import { sendPage } from './send';
+import { runTurn } from './agent';
+import { relaunchWithTrust, trustSystemCas } from './trust';
+import { Sandbox, SANDBOX_ID } from './sandbox';
+import { catalogFor } from './catalog';
+import { checkPage, closeBrowser } from './check';
+import type { Site } from '../shared/types';
+
+const HERE = dirname( fileURLToPath( import.meta.url ) );
+const PORT = Number( process.env.BLICKS_CHAT_PORT ) || 4319;
+const HOSTS = new Set( [ `127.0.0.1:${ PORT }`, `localhost:${ PORT }` ] );
+// One token per launch. The page gets it inlined; every API call must send it back, so another
+// site open in the same browser cannot drive the daemon.
+const TOKEN = randomBytes( 24 ).toString( 'hex' );
+const RULES = rules();
+const MIME: Record<string, string> = { '.js': 'text/javascript', '.css': 'text/css', '.map': 'application/json' };
+
+const sessions = new SessionStore();
+const sites = new SiteStore();
+const sandbox = new Sandbox();
+
+/** A site by id: the built-in sandbox, or one the author saved. */
+function siteOf( id: string ): Site | null {
+	return SANDBOX_ID === id ? sandbox.site() : sites.get( id );
+}
+
+function passwordOf( id: string ): string {
+	try {
+		return SANDBOX_ID === id ? sandbox.password() : sites.password( id );
+	} catch ( e ) {
+		throw new HttpError( 503, SANDBOX_ID === id ? ( e as Error ).message : 'That site\'s password is missing from the Keychain. Remove the site and add it again.' );
+	}
+}
+
+const live = new Map<string, { abort: AbortController | null; clients: Set<ServerResponse> }>();
+
+/**
+ * The agent's instructions: this tool's live-site rules, then the blicks-builder skill's spec and
+ * mapping references when the workspace has them — read at launch, so they never drift apart.
+ */
+function rules(): string {
+	const parts = [ readFileSync( join( HERE, '..', 'agent', 'CLAUDE.md' ), 'utf8' ) ];
+	for ( const name of [ 'spec.md', 'mapping.md' ] ) {
+		try {
+			parts.push( readFileSync( join( HERE, '..', '..', '..', '.claude', 'skills', 'blicks-builder', 'references', name ), 'utf8' )
+				// The references speak of the local `bs` CLI; here the MCP tools do the same jobs.
+				.replace( /`bs (blocks|describe|tokens|validate)\b/g, '`blicks-$1 (MCP)' ) );
+		} catch {
+			// Running outside the workspace: the rules above are enough to build with.
+		}
+	}
+	return parts.join( '\n\n---\n\n' );
+}
+
+class HttpError extends Error {
+	constructor( public status: number, message: string ) {
+		super( message );
+	}
+}
+
+function room( id: string ) {
+	let entry = live.get( id );
+	if ( ! entry ) {
+		entry = { abort: null, clients: new Set() };
+		live.set( id, entry );
+	}
+	return entry;
+}
+
+function push( id: string, event: PushEvent ): void {
+	const line = `data: ${ JSON.stringify( event ) }\n\n`;
+	for ( const client of room( id ).clients ) {
+		client.write( line );
+	}
+}
+
+function json( res: ServerResponse, status: number, body: unknown ): void {
+	res.writeHead( status, { 'content-type': 'application/json', 'cache-control': 'no-store' } );
+	res.end( JSON.stringify( body ) );
+}
+
+async function body( req: IncomingMessage ): Promise<Record<string, unknown>> {
+	const chunks: Buffer[] = [];
+	let size = 0;
+	for await ( const chunk of req ) {
+		size += chunk.length;
+		if ( size > 20 * 1024 * 1024 ) {
+			throw new HttpError( 413, 'That is too large to send.' );
+		}
+		chunks.push( chunk );
+	}
+	try {
+		return JSON.parse( Buffer.concat( chunks ).toString( 'utf8' ) || '{}' );
+	} catch {
+		throw new HttpError( 400, 'Not JSON.' );
+	}
+}
+
+function authorised( req: IncomingMessage, url: URL ): boolean {
+	const given = Buffer.from( String( req.headers[ 'x-bc-token' ] ?? url.searchParams.get( 'token' ) ?? '' ) );
+	const wanted = Buffer.from( TOKEN );
+	return given.length === wanted.length && timingSafeEqual( given, wanted );
+}
+
+function need( id: string ): Session {
+	const session = sessions.get( id );
+	if ( ! session ) {
+		throw new HttpError( 404, 'No such session.' );
+	}
+	return session;
+}
+
+function wpFor( siteId: string ): { wp: Wp; password: string } {
+	const site = siteOf( siteId );
+	if ( ! site ) {
+		throw new HttpError( 404, 'That site is no longer saved.' );
+	}
+	const password = passwordOf( siteId );
+	return { wp: new Wp( site, password ), password };
+}
+
+/** Applies one agent event to the stored session and tells every open tab. */
+function apply( session: Session, prompt: string, state: { wrote: boolean }, event: AgentEvent ): void {
+	const add = ( item: ChatItem ) => {
+		session.items.push( item );
+		push( session.id, { t: 'item', index: session.items.length - 1, item } );
+	};
+	switch ( event.t ) {
+		case 'session':
+			session.sdkSessionId = event.sdkSessionId;
+			break;
+		case 'text':
+			push( session.id, { t: 'delta', text: event.delta } );
+			return; // Not stored: the full text arrives as an `assistant` event.
+		case 'assistant':
+			add( { kind: 'assistant', text: event.text } );
+			break;
+		case 'tool':
+			add( { kind: 'tool', id: event.id, name: event.name, status: 'run', summary: '' } );
+			break;
+		case 'tool_result': {
+			const index = session.items.findIndex( ( i ) => 'tool' === i.kind && i.id === event.id );
+			const item = session.items[ index ];
+			if ( item && 'tool' === item.kind ) {
+				item.status = event.ok ? 'ok' : 'err';
+				item.summary = event.summary;
+				item.detail = event.detail;
+				push( session.id, { t: 'item', index, item } );
+			}
+			if ( event.wrote ) {
+				if ( state.wrote ) {
+					// A second write in the same turn: undo still goes back to before the first.
+					session.turns[ session.turns.length - 1 ].blockCount = event.wrote.blockCount;
+				} else {
+					state.wrote = true;
+					session.turns.push( { n: session.turns.length + 1, prompt, at: new Date().toISOString(), ...event.wrote } );
+				}
+				push( session.id, { t: 'turns', turns: session.turns } );
+				push( session.id, { t: 'reload' } );
+			}
+			break;
+		}
+		case 'done':
+			if ( ! event.ok ) {
+				add( { kind: 'error', text: event.error ?? 'The run failed.' } );
+			}
+			break;
+	}
+	sessions.save( session );
+}
+
+async function startTurn( session: Session, text: string, files: { name: string; data: string }[] ): Promise<void> {
+	const entry = room( session.id );
+	if ( entry.abort ) {
+		throw new HttpError( 409, 'The agent is still working on the last message.' );
+	}
+	const site = siteOf( session.siteId );
+	if ( ! site ) {
+		throw new HttpError( 404, 'That site is no longer saved.' );
+	}
+	const password = passwordOf( site.id );
+	const workDir = sessions.workDir( session.id );
+	const attachments: string[] = [];
+	for ( const file of files ) {
+		const name = basename( file.name ).replace( /[^\w.-]+/g, '-' );
+		mkdirSync( join( workDir, 'attachments' ), { recursive: true } );
+		writeFileSync( join( workDir, 'attachments', name ), Buffer.from( file.data, 'base64' ) );
+		attachments.push( `attachments/${ name }` );
+	}
+	const prompt = attachments.length
+		? `${ text }\n\nAttached (read each with the Read tool before building): ${ attachments.join( ', ' ) }`
+		: text;
+
+	session.items.push( { kind: 'user', text, attachments } );
+	push( session.id, { t: 'item', index: session.items.length - 1, item: session.items[ session.items.length - 1 ] } );
+	sessions.save( session );
+
+	const abort = new AbortController();
+	entry.abort = abort;
+	push( session.id, { t: 'status', running: true } );
+	const state = { wrote: false };
+	const began = Date.now();
+	// Usually instant: fetched once per launch (and warmed for the sandbox as soon as it is up).
+	let checks = 0;
+	const check = async () => {
+		const wp = new Wp( site, password );
+		const [ preview, login ] = await Promise.all( [
+			wp.preview( session.postId ),
+			wp.loginUrl( `post.php?post=${ session.postId }&action=edit` ),
+		] );
+		return checkPage( {
+			previewUrl: preview.previewUrl,
+			editorUrl: login,
+			shotsDir: join( workDir, 'shots' ),
+			label: `turn-${ session.turns.length }-check-${ ++checks }`,
+		} );
+	};
+	void catalogFor( site, password ).then( ( catalog ) => runTurn( {
+		session, site, password, prompt, check, rules: catalog ? `${ RULES }\n\n---\n\n${ catalog }` : RULES, workDir, abort,
+		onEvent: ( event ) => apply( session, text, state, event ),
+	} ) ).finally( () => {
+		if ( state.wrote ) {
+			session.turns[ session.turns.length - 1 ].seconds = Math.round( ( Date.now() - began ) / 1000 );
+			sessions.save( session );
+			push( session.id, { t: 'turns', turns: session.turns } );
+		}
+		entry.abort = null;
+		push( session.id, { t: 'status', running: false } );
+	} );
+}
+
+async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promise<void> {
+	const path = url.pathname.replace( /^\/api/, '' );
+	const method = req.method ?? 'GET';
+	let m: RegExpMatchArray | null;
+
+	if ( 'GET' === method && '/state' === path ) {
+		return json( res, 200, { sites: [ sandbox.site(), ...sites.list() ], sessions: sessions.list(), sandbox: sandbox.state() } );
+	}
+	if ( 'POST' === method && '/sites' === path ) {
+		const b = await body( req );
+		const input = { name: String( b.name ?? '' ).trim(), url: String( b.url ?? '' ).trim().replace( /\/+$/, '' ), username: String( b.username ?? '' ).trim() };
+		const password = String( b.password ?? '' );
+		if ( ! input.name || ! /^https?:\/\//.test( input.url ) || ! input.username || ! password ) {
+			throw new HttpError( 400, 'Name, an http(s) URL, a username and an application password are all needed.' );
+		}
+		const found = await new Wp( input, password ).check();
+		if ( ! found.mcp ) {
+			throw new HttpError( 400, `Signed in as ${ found.user }, but this site has no Blicks MCP server. Is Blicks 2 active?` );
+		}
+		return json( res, 200, { site: sites.add( input, password ), user: found.user } );
+	}
+	if ( 'DELETE' === method && ( m = path.match( /^\/sites\/([\w-]+)$/ ) ) ) {
+		sites.remove( m[ 1 ] );
+		return json( res, 200, { ok: true } );
+	}
+	if ( 'GET' === method && ( m = path.match( /^\/sites\/([\w-]+)\/pages$/ ) ) ) {
+		return json( res, 200, { pages: await wpFor( m[ 1 ] ).wp.pages() } );
+	}
+	if ( 'POST' === method && '/sessions' === path ) {
+		const b = await body( req );
+		const siteId = String( b.siteId ?? '' );
+		const { wp } = wpFor( siteId );
+		const page = b.postId
+			? { id: Number( b.postId ), title: String( b.title ?? 'Untitled' ), restBase: 'pages' }
+			: await wp.createDraft( String( b.title ?? '' ).trim() || 'Untitled page' );
+		return json( res, 200, { session: sessions.create( { siteId, postId: page.id, restBase: page.restBase, title: page.title } ) } );
+	}
+	if ( ( m = path.match( /^\/sessions\/([\w-]+)(?:\/(\w+))?$/ ) ) ) {
+		const session = need( m[ 1 ] );
+		const action = m[ 2 ] ?? '';
+		if ( 'GET' === method && 'events' === action ) {
+			res.writeHead( 200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' } );
+			const entry = room( session.id );
+			entry.clients.add( res );
+			res.write( `data: ${ JSON.stringify( { t: 'hello', session, running: null !== entry.abort } satisfies PushEvent ) }\n\n` );
+			req.on( 'close', () => entry.clients.delete( res ) );
+			return;
+		}
+		if ( 'GET' === method && 'editor' === action ) {
+			// The sandbox has no password to type, so its editor link signs in on the way.
+			const { wp } = wpFor( session.siteId );
+			const login = await wp.loginUrl( `post.php?post=${ session.postId }&action=edit` );
+			return json( res, 200, { url: login ?? ( await wp.preview( session.postId ) ).editUrl } );
+		}
+		if ( 'GET' === method && 'preview' === action ) {
+			return json( res, 200, await wpFor( session.siteId ).wp.preview( session.postId ) );
+		}
+		if ( 'POST' === method && 'message' === action ) {
+			const b = await body( req );
+			const text = String( b.text ?? '' ).trim();
+			if ( ! text ) {
+				throw new HttpError( 400, 'Say what to build or change.' );
+			}
+			await startTurn( session, text, Array.isArray( b.attachments ) ? b.attachments : [] );
+			return json( res, 202, { ok: true } );
+		}
+		if ( 'POST' === method && 'stop' === action ) {
+			room( session.id ).abort?.abort();
+			return json( res, 200, { ok: true } );
+		}
+		if ( 'POST' === method && 'undo' === action ) {
+			if ( room( session.id ).abort ) {
+				throw new HttpError( 409, 'Stop the agent before undoing.' );
+			}
+			const n = Number( ( await body( req ) ).turn );
+			const turn = session.turns.find( ( t ) => t.n === n );
+			if ( ! turn || ! turn.revisionId ) {
+				throw new HttpError( 400, 'That turn has no saved version to go back to.' );
+			}
+			await wpFor( session.siteId ).wp.restore( session.restBase, session.postId, turn.revisionId );
+			for ( const t of session.turns ) {
+				t.undone = t.undone || t.n >= n;
+			}
+			sessions.save( session );
+			push( session.id, { t: 'turns', turns: session.turns } );
+			push( session.id, { t: 'reload' } );
+			return json( res, 200, { ok: true } );
+		}
+		if ( 'POST' === method && 'send' === action ) {
+			if ( room( session.id ).abort ) {
+				throw new HttpError( 409, 'Wait for the agent to finish, or stop it, before sending.' );
+			}
+			const b = await body( req );
+			const from = siteOf( session.siteId );
+			const to = siteOf( String( b.siteId ?? '' ) );
+			if ( ! from || ! to ) {
+				throw new HttpError( 400, 'Pick a site to send to.' );
+			}
+			if ( to.id === from.id ) {
+				throw new HttpError( 400, 'That is the site this page is already on.' );
+			}
+			const title = String( b.title ?? '' ).trim() || session.title;
+			let sent;
+			try {
+				sent = await sendPage( { from, fromPassword: passwordOf( from.id ), postId: session.postId, to, toPassword: passwordOf( to.id ), title } );
+			} catch ( e ) {
+				throw new HttpError( 502, ( e as Error ).message );
+			}
+			// The copy gets its own session, so the next prompt carries on from it on that site.
+			const next = sessions.create( { siteId: to.id, postId: sent.postId, restBase: 'pages', title } );
+			return json( res, 200, { session: next, blockCount: sent.blockCount, localLinks: sent.localLinks } );
+		}
+		if ( 'POST' === method && 'publish' === action ) {
+			return json( res, 200, { link: await wpFor( session.siteId ).wp.publish( session.restBase, session.postId ) } );
+		}
+	}
+	throw new HttpError( 404, 'Not found.' );
+}
+
+const server = createServer( ( req, res ) => {
+	const url = new URL( req.url ?? '/', `http://127.0.0.1:${ PORT }` );
+	// A request for any other host name is a DNS-rebinding attempt or a mistake; refuse both.
+	if ( ! HOSTS.has( String( req.headers.host ) ) ) {
+		res.writeHead( 403 ).end();
+		return;
+	}
+	if ( url.pathname.startsWith( '/api/' ) ) {
+		if ( ! authorised( req, url ) ) {
+			return json( res, 401, { error: 'Reload the page.' } );
+		}
+		api( req, res, url ).catch( ( e: Error & { status?: number } ) => {
+			if ( ! res.headersSent ) {
+				json( res, e instanceof HttpError ? e.status : 502, { error: e.message } );
+			}
+		} );
+		return;
+	}
+	if ( '/' === url.pathname ) {
+		const html = readFileSync( join( HERE, 'ui', 'index.html' ), 'utf8' ).replace( '%BC_TOKEN%', TOKEN );
+		res.writeHead( 200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } );
+		res.end( html );
+		return;
+	}
+	const asset = /^\/(app\.(?:js|css)(?:\.map)?)$/.exec( url.pathname );
+	if ( asset ) {
+		try {
+			const ext = asset[ 1 ].slice( asset[ 1 ].lastIndexOf( '.' ) );
+			res.writeHead( 200, { 'content-type': MIME[ ext ] ?? 'text/plain', 'cache-control': 'no-store' } );
+			res.end( readFileSync( join( HERE, 'ui', asset[ 1 ] ) ) );
+			return;
+		} catch {
+			// Falls through to 404.
+		}
+	}
+	res.writeHead( 404 ).end();
+} );
+
+if ( ! relaunchWithTrust() ) {
+	trustSystemCas();
+	sandbox.onReady = () => void catalogFor( sandbox.site(), sandbox.password() );
+	sandbox.start();
+	for ( const signal of [ 'SIGINT', 'SIGTERM' ] as const ) {
+		process.on( signal, () => {
+			sandbox.stop();
+			process.exit( 0 );
+		} );
+	}
+	process.on( 'exit', () => {
+		sandbox.stop();
+		void closeBrowser();
+	} );
+	server.listen( PORT, '127.0.0.1', () => {
+		console.log( `Blicks Chat → http://127.0.0.1:${ PORT } (Node ${ process.version }, extra CAs: ${ process.env.NODE_EXTRA_CA_CERTS ?? 'none' })` );
+	} );
+}

@@ -1,0 +1,125 @@
+# Blicks Chat
+
+Private, workspace-only. Chat with Claude Code on the left, a live Blicks draft on the right.
+The agent builds through a site's Blicks MCP server; it writes block JSON, the plugin validates
+it and writes the markup. Never ships, never moves under `repos/`.
+
+**It brings its own WordPress.** The app boots a built-in sandbox — WordPress Playground, PHP
+and SQLite in WebAssembly — as a child process. No lerd, no Docker, no wp-env, no TLS, no port
+443. Connecting a real site is optional.
+
+```bash
+pnpm chat:start     # build, then run → http://127.0.0.1:4319
+pnpm chat:dev       # rebuild on change, restart the daemon
+pnpm --filter @blicks/chat test
+php tools/blicks-chat/test/preview-token.php
+```
+
+## First run
+
+1. Wait for "Sandbox starting…" to clear: about 20 seconds the first time (it downloads and
+   installs WordPress once), about 4 seconds after that.
+2. **+ Session** on **Built-in sandbox** — a new draft page, or an existing page.
+3. Chat. Each write is one row under **Turns**; **Undo** puts back what was there before it.
+4. **Publish** asks first. The agent cannot publish or create pages.
+
+Needs Claude Code signed in on this machine (the Agent SDK runs on that login).
+
+## The built-in sandbox
+
+`src/daemon/sandbox.ts`. Listens on `127.0.0.1:4320` only (`BLICKS_CHAT_WP_PORT`).
+
+- **Files and database** live in `~/Library/Application Support/Blicks Chat/sandbox/wordpress/`,
+  so pages survive a relaunch. Delete that folder for a clean site.
+- **Blicks** is mounted from `repos/blicks` in this workspace, so the sandbox runs the code on
+  disk. It must be built (`build/`, `vendor/`). Point `BLICKS_CHAT_PLUGIN` at another checkout or
+  an unzipped release to use that instead.
+- **`wp/mu-plugins/`** is mounted whole: the preview helper, and `blicks-chat-sandbox.php`, which
+  turns on Blicks MCP access, allows application passwords over loopback http and writes the
+  app's password to `wp-content/blicks-chat-credentials.json`. It does nothing unless
+  `BLICKS_CHAT_SANDBOX` is defined, which only the app does.
+- The only outside dependency is the one-time WordPress download.
+
+## A real site (optional)
+
+**+ Site** — name, URL, WordPress username and an application password (Users → Profile →
+Application Passwords). The password goes to the macOS Keychain (service "Blicks Chat");
+`sites.json` holds only name, URL and username. The site needs Blicks 2 with MCP access on.
+**Remove** deletes the entry and its Keychain item.
+
+## Inline preview
+
+A draft only renders for a signed-in user, and a browser will not send the site's login cookie
+into a frame on another origin. The sandbox has the helper already. On a real site, copy
+`wp/mu-plugins/blicks-chat-preview.php` (only that file) into `wp-content/mu-plugins/` once. It hands the app a signed link that opens one post for 15
+minutes. Without it the pane offers **Open draft in browser** instead; everything else works.
+
+## What the agent may do
+
+`src/daemon/agent.ts` → `decide()`. Blicks MCP tools except create-page and set-post-status;
+Read/Write/Edit/Glob/Grep inside the session's own folder; nothing else — no shell, no web. It
+runs with none of your Claude Code settings, hooks, plugins or other MCP servers.
+
+Its instructions are `agent/CLAUDE.md` plus the `blicks-builder` skill's `spec.md` and
+`mapping.md`, read at launch.
+
+## The site catalog
+
+`src/daemon/catalog.ts`. Once per launch the daemon asks the site for its block list, design
+system and every block's description, and gives the agent one deduplicated document (about
+120 KB instead of 870 KB: each style control is defined once, each block lists only what it
+lacks). The agent then skips those lookups and saves straight away — `blicks-update-post-layout`
+validates on its own. Measured on the sandbox with one prompt, one run each: about 100 s and 12
+tool calls before, 52 s and 2 calls after. Restart the app to refresh the catalog after changing
+blocks.
+
+## The self-check
+
+`src/daemon/check.ts`, given to the agent as the `check-page` tool. After a save the agent calls
+it once; it opens the draft in your installed Chrome (through `playwright-core`, headless — no
+browser download) and returns:
+
+- a full-page screenshot at 1280 and 390 wide, which the agent looks at;
+- what a picture hides: sideways overflow, broken images, script errors;
+- whether the block editor accepts every block as valid, with the path and reason for any it
+  does not.
+
+The agent fixes what it finds, at most two rounds, and says in its reply what the check showed.
+The chip reads `looks clean · 2 screenshots` or `N problems · …`; hover it for the full report.
+`· editor not checked` on the chip means the editor half did not run — the page render was still
+checked. Screenshots are kept in `sessions/<id>/work/shots/`. One check takes about 11 s.
+
+The editor half needs to be signed in. The sandbox mints a short-lived sign-in link for that
+(`wp/mu-plugins/blicks-chat-sandbox.php`: HMAC-signed, valid 60 s, only handed to an
+authenticated administrator request, inert outside the sandbox). The same link is behind **Open
+in editor**, so the sandbox editor opens without a login screen. A real site has no such link:
+there the check covers the rendered page only, and Open in editor goes to the normal login.
+
+## Send to a site
+
+**Send to site…** copies the open page to another saved site as a new draft and opens a session
+on it, so the next prompt carries on there. `src/daemon/send.ts`: the layout is read as block
+JSON over the source site's MCP, checked with the receiving site's `blicks-validate-layout`, then
+created with its `blicks-create-page`. The receiving site writes the markup itself, so token
+slugs resolve to that site's design system. A refusal creates nothing and shows the first errors.
+It never publishes and never changes an existing page.
+
+Files do not travel: an image uploaded to the sandbox stays there, and the notice after sending
+counts the links that still point at the old site. Blocks from another plugin are refused by
+`create-page`.
+
+## Where things live
+
+| | |
+|---|---|
+| `src/daemon/` | `server.ts` (HTTP + SSE, loopback only, per-launch token), `sandbox.ts`, `agent.ts`, `events.ts`, `sessions.ts`, `sites.ts`, `wp.ts`, `trust.ts`, `catalog.ts`, `check.ts`, `send.ts` |
+| `src/ui/` | Preact: `App`, `Chat`, `Preview`, `Dialogs` |
+| `~/Library/Application Support/Blicks Chat/` | `sandbox/wordpress/`, `sites.json`, `sessions/<id>/session.json`, `sessions/<id>/work/` |
+
+## Known gaps
+
+- Styling is plain tokens; the Blicks UI skin is not applied yet.
+- Pages only (not posts or templates).
+- The agent's replies show Markdown as plain text.
+- Not built yet: click an element in the preview to reference it, copying media along with a sent
+  page, building from an Open Design template.

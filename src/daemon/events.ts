@@ -1,0 +1,140 @@
+import type { AgentEvent } from '../shared/types';
+
+const PREFIX = /^mcp__(blicks__(blicks-)?|app__)/;
+
+/** The first object anywhere in `value` that owns `key`. MCP adapters nest results differently. */
+export function dig( value: unknown, key: string, depth = 0 ): Record<string, unknown> | null {
+	if ( depth > 5 || null === value || 'object' !== typeof value ) {
+		return null;
+	}
+	if ( ! Array.isArray( value ) && key in ( value as object ) ) {
+		return value as Record<string, unknown>;
+	}
+	for ( const child of Object.values( value as object ) ) {
+		const hit = dig( child, key, depth + 1 );
+		if ( hit ) {
+			return hit;
+		}
+	}
+	return null;
+}
+
+/** A tool result's content, as text and — when it is JSON — as a value. */
+export function readResult( content: unknown ): { text: string; json: unknown } {
+	const text = 'string' === typeof content
+		? content
+		: Array.isArray( content )
+			? content.map( ( b ) => ( b && 'text' === b.type ? String( b.text ) : '' ) ).join( '' )
+			: '';
+	try {
+		return { text, json: JSON.parse( text ) };
+	} catch {
+		return { text, json: null };
+	}
+}
+
+export function shortName( tool: string ): string {
+	return tool.replace( PREFIX, '' );
+}
+
+/** The one line a chip shows for a finished tool call. */
+export function summarise( name: string, ok: boolean, text: string, json: unknown ): string {
+	if ( ! ok ) {
+		return text.replace( /\s+/g, ' ' ).slice( 0, 160 ) || 'failed';
+	}
+	if ( 'validate-layout' === name ) {
+		const result = dig( json, 'valid' );
+		if ( result ) {
+			const errors = Array.isArray( result.errors ) ? result.errors.length : 0;
+			return true === result.valid ? 'clean' : `${ errors } error${ 1 === errors ? '' : 's' }`;
+		}
+	}
+	if ( 'check-page' === name ) {
+		return text.split( '\n' )[ 0 ].slice( 0, 80 );
+	}
+	if ( 'update-post-layout' === name ) {
+		const result = dig( json, 'written' );
+		if ( result && true === result.written ) {
+			return `${ result.blockCount } blocks · rev ${ result.revisionId }`;
+		}
+		const refused = dig( json, 'errors' );
+		if ( refused && Array.isArray( refused.errors ) ) {
+			return `refused · ${ refused.errors.length } error${ 1 === refused.errors.length ? '' : 's' }`;
+		}
+	}
+	return '';
+}
+
+/**
+ * Turns the SDK's message stream into the few events the app cares about. Holds the tool-call
+ * names so a result, which only carries an id, can be summarised.
+ */
+export class EventMapper {
+	private names = new Map<string, string>();
+
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	map( msg: any ): AgentEvent[] {
+		if ( ! msg || 'object' !== typeof msg ) {
+			return [];
+		}
+		// Sub-agent chatter is not part of the conversation the author sees.
+		if ( msg.parent_tool_use_id ) {
+			return [];
+		}
+		switch ( msg.type ) {
+			case 'system':
+				return 'init' === msg.subtype && msg.session_id ? [ { t: 'session', sdkSessionId: msg.session_id } ] : [];
+			case 'stream_event': {
+				const e = msg.event;
+				return 'content_block_delta' === e?.type && 'text_delta' === e.delta?.type
+					? [ { t: 'text', delta: String( e.delta.text ) } ]
+					: [];
+			}
+			case 'assistant': {
+				const out: AgentEvent[] = [];
+				for ( const block of msg.message?.content ?? [] ) {
+					if ( 'text' === block.type && block.text.trim() ) {
+						out.push( { t: 'assistant', text: block.text } );
+					} else if ( 'tool_use' === block.type ) {
+						const name = shortName( block.name );
+						this.names.set( block.id, name );
+						out.push( { t: 'tool', id: block.id, name } );
+					}
+				}
+				return out;
+			}
+			case 'user': {
+				const content = msg.message?.content;
+				if ( ! Array.isArray( content ) ) {
+					return [];
+				}
+				const out: AgentEvent[] = [];
+				for ( const block of content ) {
+					if ( 'tool_result' !== block.type ) {
+						continue;
+					}
+					const name = this.names.get( block.tool_use_id ) ?? '';
+					const { text, json } = readResult( block.content );
+					const failed = dig( json, 'isError' )?.isError === true;
+					const ok = ! block.is_error && ! failed;
+					const event: AgentEvent = { t: 'tool_result', id: block.tool_use_id, ok, summary: summarise( name, ok, text, json ) };
+					if ( 'check-page' === name ) {
+						event.detail = text.slice( 0, 2000 );
+					}
+					const written = ok && 'update-post-layout' === name ? dig( json, 'written' ) : null;
+					if ( written && true === written.written ) {
+						event.wrote = { revisionId: Number( written.revisionId ) || 0, blockCount: Number( written.blockCount ) || 0 };
+					}
+					out.push( event );
+				}
+				return out;
+			}
+			case 'result':
+				return [ 'success' === msg.subtype
+					? { t: 'done', ok: true }
+					: { t: 'done', ok: false, error: String( msg.subtype ?? 'error' ).replace( /_/g, ' ' ) } ];
+			default:
+				return [];
+		}
+	}
+}

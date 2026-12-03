@@ -1,0 +1,99 @@
+import type { PageRow, PreviewInfo, Site } from '../shared/types';
+import { basicAuth } from './sites';
+
+/** REST calls the daemon makes itself — everything that is not the agent's job. */
+export class Wp {
+	private auth: string;
+
+	constructor( private site: Pick<Site, 'url' | 'username'>, password: string ) {
+		this.auth = basicAuth( site.username, password );
+	}
+
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	private async req( path: string, init: RequestInit = {} ): Promise<any> {
+		let res: Response;
+		try {
+			res = await fetch( `${ this.site.url }/wp-json${ path }`, {
+				...init,
+				headers: { authorization: this.auth, 'content-type': 'application/json', ...( init.headers ?? {} ) },
+			} );
+		} catch ( e ) {
+			const cause = ( e as { cause?: { code?: string; message?: string } } ).cause;
+			throw new Error( `Could not reach ${ this.site.url }: ${ cause?.code ?? cause?.message ?? ( e as Error ).message }` );
+		}
+		const body = await res.json().catch( () => null );
+		if ( ! res.ok ) {
+			const error = new Error( body?.message ?? `${ res.status } ${ res.statusText }` ) as Error & { status: number };
+			error.status = res.status;
+			throw error;
+		}
+		return body;
+	}
+
+	/** Who the application password signs in as, and whether the site has a Blicks MCP server. */
+	async check(): Promise<{ user: string; mcp: boolean }> {
+		const me = await this.req( '/wp/v2/users/me?context=edit&_fields=name' );
+		const index = await this.req( '/?_fields=routes' );
+		return { user: me.name, mcp: Object.keys( index.routes ?? {} ).some( ( r ) => '/blicks/mcp' === r ) };
+	}
+
+	async pages(): Promise<PageRow[]> {
+		const rows = await this.req( '/wp/v2/pages?context=edit&per_page=50&orderby=modified&status=publish,draft,pending,private,future&_fields=id,title,status' );
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		return rows.map( ( r: any ) => ( { id: r.id, title: r.title?.raw || '(no title)', status: r.status, restBase: 'pages' } ) );
+	}
+
+	async createDraft( title: string ): Promise<PageRow> {
+		const r = await this.req( '/wp/v2/pages', { method: 'POST', body: JSON.stringify( { title, status: 'draft', content: '' } ) } );
+		return { id: r.id, title, status: 'draft', restBase: 'pages' };
+	}
+
+	/** Puts back the content a revision holds. That content was on the page before, so it is not re-validated. */
+	async restore( restBase: string, postId: number, revisionId: number ): Promise<void> {
+		const rev = await this.req( `/wp/v2/${ restBase }/${ postId }/revisions/${ revisionId }?context=edit&_fields=content` );
+		await this.req( `/wp/v2/${ restBase }/${ postId }`, { method: 'POST', body: JSON.stringify( { content: rev.content.raw } ) } );
+	}
+
+	async publish( restBase: string, postId: number ): Promise<string> {
+		const r = await this.req( `/wp/v2/${ restBase }/${ postId }`, { method: 'POST', body: JSON.stringify( { status: 'publish' } ) } );
+		return r.link;
+	}
+
+	/** A one-minute sign-in link into the sandbox's admin, or null on a site without one. */
+	async loginUrl( to: string ): Promise<string | null> {
+		try {
+			return ( await this.req( `/blicks-chat/v1/login?to=${ encodeURIComponent( to ) }` ) ).url ?? null;
+		} catch ( e ) {
+			if ( 404 === ( e as { status?: number } ).status ) {
+				return null;
+			}
+			throw e;
+		}
+	}
+
+	/** A signed draft URL from the preview helper, or null when the site does not have it. */
+	async preview( postId: number ): Promise<PreviewInfo> {
+		let previewUrl: string | null = null;
+		try {
+			const given = ( await this.req( `/blicks-chat/v1/preview/${ postId }` ) ).url ?? null;
+			// WordPress builds the link from its own home URL. When the site was added under another
+			// origin (a non-default port), keep the path and token but frame it through that origin.
+			if ( given ) {
+				const link = new URL( given );
+				const own = new URL( this.site.url );
+				link.protocol = own.protocol;
+				link.host = own.host;
+				previewUrl = link.toString();
+			}
+		} catch ( e ) {
+			if ( 404 !== ( e as { status?: number } ).status ) {
+				throw e;
+			}
+		}
+		return {
+			previewUrl,
+			editUrl: `${ this.site.url }/wp-admin/post.php?post=${ postId }&action=edit`,
+			draftUrl: `${ this.site.url }/?page_id=${ postId }&preview=true`,
+		};
+	}
+}

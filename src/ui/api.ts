@@ -1,0 +1,46 @@
+import type { PageRow, PreviewInfo, PushEvent, SandboxState, Session, SessionSummary, Site } from '../shared/types';
+
+const TOKEN = ( window as unknown as { __BC_TOKEN__: string } ).__BC_TOKEN__;
+
+async function call<T>( method: string, path: string, body?: unknown ): Promise<T> {
+	const res = await fetch( `/api${ path }`, {
+		method,
+		headers: { 'x-bc-token': TOKEN, 'content-type': 'application/json' },
+		body: undefined === body ? undefined : JSON.stringify( body ),
+	} );
+	const data = await res.json().catch( () => ( {} ) );
+	if ( ! res.ok ) {
+		throw new Error( data.error ?? `${ res.status }` );
+	}
+	return data as T;
+}
+
+export const api = {
+	state: () => call<{ sites: Site[]; sessions: SessionSummary[]; sandbox: SandboxState }>( 'GET', '/state' ),
+	addSite: ( input: { name: string; url: string; username: string; password: string } ) => call<{ site: Site; user: string }>( 'POST', '/sites', input ),
+	removeSite: ( id: string ) => call( 'DELETE', `/sites/${ id }` ),
+	pages: ( siteId: string ) => call<{ pages: PageRow[] }>( 'GET', `/sites/${ siteId }/pages` ),
+	createSession: ( input: { siteId: string; postId?: number; title?: string } ) => call<{ session: Session }>( 'POST', '/sessions', input ),
+	editor: ( id: string ) => call<{ url: string }>( 'GET', `/sessions/${ id }/editor` ),
+	preview: ( id: string ) => call<PreviewInfo>( 'GET', `/sessions/${ id }/preview` ),
+	send: ( id: string, text: string, attachments: { name: string; data: string }[] ) => call( 'POST', `/sessions/${ id }/message`, { text, attachments } ),
+	stop: ( id: string ) => call( 'POST', `/sessions/${ id }/stop` ),
+	undo: ( id: string, turn: number ) => call( 'POST', `/sessions/${ id }/undo`, { turn } ),
+	sendTo: ( id: string, input: { siteId: string; title: string } ) => call<{ session: Session; blockCount: number; localLinks: string[] }>( 'POST', `/sessions/${ id }/send`, input ),
+	publish: ( id: string ) => call<{ link: string }>( 'POST', `/sessions/${ id }/publish` ),
+	/** Live events for one session. Returns the function that closes the stream. */
+	listen( id: string, on: ( event: PushEvent ) => void ): () => void {
+		const source = new EventSource( `/api/sessions/${ id }/events?token=${ TOKEN }` );
+		source.onmessage = ( e ) => on( JSON.parse( e.data ) );
+		return () => source.close();
+	},
+};
+
+export function fileToBase64( file: File ): Promise<{ name: string; data: string }> {
+	return new Promise( ( resolve, reject ) => {
+		const reader = new FileReader();
+		reader.onload = () => resolve( { name: file.name, data: String( reader.result ).split( ',' )[ 1 ] ?? '' } );
+		reader.onerror = () => reject( reader.error );
+		reader.readAsDataURL( file );
+	} );
+}
