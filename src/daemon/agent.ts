@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { resolve, sep } from 'node:path';
 import { siteWide, type AgentEvent, type Session, type Site } from '../shared/types';
-import { EventMapper } from './events';
+import { dig, EventMapper, readResult } from './events';
 import { basicAuth } from './sites';
 import type { CheckResult } from './check';
 import type { ViewResult } from './view';
@@ -59,7 +59,40 @@ export type TurnInput = {
 type Base = Pick<TurnInput, 'session' | 'site' | 'password' | 'rules' | 'workDir'>;
 
 /** What one turn brings with it: its eyes on the page, and what it has written so far. */
-type Hands = Pick<TurnInput, 'check' | 'view'> & { wrote: { any: boolean; layout: boolean } };
+type Hands = Pick<TurnInput, 'check' | 'view'> & {
+	wrote: { any: boolean; layout: boolean };
+	/** The page's layout as the agent last read it this turn, until something writes to the page. */
+	seen: { asked: Set<string>; blocks: unknown[] | null; at: number };
+};
+
+const newHands = ( input: Pick<TurnInput, 'check' | 'view'> ): Hands => ( {
+	check: input.check, view: input.view, wrote: { any: false, layout: false }, seen: { asked: new Set(), blocks: null, at: 0 },
+} );
+
+/** A layout read longer ago than this is asked for again rather than trusted. */
+const SEEN_MS = 120_000;
+
+/**
+ * Watches the turn's stream for the agent reading the session's page, and keeps what came back.
+ * `edit-blocks` then starts from that instead of reading the same page again a second later.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function noteLayout( raw: any, turn: Hands, postId: number ): void {
+	if ( raw.parent_tool_use_id || ! Array.isArray( raw.message?.content ) ) {
+		return;
+	}
+	for ( const block of raw.message.content ) {
+		if ( 'assistant' === raw.type && 'tool_use' === block.type && 'mcp__blicks__blicks-get-post-layout' === block.name && Number( block.input?.id ) === postId ) {
+			turn.seen.asked.add( block.id );
+		} else if ( 'user' === raw.type && 'tool_result' === block.type && turn.seen.asked.delete( block.tool_use_id ) && ! block.is_error ) {
+			const layout = dig( readResult( block.content ).json, 'blocks' );
+			if ( layout && Array.isArray( layout.blocks ) ) {
+				turn.seen.blocks = layout.blocks;
+				turn.seen.at = Date.now();
+			}
+		}
+	}
+}
 
 function contextOf( { session, site, rules, workDir }: Base ): string {
 	return [
@@ -157,7 +190,11 @@ function appServer( base: Base, hands: () => Hands | null ) {
 					}
 					try {
 						const ops = args.edits.map( ( e ) => ( { ...e, id: e.id ?? '', where: e.where ?? 'end' } ) ) as unknown as Op[];
-						const result = await patchPost( site, base.password, session.postId, ops );
+						const known = turn.seen.blocks && Date.now() - turn.seen.at < SEEN_MS ? turn.seen.blocks : undefined;
+						// Whatever happens next, the page may no longer be what was read.
+						turn.seen.blocks = null;
+						console.log( `[turn ${ session.id.slice( 0, 8 ) }] edit-blocks: ${ known ? 'starts from the layout just read' : 'reads the page first' }` );
+						const result = await patchPost( site, base.password, session.postId, ops, known );
 						if ( true === result?.written ) {
 							turn.wrote.any = true;
 							turn.wrote.layout ||= ! wordingOnly( ops );
@@ -202,6 +239,7 @@ function optionsOf( base: Base, hands: () => Hands | null, resume: string | unde
 				// A whole-page write: assume it moved things, whether or not it goes through.
 				turn.wrote.any = true;
 				turn.wrote.layout = true;
+				turn.seen.blocks = null;
 			}
 			return verdict.allow
 				? { behavior: 'allow' as const, updatedInput: toolInput }
@@ -273,7 +311,7 @@ class Relay {
  */
 export async function runTurn( input: TurnInput ): Promise<void> {
 	const { session } = input;
-	const hands: Hands = { check: input.check, view: input.view, wrote: { any: false, layout: false } };
+	const hands = newHands( input );
 	const relay = new Relay( session.id, input.onEvent );
 	// A streamed prompt (rather than a plain string) is what lets the permission callback run.
 	async function* prompt() {
@@ -292,6 +330,7 @@ export async function runTurn( input: TurnInput ): Promise<void> {
 		} );
 		relay.mark( `start · rules ${ Math.round( contextOf( input ).length / 1024 ) } KB · ${ session.sdkSessionId ? 'resumed' : 'new' }` );
 		for await ( const message of stream ) {
+			noteLayout( message, hands, session.postId );
 			finished = relay.take( message ) || finished;
 		}
 		if ( ! finished ) {
@@ -361,6 +400,9 @@ class LiveAgent {
 				if ( 'system' === raw.type && 'init' === raw.subtype && raw.session_id ) {
 					this.sdkSessionId = raw.session_id;
 				}
+				if ( this.turn ) {
+					noteLayout( raw, this.turn, this.base.session.postId );
+				}
 				if ( this.turn?.relay.take( raw, this.turn.stopped ) ) {
 					this.finish();
 				}
@@ -379,7 +421,7 @@ class LiveAgent {
 		this.used = Date.now();
 		return new Promise<void>( ( settle ) => {
 			const relay = new Relay( input.session.id, input.onEvent );
-			const turn = { check: input.check, view: input.view, wrote: { any: false, layout: false }, relay, stopped: false, settle, onEvent: input.onEvent, grace: undefined as NodeJS.Timeout | undefined };
+			const turn = { ...newHands( input ), relay, stopped: false, settle, onEvent: input.onEvent, grace: undefined as NodeJS.Timeout | undefined };
 			this.turn = turn;
 			relay.mark( `start · model process ${ Math.round( ( Date.now() - this.born ) / 1000 ) }s old` );
 			if ( this.sdkSessionId && this.sdkSessionId !== input.session.sdkSessionId ) {

@@ -224,6 +224,10 @@ blocks. The app applies them to the page as saved and writes it through the site
 validation, the revision and undo are the same, and nothing is saved if any edit is refused
 (`src/daemon/patch.ts`). A new page, or a rewrite of most of one, still goes whole.
 
+The agent reads the page before it edits it, so the app keeps that read and `edit-blocks` starts
+from it instead of asking the site for the same layout again. It is kept for the one turn, for
+two minutes at most, and dropped at the first write; without it the tool reads the page itself.
+
 Measured once in the sandbox on a 58-block page: adding a card and changing a grid took 58
 seconds, changing one heading 42, each with a page check. Most of what is left is the model
 starting up, reading the layout and the check, not the write.
@@ -245,7 +249,7 @@ same process.
 - Variants do not use it: each is a side branch in a process of its own, as before.
 
 Measured in the sandbox on a 62-block page, changing one heading: 17 seconds before, 9 to 10
-with the process already running. The daemon's log has the timeline of every turn (`[turn …]`).
+with the process already running, 7 once `edit-blocks` also reuses the layout just read. The daemon's log has the timeline of every turn (`[turn …]`).
 
 ## Quick text edits
 

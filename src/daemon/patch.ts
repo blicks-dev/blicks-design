@@ -150,14 +150,14 @@ export function applyOps( blocks: Json[], ops: Op[] ): string[] {
 }
 
 /**
- * Reads the page, applies the changes, writes it back through the site's own Blicks. The answer
+ * Reads the page (unless the caller already has it), applies the changes, writes it back through the site's own Blicks. The answer
  * has the shape `blicks-update-post-layout` gives, so a refusal reads the same either way.
  */
-export async function patchPost( site: Site, password: string, postId: number, ops: Op[] ): Promise<Json> {
+export async function patchPost( site: Site, password: string, postId: number, ops: Op[], known?: Json[] ): Promise<Json> {
 	const mcp = new Mcp( `${ site.url }/wp-json/blicks/mcp`, basicAuth( site.username, password ) );
 	await mcp.open();
-	const layout = await mcp.call( 'blicks-get-post-layout', { id: postId } );
-	const blocks: Json[] = layout.blocks ?? [];
+	// `known` is the layout as the agent read it a moment ago, in this same turn: no need to ask again.
+	const blocks: Json[] = known ? structuredClone( known ) : ( await mcp.call( 'blicks-get-post-layout', { id: postId } ) ).blocks ?? [];
 	const errors = applyOps( blocks, ops );
 	if ( errors.length ) {
 		return { written: false, errors: errors.map( ( message ) => ( { path: 'edits', reason: 'edit', message } ) ), note: 'Nothing was written. Fix every edit and send them all again.' };
