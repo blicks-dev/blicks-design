@@ -44,21 +44,13 @@ function passwordOf( id: string ): string {
 const live = new Map<string, { abort: AbortController | null; clients: Set<ServerResponse> }>();
 
 /**
- * The agent's instructions: this tool's live-site rules, then the blicks-builder skill's spec and
- * mapping references when the workspace has them — read at launch, so they never drift apart.
+ * The agent's instructions: the rules for working on a live site, then the block JSON reference
+ * and the design-to-blocks mapping. All three ship with the app, in `agent/`.
  */
 function rules(): string {
-	const parts = [ readFileSync( join( HERE, '..', 'agent', 'CLAUDE.md' ), 'utf8' ) ];
-	for ( const name of [ 'spec.md', 'mapping.md' ] ) {
-		try {
-			parts.push( readFileSync( join( HERE, '..', '..', '..', '.claude', 'skills', 'blicks-builder', 'references', name ), 'utf8' )
-				// The references speak of the local `bs` CLI; here the MCP tools do the same jobs.
-				.replace( /`bs (blocks|describe|tokens|validate)\b/g, '`blicks-$1 (MCP)' ) );
-		} catch {
-			// Running outside the workspace: the rules above are enough to build with.
-		}
-	}
-	return parts.join( '\n\n---\n\n' );
+	return [ 'CLAUDE.md', join( 'references', 'spec.md' ), join( 'references', 'mapping.md' ) ]
+		.map( ( name ) => readFileSync( join( HERE, '..', 'agent', name ), 'utf8' ) )
+		.join( '\n\n---\n\n' );
 }
 
 class HttpError extends Error {

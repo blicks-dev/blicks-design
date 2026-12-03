@@ -1,18 +1,19 @@
 # Blicks Chat
 
-Private, workspace-only. Chat with Claude Code on the left, a live Blicks draft on the right.
-The agent builds through a site's Blicks MCP server; it writes block JSON, the plugin validates
-it and writes the markup. Never ships, never moves under `repos/`.
+Chat with Claude Code on the left, a live Blicks draft on the right. The agent builds through a
+site's Blicks MCP server; it writes block JSON, the plugin validates it and writes the markup.
+Standalone: everything it needs is in this folder, apart from a copy of Blicks 2 (see below).
 
 **It brings its own WordPress.** The app boots a built-in sandbox — WordPress Playground, PHP
-and SQLite in WebAssembly — as a child process. No lerd, no Docker, no wp-env, no TLS, no port
+and SQLite in WebAssembly — as a child process. No Docker, no wp-env, no local server stack, no TLS, no port
 443. Connecting a real site is optional.
 
 ```bash
-pnpm chat:start     # build, then run → http://127.0.0.1:4319
-pnpm chat:dev       # rebuild on change, restart the daemon
-pnpm --filter @blicks/chat test
-php tools/blicks-chat/test/preview-token.php
+pnpm install
+pnpm start          # build, then run → http://127.0.0.1:4319
+pnpm dev            # rebuild on change, restart the daemon
+pnpm test
+php test/preview-token.php
 ```
 
 ## First run
@@ -31,14 +32,18 @@ Needs Claude Code signed in on this machine (the Agent SDK runs on that login).
 
 - **Files and database** live in `~/Library/Application Support/Blicks Chat/sandbox/wordpress/`,
   so pages survive a relaunch. Delete that folder for a clean site.
-- **Blicks** is mounted from `repos/blicks` in this workspace, so the sandbox runs the code on
-  disk. It must be built (`build/`, `vendor/`). Point `BLICKS_CHAT_PLUGIN` at another checkout or
-  an unzipped release to use that instead.
+- **Blicks** comes from a folder you name, which is mounted so the sandbox runs that code as it
+  is on disk: the `BLICKS_CHAT_PLUGIN` environment variable, or `{ "plugin": "/path/to/blicks" }`
+  in `~/Library/Application Support/Blicks Chat/config.json`. A checkout must be built (`build/`,
+  `vendor/`); an unzipped release works as it is. With neither set, the released plugin is
+  installed from WordPress.org on the first launch. The agent needs Blicks 2 (the MCP server):
+  until that is the WordPress.org release, the sandbox stops with a message saying so.
 - **`wp/mu-plugins/`** is mounted whole: the preview helper, and `blicks-chat-sandbox.php`, which
   turns on Blicks MCP access, allows application passwords over loopback http and writes the
   app's password to `wp-content/blicks-chat-credentials.json`. It does nothing unless
   `BLICKS_CHAT_SANDBOX` is defined, which only the app does.
-- The only outside dependency is the one-time WordPress download.
+- The only outside dependencies are the one-time WordPress download and, when no folder is
+  named, the plugin download.
 
 ## A real site (optional)
 
@@ -60,8 +65,8 @@ minutes. Without it the pane offers **Open draft in browser** instead; everythin
 Read/Write/Edit/Glob/Grep inside the session's own folder; nothing else — no shell, no web. It
 runs with none of your Claude Code settings, hooks, plugins or other MCP servers.
 
-Its instructions are `agent/CLAUDE.md` plus the `blicks-builder` skill's `spec.md` and
-`mapping.md`, read at launch.
+Its instructions are `agent/CLAUDE.md`, then `agent/references/spec.md` (the block JSON) and
+`agent/references/mapping.md` (design to blocks, and the traps), read at launch.
 
 ## The site catalog
 

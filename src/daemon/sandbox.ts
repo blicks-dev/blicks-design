@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { SandboxState, Site } from '../shared/types';
-import { dataDir } from './sessions';
+import { dataDir, readJson } from './sessions';
+import { Wp } from './wp';
 
 const TOOL = resolve( dirname( fileURLToPath( import.meta.url ) ), '..' );
 const PORT = Number( process.env.BLICKS_CHAT_WP_PORT ) || 4320;
@@ -14,8 +15,9 @@ export const SANDBOX_ID = 'sandbox';
  * process. No Docker, no local server stack, no TLS — it listens on 127.0.0.1 only and keeps its
  * files and database in the app's data folder, so pages survive a relaunch.
  *
- * Blicks itself is mounted from a checkout (BLICKS_CHAT_PLUGIN, or the workspace's repos/blicks),
- * so the sandbox always runs the code on disk.
+ * Blicks comes from one of two places. A folder you name — BLICKS_CHAT_PLUGIN, or `plugin` in the
+ * data folder's config.json — is mounted, so the sandbox runs that code as it is on disk. With
+ * neither, the released plugin is installed from WordPress.org on the first launch.
  */
 export class Sandbox {
 	readonly url = `http://127.0.0.1:${ PORT }`;
@@ -24,6 +26,7 @@ export class Sandbox {
 	private status: SandboxState[ 'status' ] = 'starting';
 	private error = '';
 	private log = '';
+	private source = '';
 	private credentials: { username: string; password: string } | null = null;
 	/** Called once the site is up and signed in. */
 	onReady: () => void = () => {};
@@ -45,16 +48,21 @@ export class Sandbox {
 	}
 
 	start(): void {
-		const plugin = resolve( process.env.BLICKS_CHAT_PLUGIN || join( TOOL, '..', '..', 'repos', 'blicks' ) );
-		if ( ! existsSync( join( plugin, 'blicks.php' ) ) || ! existsSync( join( plugin, 'build' ) ) ) {
-			return this.fail( `No built Blicks plugin at ${ plugin }. Build it, or point BLICKS_CHAT_PLUGIN at one.` );
+		const named = process.env.BLICKS_CHAT_PLUGIN || readJson<{ plugin?: string }>( join( dataDir(), 'config.json' ), {} ).plugin || '';
+		const plugin = named ? resolve( named ) : '';
+		if ( plugin && ( ! existsSync( join( plugin, 'blicks.php' ) ) || ! existsSync( join( plugin, 'build' ) ) ) ) {
+			return this.fail( `No built Blicks plugin at ${ plugin }. Build it, or name another folder in BLICKS_CHAT_PLUGIN or config.json.` );
 		}
+		this.source = plugin || 'WordPress.org';
 		const wordpress = join( this.root, 'wordpress' );
 		const blueprint = join( this.root, 'blueprint.json' );
 		mkdirSync( wordpress, { recursive: true } );
 		writeFileSync( blueprint, JSON.stringify( {
 			$schema: 'https://playground.wordpress.net/blueprint-schema.json',
-			steps: [ { step: 'activatePlugin', pluginPath: 'blicks/blicks.php' } ],
+			steps: plugin
+				? [ { step: 'activatePlugin', pluginPath: 'blicks/blicks.php' } ]
+				// Installs and activates the release; a no-op once the plugin folder is there.
+				: [ { step: 'installPlugin', pluginData: { resource: 'wordpress.org/plugins', slug: 'blicks' }, options: { activate: true } } ],
 		} ) );
 		const installed = existsSync( join( wordpress, 'wp-includes', 'version.php' ) );
 
@@ -68,7 +76,7 @@ export class Sandbox {
 			'--wordpress-install-mode', installed ? 'install-from-existing-files-if-needed' : 'download-and-install',
 			'--define-bool', 'BLICKS_CHAT_SANDBOX', 'true',
 			'--mount-before-install', `${ wordpress }:/wordpress`,
-			'--mount', `${ plugin }:/wordpress/wp-content/plugins/blicks`,
+			...( plugin ? [ '--mount', `${ plugin }:/wordpress/wp-content/plugins/blicks` ] : [] ),
 			'--mount', `${ join( TOOL, 'wp', 'mu-plugins' ) }:/wordpress/wp-content/mu-plugins`,
 		], { stdio: [ 'ignore', 'pipe', 'pipe' ] } );
 
@@ -99,8 +107,12 @@ export class Sandbox {
 				// Two requests on a fresh site: the first turns MCP on, the second sees it on.
 				await fetch( `${ this.url }/?rest_route=/` );
 				if ( existsSync( file ) ) {
-					this.credentials = JSON.parse( readFileSync( file, 'utf8' ) );
+					const credentials = JSON.parse( readFileSync( file, 'utf8' ) );
 					await fetch( `${ this.url }/?rest_route=/` );
+					if ( ! ( await new Wp( { url: this.url, username: credentials.username }, credentials.password ).check() ).mcp ) {
+						return this.fail( `Blicks from ${ this.source } has no MCP server, which the agent builds through. It needs Blicks 2: name a built copy in BLICKS_CHAT_PLUGIN or config.json.` );
+					}
+					this.credentials = credentials;
 					this.status = 'ready';
 					this.onReady();
 					console.log( `Sandbox WordPress → ${ this.url }` );

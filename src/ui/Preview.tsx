@@ -34,7 +34,7 @@ export function Preview( props: {
 				{ info && ! info.previewUrl && (
 					<div class="bc-fallback">
 						<b>No inline preview on this site</b>
-						<p>The preview helper is not installed, so a draft cannot load here. Copy <code>tools/blicks-chat/wp/mu-plugins/blicks-chat-preview.php</code> into the site's <code>wp-content/mu-plugins/</code>, then Reload.</p>
+						<p>The preview helper is not installed, so a draft cannot load here. Copy <code>wp/mu-plugins/blicks-chat-preview.php</code> from this app into the site's <code>wp-content/mu-plugins/</code>, then Reload.</p>
 						<a class="bc-btn pri" href={ info.draftUrl } target="_blank" rel="noreferrer">Open draft in browser</a>
 					</div>
 				) }
