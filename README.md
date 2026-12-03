@@ -91,6 +91,31 @@ The sandbox is enough to try everything. To build on a real site:
 You never type a password into the app. Its access is stored in your macOS Keychain, and you can
 revoke it from your site at any time.
 
+### What the site needs
+
+| Requirement | Why |
+|---|---|
+| **WordPress** with the REST API reachable | The app talks to the site through it. |
+| **[Blicks](https://wordpress.org/plugins/blicks/) 2** active | It builds and checks the pages the agent writes. |
+| **MCP access on**, under **Blicks → Settings** | It lets the app's agent connect. |
+| **HTTPS**, with application passwords allowed | They power the one-click approval. Without them, you can enter an application password by hand instead. |
+| **An account that can edit pages** | The app works as that account. |
+| **A block theme**, and an account that can edit it | Only for headers, footers and templates. |
+
+The app checks each of these when you press **Connect** and tells you which one is missing.
+
+Two features need one small file copied into the site's `wp-content/mu-plugins/` folder. The
+sandbox already has both.
+
+| Feature | File to copy |
+|---|---|
+| Point at a block, edit text in place | [`wp/mu-plugins/blicks-design-picker.php`](wp/mu-plugins/blicks-design-picker.php) |
+| Edit headers, footers and templates | [`wp/mu-plugins/blicks-design-templates.php`](wp/mu-plugins/blicks-design-templates.php) |
+
+If the preview pane shows only an **Open draft in browser** link, your site's Blicks is too old
+to hand out preview links. Copy
+[`wp/mu-plugins/blicks-design-preview.php`](wp/mu-plugins/blicks-design-preview.php).
+
 ## What the agent can and cannot do
 
 - ✅ Read and change the one page you opened
