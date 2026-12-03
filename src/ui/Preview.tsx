@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { PageRef, PreviewInfo, Turn } from '../shared/types';
 import { Icon } from './icons';
+import { Pop } from './Switcher';
 
 const WIDTHS = [ [ 'Desktop', '100%', 'desktop_windows' ], [ 'Tablet', '782px', 'tablet_mac' ], [ 'Phone', '390px', 'smartphone' ] ] as const;
 
@@ -22,6 +23,7 @@ export function Preview( props: {
 	const [ width, setWidth ] = useState<string>( '100%' );
 	const [ canPick, setCanPick ] = useState( false );
 	const [ picking, setPicking ] = useState( false );
+	const [ showTurns, setShowTurns ] = useState( false );
 	const frame = useRef<HTMLIFrameElement>( null );
 	const { info } = props;
 	const origin = info?.previewUrl ? new URL( info.previewUrl ).origin : '';
@@ -53,7 +55,7 @@ export function Preview( props: {
 		return () => window.removeEventListener( 'message', onMessage );
 	}, [ props.nonce, origin ] );
 	return (
-		<section class="bd-panel" aria-label="Preview">
+		<section class="bd-panel bd-preview" aria-label="Preview">
 			<div class="bd-bar">
 				{ props.lead }
 				<div class="bd-seg" role="group" aria-label="Preview width">
@@ -72,10 +74,12 @@ export function Preview( props: {
 				{ props.busy
 					? <span class="bd-badge" role="status">Building</span>
 					: info && ! info.previewUrl && <span class="bd-badge is-warn">No inline preview</span> }
+				<button class={ `bd-btn is-icon ${ showTurns ? 'is-on' : 'is-quiet' }` } data-pop-toggle aria-haspopup="dialog" aria-expanded={ showTurns }
+					aria-label="Turns and undo" title="Turns and undo" onClick={ () => setShowTurns( ! showTurns ) }><Icon name="history" /></button>
 				{ info && <a class="bd-btn is-quiet is-icon" href={ info.draftUrl } target="_blank" rel="noreferrer" aria-label="Open the draft in a new tab" title="Open the draft in a new tab"><Icon name="open_in_new" /></a> }
 				{ props.actions }
 			</div>
-			<div class="bd-stage">
+			<div class={ `bd-stage${ '100%' === width ? '' : ' is-device' }` }>
 				{ props.error && <div class="bd-fallback"><b>Preview unavailable</b><p>{ props.error }</p></div> }
 				{ info?.previewUrl && (
 					// The key remounts the frame after each write, which is the reload.
@@ -89,22 +93,25 @@ export function Preview( props: {
 					</div>
 				) }
 			</div>
-			<div class="bd-turns">
-				<div class="bd-turns-head"><h3 class="bd-micro">Turns</h3></div>
-				{ 0 === props.turns.length && <p class="bd-note">Nothing written yet. Each write the agent makes shows here, with an undo.</p> }
-				{ [ ...props.turns ].reverse().map( ( turn ) => (
-					<div class={ `bd-turn ${ turn.undone ? 'is-undone' : '' }` }>
-						<span class="bd-turn-n">{ turn.n }</span>
-						<div class="bd-turn-text">
-							<span title={ turn.prompt }>{ turn.prompt }</span>
-							<span class="bd-caption">{ turn.blockCount } blocks{ turn.seconds ? ` · ${ turn.seconds }s` : '' } · before: revision { turn.revisionId }{ turn.undone ? ' · undone' : '' }</span>
+			{ showTurns && (
+				<Pop label="Turns" side="right" onClose={ () => setShowTurns( false ) }>
+					<div class="bd-pop-list bd-turns">
+					{ 0 === props.turns.length && <p class="bd-note">Nothing written yet. Each write the agent makes shows here, with an undo.</p> }
+					{ [ ...props.turns ].reverse().map( ( turn ) => (
+						<div class={ `bd-turn ${ turn.undone ? 'is-undone' : '' }` }>
+							<span class="bd-turn-n">{ turn.n }</span>
+							<div class="bd-turn-text">
+								<span title={ turn.prompt }>{ turn.prompt }</span>
+								<span class="bd-caption">{ turn.blockCount } blocks{ turn.seconds ? ` · ${ turn.seconds }s` : '' } · before: revision { turn.revisionId }{ turn.undone ? ' · undone' : '' }</span>
+							</div>
+							<button class="bd-btn is-quiet is-sm" disabled={ props.busy || turn.undone || ! turn.revisionId } onClick={ () => props.onUndo( turn.n ) }>
+								<Icon name="undo" small />Undo
+							</button>
 						</div>
-						<button class="bd-btn is-quiet is-sm" disabled={ props.busy || turn.undone || ! turn.revisionId } onClick={ () => props.onUndo( turn.n ) }>
-							<Icon name="undo" small />Undo
-						</button>
+					) ) }
 					</div>
-				) ) }
-			</div>
+				</Pop>
+			) }
 		</section>
 	);
 }

@@ -19,7 +19,7 @@ export function age( iso: string, now = Date.now() ): string {
 }
 
 /** A menu that hangs under the header. Escape, or a click anywhere else, closes it. */
-function Pop( props: { label: string; onClose: () => void; children: ComponentChildren } ) {
+export function Pop( props: { label: string; side?: 'right'; onClose: () => void; children: ComponentChildren } ) {
 	const box = useRef<HTMLDivElement>( null );
 	useEffect( () => {
 		box.current?.querySelector<HTMLElement>( 'input, button' )?.focus();
@@ -37,7 +37,7 @@ function Pop( props: { label: string; onClose: () => void; children: ComponentCh
 			window.removeEventListener( 'mousedown', onDown );
 		};
 	}, [] );
-	return <div ref={ box } class="bd-pop" role="dialog" aria-label={ props.label }>{ props.children }</div>;
+	return <div ref={ box } class={ `bd-pop${ props.side ? ' is-right' : '' }` } role="dialog" aria-label={ props.label }>{ props.children }</div>;
 }
 
 /**
