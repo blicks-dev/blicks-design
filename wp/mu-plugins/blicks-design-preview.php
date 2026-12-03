@@ -1,7 +1,7 @@
 <?php
 /**
- * Plugin Name: Blicks Chat preview helper
- * Description: Lets the private Blicks Chat app show a draft in its preview pane, through a signed link that lasts 15 minutes and opens one post. Private tooling — not part of Blicks.
+ * Plugin Name: Blicks Design preview helper
+ * Description: Lets the private Blicks Design app show a draft in its preview pane, through a signed link that lasts 15 minutes and opens one post. Private tooling — not part of Blicks.
  * Version: 0.1.0
  *
  * Install: copy this file into wp-content/mu-plugins/.
@@ -15,32 +15,32 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-const BLICKS_CHAT_PREVIEW_TTL = 900;
+const BLICKS_DESIGN_PREVIEW_TTL = 900;
 
 /** The token for one post until one moment: "<expiry>.<hmac>". */
-function blicks_chat_preview_sign( int $post_id, int $expires, string $key ): string {
+function blicks_design_preview_sign( int $post_id, int $expires, string $key ): string {
 	return $expires . '.' . hash_hmac( 'sha256', $post_id . '|' . $expires, $key );
 }
 
 /** Whether a token opens this post right now. */
-function blicks_chat_preview_check( string $token, int $post_id, string $key, int $now ): bool {
+function blicks_design_preview_check( string $token, int $post_id, string $key, int $now ): bool {
 	$parts = explode( '.', $token );
 	if ( 2 !== count( $parts ) || ! ctype_digit( $parts[0] ) || '' === $key || $post_id < 1 ) {
 		return false;
 	}
 	$expires = (int) $parts[0];
-	if ( $expires < $now || $expires > $now + BLICKS_CHAT_PREVIEW_TTL ) {
+	if ( $expires < $now || $expires > $now + BLICKS_DESIGN_PREVIEW_TTL ) {
 		return false;
 	}
-	return hash_equals( blicks_chat_preview_sign( $post_id, $expires, $key ), $token );
+	return hash_equals( blicks_design_preview_sign( $post_id, $expires, $key ), $token );
 }
 
 /** The signing key: made once, stored unautoloaded, never sent anywhere. */
-function blicks_chat_preview_key(): string {
-	$key = (string) get_option( 'blicks_chat_preview_key', '' );
+function blicks_design_preview_key(): string {
+	$key = (string) get_option( 'blicks_design_preview_key', '' );
 	if ( '' === $key ) {
 		$key = wp_generate_password( 64, true, true );
-		add_option( 'blicks_chat_preview_key', $key, '', false );
+		add_option( 'blicks_design_preview_key', $key, '', false );
 	}
 	return $key;
 }
@@ -49,7 +49,7 @@ add_action(
 	'rest_api_init',
 	static function (): void {
 		register_rest_route(
-			'blicks-chat/v1',
+			'blicks-design/v1',
 			'/preview/(?P<id>\d+)',
 			[
 				'methods' => 'GET',
@@ -58,14 +58,14 @@ add_action(
 					$id = (int) $request['id'];
 					$post = get_post( $id );
 					if ( ! $post ) {
-						return new WP_Error( 'blicks_chat_no_post', 'No such post.', [ 'status' => 404 ] );
+						return new WP_Error( 'blicks_design_no_post', 'No such post.', [ 'status' => 404 ] );
 					}
-					$expires = time() + BLICKS_CHAT_PREVIEW_TTL;
+					$expires = time() + BLICKS_DESIGN_PREVIEW_TTL;
 					return [
 						'url' => add_query_arg(
 							[
 								'page' === $post->post_type ? 'page_id' : 'p' => $id,
-								'blicks_chat_preview' => blicks_chat_preview_sign( $id, $expires, blicks_chat_preview_key() ),
+								'blicks_design_preview' => blicks_design_preview_sign( $id, $expires, blicks_design_preview_key() ),
 							],
 							home_url( '/' )
 						),
@@ -81,13 +81,13 @@ add_action(
 	'pre_get_posts',
 	static function ( WP_Query $query ): void {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- the HMAC is the check.
-		if ( ! $query->is_main_query() || is_admin() || empty( $_GET['blicks_chat_preview'] ) ) {
+		if ( ! $query->is_main_query() || is_admin() || empty( $_GET['blicks_design_preview'] ) ) {
 			return;
 		}
-		$token = sanitize_text_field( wp_unslash( $_GET['blicks_chat_preview'] ) );
+		$token = sanitize_text_field( wp_unslash( $_GET['blicks_design_preview'] ) );
 		$id = absint( $_GET['page_id'] ?? $_GET['p'] ?? 0 );
 		// phpcs:enable
-		if ( ! blicks_chat_preview_check( $token, $id, blicks_chat_preview_key(), time() ) ) {
+		if ( ! blicks_design_preview_check( $token, $id, blicks_design_preview_key(), time() ) ) {
 			return;
 		}
 

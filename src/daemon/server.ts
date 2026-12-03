@@ -17,7 +17,7 @@ import { checkPage, closeBrowser } from './check';
 import type { Site } from '../shared/types';
 
 const HERE = dirname( fileURLToPath( import.meta.url ) );
-const PORT = Number( process.env.BLICKS_CHAT_PORT ) || 4319;
+const PORT = Number( process.env.BLICKS_DESIGN_PORT ) || 4319;
 const HOSTS = new Set( [ `127.0.0.1:${ PORT }`, `localhost:${ PORT }` ] );
 // One token per launch. The page gets it inlined; every API call must send it back, so another
 // site open in the same browser cannot drive the daemon.
@@ -101,7 +101,7 @@ async function body( req: IncomingMessage ): Promise<Record<string, unknown>> {
 }
 
 function authorised( req: IncomingMessage, url: URL ): boolean {
-	const given = Buffer.from( String( req.headers[ 'x-bc-token' ] ?? url.searchParams.get( 'token' ) ?? '' ) );
+	const given = Buffer.from( String( req.headers[ 'x-bd-token' ] ?? url.searchParams.get( 'token' ) ?? '' ) );
 	const wanted = Buffer.from( TOKEN );
 	return given.length === wanted.length && timingSafeEqual( given, wanted );
 }
@@ -371,7 +371,7 @@ async function connected( url: URL ): Promise<string> {
 	const claim = connector.claim( state, url.searchParams );
 	if ( ! claim ) {
 		const now = connector.status( state );
-		return 'rejected' === now.status ? 'Not connected: the request was declined on the site.' : 'This link is not waiting for an approval. Start again from Blicks Chat.';
+		return 'rejected' === now.status ? 'Not connected: the request was declined on the site.' : 'This link is not waiting for an approval. Start again from Blicks Design.';
 	}
 	try {
 		const { password, ...site } = claim;
@@ -416,11 +416,11 @@ const server = createServer( ( req, res ) => {
 	if ( '/connect/closed' === url.pathname ) {
 		const message = ( url.searchParams.get( 'm' ) ?? '' ).replace( /[<>&"]/g, '' ).slice( 0, 200 );
 		res.writeHead( 200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } );
-		res.end( `<!doctype html><meta charset="utf-8"><title>Blicks Chat</title><body style="font:15px system-ui;padding:48px;max-width:32em"><h1 style="font-size:18px">Blicks Chat</h1><p>${ message }</p><p>You can close this tab.</p>` );
+		res.end( `<!doctype html><meta charset="utf-8"><title>Blicks Design</title><body style="font:15px system-ui;padding:48px;max-width:32em"><h1 style="font-size:18px">Blicks Design</h1><p>${ message }</p><p>You can close this tab.</p>` );
 		return;
 	}
 	if ( '/' === url.pathname ) {
-		const html = readFileSync( join( HERE, 'ui', 'index.html' ), 'utf8' ).replace( '%BC_TOKEN%', TOKEN );
+		const html = readFileSync( join( HERE, 'ui', 'index.html' ), 'utf8' ).replace( '%BD_TOKEN%', TOKEN );
 		res.writeHead( 200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } );
 		res.end( html );
 		return;
@@ -454,6 +454,6 @@ if ( ! relaunchWithTrust() ) {
 		void closeBrowser();
 	} );
 	server.listen( PORT, '127.0.0.1', () => {
-		console.log( `Blicks Chat → http://127.0.0.1:${ PORT } (Node ${ process.version }, extra CAs: ${ process.env.NODE_EXTRA_CA_CERTS ?? 'none' })` );
+		console.log( `Blicks Design → http://127.0.0.1:${ PORT } (Node ${ process.version }, extra CAs: ${ process.env.NODE_EXTRA_CA_CERTS ?? 'none' })` );
 	} );
 }

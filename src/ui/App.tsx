@@ -5,7 +5,7 @@ import { Chat } from './Chat';
 import { Preview } from './Preview';
 import { AddSite, ConfirmPublish, NewSession, SendToSite } from './Dialogs';
 
-const LAST = 'blicks-chat:last-session';
+const LAST = 'blicks-design:last-session';
 
 export function App() {
 	const [ sites, setSites ] = useState<Site[]>( [] );
@@ -148,8 +148,8 @@ export function App() {
 
 	return (
 		<div class="bc">
-			<header class="bc-top">
-				<b>Blicks Chat</b>
+			<header class="bd-top">
+				<b>Blicks Design</b>
 				<select aria-label="Site" value={ siteId } onChange={ ( e ) => setSiteId( ( e.target as HTMLSelectElement ).value ) }>
 					{ 0 === sites.length && <option value="">No sites yet</option> }
 					{ sites.map( ( s ) => <option value={ s.id }>{ s.name }</option> ) }
@@ -158,13 +158,13 @@ export function App() {
 				<button onClick={ () => setDialog( 'site' ) }>+ Site</button>
 				<button onClick={ newSession }>+ Session</button>
 				{ sandbox && 'ready' !== sandbox.status && (
-					<span class={ `bc-tag ${ 'error' === sandbox.status ? 'err' : 'warn' }` } title={ sandbox.error }>
+					<span class={ `bd-tag ${ 'error' === sandbox.status ? 'err' : 'warn' }` } title={ sandbox.error }>
 						{ 'error' === sandbox.status ? 'Sandbox failed' : 'Sandbox starting…' }
 					</span>
 				) }
-				<span class="bc-grow" />
-				{ notice && <button class="bc-tag warn" title="Dismiss" onClick={ () => setNotice( '' ) }>{ notice } ✕</button> }
-				{ session && <span class={ `bc-tag ${ running ? 'warn' : 'ok' }` }>{ running ? 'Building…' : 'Idle' }</span> }
+				<span class="bd-grow" />
+				{ notice && <button class="bd-tag warn" title="Dismiss" onClick={ () => setNotice( '' ) }>{ notice } ✕</button> }
+				{ session && <span class={ `bd-tag ${ running ? 'warn' : 'ok' }` }>{ running ? 'Building…' : 'Idle' }</span> }
 				{ session && (
 					<button onClick={ () => {
 						// Opened first, filled after: a window opened later than the click is blocked.
@@ -182,8 +182,8 @@ export function App() {
 				{ session && <button disabled={ running } onClick={ () => setDialog( 'send' ) }>Send to site…</button> }
 				{ session && <button class="pri" disabled={ running } onClick={ () => setDialog( 'publish' ) }>Publish</button> }
 			</header>
-			<div class="bc-body">
-				<nav class="bc-sessions" aria-label="Sessions">
+			<div class="bd-body">
+				<nav class="bd-sessions" aria-label="Sessions">
 					<h3>Sessions</h3>
 					{ list.map( ( s ) => (
 						<button class={ s.id === session?.id ? 'on' : '' } onClick={ () => open( s.id ) }>
@@ -191,7 +191,7 @@ export function App() {
 							<small>{ sites.find( ( x ) => x.id === s.siteId )?.name ?? 'removed site' } · { s.turns } turn{ 1 === s.turns ? '' : 's' }</small>
 						</button>
 					) ) }
-					{ 0 === list.length && <p class="bc-note">No sessions yet.</p> }
+					{ 0 === list.length && <p class="bd-note">No sessions yet.</p> }
 				</nav>
 				{ session ? (
 					<>
@@ -203,7 +203,7 @@ export function App() {
 							onUndo={ ( turn ) => void api.undo( session.id, turn ).catch( ( err ) => setNotice( ( err as Error ).message ) ) } />
 					</>
 				) : (
-					<div class="bc-blank">
+					<div class="bd-blank">
 						<p>Start a session to build a page. The built-in sandbox is a private WordPress that runs inside this app.</p>
 						<button class="pri" onClick={ newSession }>New session</button>
 					</div>

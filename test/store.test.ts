@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { SessionStore } from '../src/daemon/sessions';
 import { decide } from '../src/daemon/agent';
 
-const root = mkdtempSync( join( tmpdir(), 'blicks-chat-' ) );
+const root = mkdtempSync( join( tmpdir(), 'blicks-design-' ) );
 afterAll( () => rmSync( root, { recursive: true, force: true } ) );
 
 describe( 'SessionStore', () => {

@@ -6,7 +6,7 @@ import type { Session, SessionSummary } from '../shared/types';
 
 /** Where everything the app keeps lives. Overridable so tests never touch the real folder. */
 export function dataDir(): string {
-	return process.env.BLICKS_CHAT_HOME || join( homedir(), 'Library', 'Application Support', 'Blicks Chat' );
+	return process.env.BLICKS_DESIGN_HOME || join( homedir(), 'Library', 'Application Support', 'Blicks Design' );
 }
 
 export function writeJson( file: string, value: unknown ): void {

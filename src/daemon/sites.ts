@@ -5,7 +5,9 @@ import { randomUUID } from 'node:crypto';
 import type { Site } from '../shared/types';
 import { dataDir, readJson, writeJson } from './sessions';
 
-const SERVICE = 'Blicks Chat';
+const SERVICE = 'Blicks Design';
+// The app's first name. A site saved back then still has its password under it.
+const OLD_SERVICE = 'Blicks Chat';
 
 /**
  * Saved sites. Name, URL and username sit in sites.json; the application password goes to the
@@ -35,16 +37,23 @@ export class SiteStore {
 	}
 
 	remove( id: string ): void {
-		try {
-			execFileSync( 'security', [ 'delete-generic-password', '-s', SERVICE, '-a', id ], { stdio: 'ignore' } );
-		} catch {
-			// Already gone from the Keychain; the list entry still has to go.
+		for ( const service of [ SERVICE, OLD_SERVICE ] ) {
+			try {
+				execFileSync( 'security', [ 'delete-generic-password', '-s', service, '-a', id ], { stdio: 'ignore' } );
+			} catch {
+				// Not in the Keychain under that name; the list entry still has to go.
+			}
 		}
 		writeJson( this.file, this.list().filter( ( s ) => s.id !== id ) );
 	}
 
 	password( id: string ): string {
-		return execFileSync( 'security', [ 'find-generic-password', '-s', SERVICE, '-a', id, '-w' ], { encoding: 'utf8' } ).replace( /\n$/, '' );
+		const read = ( service: string ) => execFileSync( 'security', [ 'find-generic-password', '-s', service, '-a', id, '-w' ], { encoding: 'utf8', stdio: [ 'ignore', 'pipe', 'ignore' ] } ).replace( /\n$/, '' );
+		try {
+			return read( SERVICE );
+		} catch {
+			return read( OLD_SERVICE );
+		}
 	}
 }
 

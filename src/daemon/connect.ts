@@ -1,12 +1,12 @@
 import { randomBytes } from 'node:crypto';
 
 /**
- * Blicks Chat's own id among a WordPress account's application passwords. Deliberately not one of
+ * Blicks Design's own id among a WordPress account's application passwords. Deliberately not one of
  * the ids Blicks gives its MCP agents: those passwords work on the MCP route only, and this app
  * also reads pages, restores revisions and publishes through the ordinary REST API.
  */
 export const APP_ID = '6f2c1c0e-8a4b-4d57-9b3e-b1c5c4a70c19';
-const APP_NAME = 'Blicks Chat';
+const APP_NAME = 'Blicks Design';
 const LIFETIME = 10 * 60 * 1000;
 
 export type Found = {

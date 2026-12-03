@@ -1,11 +1,11 @@
 import type { PageRow, PreviewInfo, PushEvent, SandboxState, Session, SessionSummary, Site } from '../shared/types';
 
-const TOKEN = ( window as unknown as { __BC_TOKEN__: string } ).__BC_TOKEN__;
+const TOKEN = ( window as unknown as { __BD_TOKEN__: string } ).__BD_TOKEN__;
 
 async function call<T>( method: string, path: string, body?: unknown ): Promise<T> {
 	const res = await fetch( `/api${ path }`, {
 		method,
-		headers: { 'x-bc-token': TOKEN, 'content-type': 'application/json' },
+		headers: { 'x-bd-token': TOKEN, 'content-type': 'application/json' },
 		body: undefined === body ? undefined : JSON.stringify( body ),
 	} );
 	const data = await res.json().catch( () => ( {} ) );

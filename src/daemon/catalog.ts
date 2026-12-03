@@ -133,7 +133,7 @@ export class Mcp {
 	}
 
 	async open(): Promise<void> {
-		await this.rpc( 'initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'blicks-chat', version: '0.1.0' } } );
+		await this.rpc( 'initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'blicks-design', version: '0.1.0' } } );
 	}
 
 	async call( name: string, args: Json = {} ): Promise<Json> {

@@ -1,7 +1,7 @@
 <?php
 /**
- * Plugin Name: Blicks Chat sandbox
- * Description: Only ever loaded inside Blicks Chat's own bundled WordPress (never on a real site). Lets the app sign in over plain http on 127.0.0.1 and hands it an application password.
+ * Plugin Name: Blicks Design sandbox
+ * Description: Only ever loaded inside Blicks Design's own bundled WordPress (never on a real site). Lets the app sign in over plain http on 127.0.0.1 and hands it an application password.
  * Version: 0.1.0
  */
 
@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Refuse to do anything outside the sandbox the app boots: the app defines this constant.
-if ( ! defined( 'BLICKS_CHAT_SANDBOX' ) || ! BLICKS_CHAT_SANDBOX ) {
+if ( ! defined( 'BLICKS_DESIGN_SANDBOX' ) || ! BLICKS_DESIGN_SANDBOX ) {
 	return;
 }
 
@@ -36,7 +36,7 @@ add_action(
 add_action(
 	'init',
 	static function (): void {
-		$file = WP_CONTENT_DIR . '/blicks-chat-credentials.json';
+		$file = WP_CONTENT_DIR . '/blicks-design-credentials.json';
 		if ( file_exists( $file ) ) {
 			return;
 		}
@@ -44,7 +44,7 @@ add_action(
 		if ( ! $admins ) {
 			return;
 		}
-		$made = WP_Application_Passwords::create_new_application_password( $admins[0]->ID, [ 'name' => 'Blicks Chat' ] );
+		$made = WP_Application_Passwords::create_new_application_password( $admins[0]->ID, [ 'name' => 'Blicks Design' ] );
 		if ( is_wp_error( $made ) ) {
 			return;
 		}
@@ -60,8 +60,8 @@ add_action(
  * for one minute, and opens it — for "Open in editor", and for its own check that every block is
  * valid in the editor.
  */
-function blicks_chat_sandbox_login_token( int $user_id, int $expires ): string {
-	$key = function_exists( 'blicks_chat_preview_key' ) ? blicks_chat_preview_key() : wp_salt( 'auth' );
+function blicks_design_sandbox_login_token( int $user_id, int $expires ): string {
+	$key = function_exists( 'blicks_design_preview_key' ) ? blicks_design_preview_key() : wp_salt( 'auth' );
 	// "login|" keeps a preview token from ever passing as a sign-in token.
 	return $expires . '.' . hash_hmac( 'sha256', 'login|' . $user_id . '|' . $expires, $key );
 }
@@ -70,7 +70,7 @@ add_action(
 	'rest_api_init',
 	static function (): void {
 		register_rest_route(
-			'blicks-chat/v1',
+			'blicks-design/v1',
 			'/login',
 			[
 				'methods' => 'GET',
@@ -80,7 +80,7 @@ add_action(
 					return [
 						'url' => add_query_arg(
 							[
-								'blicks_chat_login' => $user . '.' . blicks_chat_sandbox_login_token( $user, time() + 60 ),
+								'blicks_design_login' => $user . '.' . blicks_design_sandbox_login_token( $user, time() + 60 ),
 								'to' => rawurlencode( (string) $request->get_param( 'to' ) ),
 							],
 							home_url( '/' )
@@ -96,10 +96,10 @@ add_action(
 	'init',
 	static function (): void {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- the HMAC is the check.
-		if ( empty( $_GET['blicks_chat_login'] ) ) {
+		if ( empty( $_GET['blicks_design_login'] ) ) {
 			return;
 		}
-		$parts = explode( '.', sanitize_text_field( wp_unslash( $_GET['blicks_chat_login'] ) ) );
+		$parts = explode( '.', sanitize_text_field( wp_unslash( $_GET['blicks_design_login'] ) ) );
 		$to = isset( $_GET['to'] ) ? sanitize_text_field( rawurldecode( wp_unslash( $_GET['to'] ) ) ) : '';
 		// phpcs:enable
 		if ( 3 !== count( $parts ) || ! ctype_digit( $parts[0] ) || ! ctype_digit( $parts[1] ) ) {
@@ -107,7 +107,7 @@ add_action(
 		}
 		$user = (int) $parts[0];
 		$expires = (int) $parts[1];
-		if ( $expires < time() || $expires > time() + 60 || ! hash_equals( blicks_chat_sandbox_login_token( $user, $expires ), $parts[1] . '.' . $parts[2] ) || ! get_userdata( $user ) ) {
+		if ( $expires < time() || $expires > time() + 60 || ! hash_equals( blicks_design_sandbox_login_token( $user, $expires ), $parts[1] . '.' . $parts[2] ) || ! get_userdata( $user ) ) {
 			return;
 		}
 		wp_set_auth_cookie( $user, false );

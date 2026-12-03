@@ -1,4 +1,4 @@
-# Blicks Chat
+# Blicks Design
 
 Chat with Claude Code on the left, a live Blicks draft on the right. The agent builds through a
 site's Blicks MCP server; it writes block JSON, the plugin validates it and writes the markup.
@@ -28,20 +28,20 @@ Needs Claude Code signed in on this machine (the Agent SDK runs on that login).
 
 ## The built-in sandbox
 
-`src/daemon/sandbox.ts`. Listens on `127.0.0.1:4320` only (`BLICKS_CHAT_WP_PORT`).
+`src/daemon/sandbox.ts`. Listens on `127.0.0.1:4320` only (`BLICKS_DESIGN_WP_PORT`).
 
-- **Files and database** live in `~/Library/Application Support/Blicks Chat/sandbox/wordpress/`,
+- **Files and database** live in `~/Library/Application Support/Blicks Design/sandbox/wordpress/`,
   so pages survive a relaunch. Delete that folder for a clean site.
 - **Blicks** comes from a folder you name, which is mounted so the sandbox runs that code as it
-  is on disk: the `BLICKS_CHAT_PLUGIN` environment variable, or `{ "plugin": "/path/to/blicks" }`
-  in `~/Library/Application Support/Blicks Chat/config.json`. A checkout must be built (`build/`,
+  is on disk: the `BLICKS_DESIGN_PLUGIN` environment variable, or `{ "plugin": "/path/to/blicks" }`
+  in `~/Library/Application Support/Blicks Design/config.json`. A checkout must be built (`build/`,
   `vendor/`); an unzipped release works as it is. With neither set, the released plugin is
   installed from WordPress.org on the first launch. The agent needs Blicks 2 (the MCP server):
   until that is the WordPress.org release, the sandbox stops with a message saying so.
-- **`wp/mu-plugins/`** is mounted whole: the preview helper, and `blicks-chat-sandbox.php`, which
+- **`wp/mu-plugins/`** is mounted whole: the preview helper, and `blicks-design-sandbox.php`, which
   turns on Blicks MCP access, allows application passwords over loopback http and writes the
-  app's password to `wp-content/blicks-chat-credentials.json`. It does nothing unless
-  `BLICKS_CHAT_SANDBOX` is defined, which only the app does.
+  app's password to `wp-content/blicks-design-credentials.json`. It does nothing unless
+  `BLICKS_DESIGN_SANDBOX` is defined, which only the app does.
 - The only outside dependencies are the one-time WordPress download and, when no folder is
   named, the plugin download.
 
@@ -53,7 +53,7 @@ Needs Claude Code signed in on this machine (the Agent SDK runs on that login).
    the address is not WordPress, Blicks is not active, MCP access is off, or the site offers no
    approval screen.
 2. Your browser opens WordPress's own **Authorize Application** screen on the site. You log in
-   there as you always do and approve "Blicks Chat".
+   there as you always do and approve "Blicks Design".
 3. WordPress makes an application password and sends the browser back to the app, which checks
    it and saves it. The dialog closes by itself.
 
@@ -63,13 +63,13 @@ minutes and one use, so only the approval this app started can hand a password b
 which is why this works on a live HTTPS site.
 
 The password is an ordinary one for your account, under Users → Profile → Application Passwords
-as "Blicks Chat" — revoke it there to cut the app off. It is not one of the MCP-only agent
+as "Blicks Design" — revoke it there to cut the app off. It is not one of the MCP-only agent
 passwords Blicks makes for other clients, because the app also reads pages, restores revisions
 and publishes through the normal REST API.
 
 **Enter a password by hand** is still there for a site with no approval screen (application
 passwords need HTTPS, and some hosts turn them off). Either way the password goes to the macOS
-Keychain (service "Blicks Chat"); `sites.json` holds only name, URL and username. **Remove**
+Keychain (service "Blicks Design"); `sites.json` holds only name, URL and username. **Remove**
 deletes the entry and its Keychain item, not the password on the site.
 
 ## Inline preview
@@ -80,7 +80,7 @@ for 15 minutes, and frames that.
 
 Blicks hands these out itself (`GET /wp-json/blicks/v1/preview-link/<id>`, for an account that
 can edit the post, while MCP access is on), so a site with a current Blicks 2 needs nothing
-installed. For a site whose Blicks predates that, copy `wp/mu-plugins/blicks-chat-preview.php`
+installed. For a site whose Blicks predates that, copy `wp/mu-plugins/blicks-design-preview.php`
 (only that file) into its `wp-content/mu-plugins/`; the app falls back to it. With neither, the
 pane offers **Open draft in browser** instead; everything else works.
 
@@ -130,7 +130,7 @@ site can switch the links off with the `blicks_mcp_editor_links` filter; the chi
 
 **Open in editor** never uses that link on a real site: it opens the normal edit URL in your own
 browser, where you are signed in as yourself. Only the sandbox, which has no password to type,
-signs your browser in on the way (`wp/mu-plugins/blicks-chat-sandbox.php`, inert elsewhere).
+signs your browser in on the way (`wp/mu-plugins/blicks-design-sandbox.php`, inert elsewhere).
 
 ## Send to a site
 
@@ -151,7 +151,7 @@ counts the links that still point at the old site. Blocks from another plugin ar
 |---|---|
 | `src/daemon/` | `server.ts` (HTTP + SSE, loopback only, per-launch token), `sandbox.ts`, `agent.ts`, `events.ts`, `sessions.ts`, `sites.ts`, `wp.ts`, `trust.ts`, `catalog.ts`, `check.ts`, `send.ts`, `connect.ts` |
 | `src/ui/` | Preact: `App`, `Chat`, `Preview`, `Dialogs` |
-| `~/Library/Application Support/Blicks Chat/` | `sandbox/wordpress/`, `sites.json`, `sessions/<id>/session.json`, `sessions/<id>/work/` |
+| `~/Library/Application Support/Blicks Design/` | `sandbox/wordpress/`, `sites.json`, `sessions/<id>/session.json`, `sessions/<id>/work/` |
 
 ## Known gaps
 

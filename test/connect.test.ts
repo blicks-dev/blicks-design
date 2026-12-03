@@ -38,7 +38,7 @@ describe( 'readIndex', () => {
 describe( 'authorizeLink', () => {
 	it( 'names the app and the way back', () => {
 		const link = new URL( authorizeLink( 'https://example.com/wp-admin/authorize-application.php', 'http://127.0.0.1:4319/connect/done?state=abc' ) );
-		expect( link.searchParams.get( 'app_name' ) ).toBe( 'Blicks Chat' );
+		expect( link.searchParams.get( 'app_name' ) ).toBe( 'Blicks Design' );
 		expect( link.searchParams.get( 'app_id' ) ).toBe( APP_ID );
 		expect( link.searchParams.get( 'success_url' ) ).toBe( 'http://127.0.0.1:4319/connect/done?state=abc' );
 	} );

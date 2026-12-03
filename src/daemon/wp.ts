@@ -92,7 +92,7 @@ export class Wp {
 	/** A one-minute sign-in link into the sandbox's admin, or null on a site without one. */
 	async loginUrl( to: string ): Promise<string | null> {
 		try {
-			return ( await this.req( `/blicks-chat/v1/login?to=${ encodeURIComponent( to ) }` ) ).url ?? null;
+			return ( await this.req( `/blicks-design/v1/login?to=${ encodeURIComponent( to ) }` ) ).url ?? null;
 		} catch ( e ) {
 			if ( 404 === ( e as { status?: number } ).status ) {
 				return null;
@@ -110,7 +110,7 @@ export class Wp {
 				throw e;
 			}
 		}
-		return ( await this.req( `/blicks-chat/v1/preview/${ postId }` ) ).url ?? null;
+		return ( await this.req( `/blicks-design/v1/preview/${ postId }` ) ).url ?? null;
 	}
 
 	/**

@@ -15,7 +15,7 @@ export function relaunchWithTrust(): boolean {
 	if ( process.env.NODE_EXTRA_CA_CERTS ) {
 		return false;
 	}
-	const bundle = [ process.env.BLICKS_CHAT_CA, join( homedir(), '.caddy-ca-bundle.crt' ) ].find( ( f ) => f && existsSync( f ) );
+	const bundle = [ process.env.BLICKS_DESIGN_CA, join( homedir(), '.caddy-ca-bundle.crt' ) ].find( ( f ) => f && existsSync( f ) );
 	if ( ! bundle ) {
 		return false;
 	}

@@ -5,8 +5,8 @@ import { api } from './api';
 
 export function Dialog( props: { title: string; onClose: () => void; children: ComponentChildren } ) {
 	return (
-		<div class="bc-scrim" onClick={ ( e ) => e.target === e.currentTarget && props.onClose() }>
-			<div class="bc-dialog" role="dialog" aria-modal="true" aria-label={ props.title }>
+		<div class="bd-scrim" onClick={ ( e ) => e.target === e.currentTarget && props.onClose() }>
+			<div class="bd-dialog" role="dialog" aria-modal="true" aria-label={ props.title }>
 				<h2>{ props.title }</h2>
 				{ props.children }
 			</div>
@@ -88,10 +88,10 @@ export function AddSite( props: { onClose: () => void; onAdded: ( site: { id: st
 					{ field( 'url', 'Site URL' ) }
 					{ field( 'username', 'WordPress username' ) }
 					{ field( 'password', 'Application password (saved to the Keychain)', 'password' ) }
-					{ error && <p class="bc-error">{ error }</p> }
-					<div class="bc-actions">
-						<button type="button" class="bc-linkish" onClick={ () => { setManual( false ); setError( '' ); } }>Connect in the browser instead</button>
-						<span class="bc-grow" />
+					{ error && <p class="bd-error">{ error }</p> }
+					<div class="bd-actions">
+						<button type="button" class="bd-linkish" onClick={ () => { setManual( false ); setError( '' ); } }>Connect in the browser instead</button>
+						<span class="bd-grow" />
 						<button type="button" onClick={ props.onClose }>Cancel</button>
 						<button type="submit" class="pri" disabled={ busy }>{ busy ? 'Checking…' : 'Save' }</button>
 					</div>
@@ -105,12 +105,12 @@ export function AddSite( props: { onClose: () => void; onAdded: ( site: { id: st
 				{ field( 'url', 'Site URL' ) }
 				{ field( 'name', 'Name (optional)' ) }
 				{ waiting
-					? <p class="bc-note">Waiting for you to approve “Blicks Chat” on the site, in the tab that just opened. <a href={ waiting.link } target="_blank" rel="noreferrer">Open it again</a></p>
-					: <p class="bc-note">Opens the site's own approval screen. You log in there as usual; WordPress makes a password for this app and it is saved to the Keychain. The site needs Blicks 2 with MCP access on.</p> }
-				{ error && <p class="bc-error">{ error }</p> }
-				<div class="bc-actions">
-					<button type="button" class="bc-linkish" onClick={ () => { setManual( true ); setWaiting( null ); setError( '' ); } }>Enter a password by hand</button>
-					<span class="bc-grow" />
+					? <p class="bd-note">Waiting for you to approve “Blicks Design” on the site, in the tab that just opened. <a href={ waiting.link } target="_blank" rel="noreferrer">Open it again</a></p>
+					: <p class="bd-note">Opens the site's own approval screen. You log in there as usual; WordPress makes a password for this app and it is saved to the Keychain. The site needs Blicks 2 with MCP access on.</p> }
+				{ error && <p class="bd-error">{ error }</p> }
+				<div class="bd-actions">
+					<button type="button" class="bd-linkish" onClick={ () => { setManual( true ); setWaiting( null ); setError( '' ); } }>Enter a password by hand</button>
+					<span class="bd-grow" />
 					<button type="button" onClick={ props.onClose }>Cancel</button>
 					<button type="submit" class="pri" disabled={ busy || null !== waiting }>{ waiting ? 'Waiting…' : busy ? 'Checking…' : 'Connect' }</button>
 				</div>
@@ -151,10 +151,10 @@ export function NewSession( props: { site: Site; pages: PageRow[] | null; onClos
 						<input value={ title } onInput={ ( e ) => setTitle( ( e.target as HTMLInputElement ).value ) } />
 					</label>
 				) }
-				{ 'new' !== pick && <p class="bc-note">The agent will write to this page directly. Each write is kept as a revision you can undo.</p> }
-				{ null === props.pages && <p class="bc-note">Loading pages…</p> }
-				{ error && <p class="bc-error">{ error }</p> }
-				<div class="bc-actions">
+				{ 'new' !== pick && <p class="bd-note">The agent will write to this page directly. Each write is kept as a revision you can undo.</p> }
+				{ null === props.pages && <p class="bd-note">Loading pages…</p> }
+				{ error && <p class="bd-error">{ error }</p> }
+				<div class="bd-actions">
 					<button type="button" onClick={ props.onClose }>Cancel</button>
 					<button type="submit" class="pri" disabled={ busy }>{ busy ? 'Creating…' : 'Start' }</button>
 				</div>
@@ -184,7 +184,7 @@ export function SendToSite( props: { title: string; sites: Site[]; onClose: () =
 		return (
 			<Dialog title="Send this page to a site" onClose={ props.onClose }>
 				<p>There is no other site to send to yet. Add one with <b>+ Site</b>, then come back here.</p>
-				<div class="bc-actions"><button onClick={ props.onClose }>Close</button></div>
+				<div class="bd-actions"><button onClick={ props.onClose }>Close</button></div>
 			</Dialog>
 		);
 	}
@@ -202,8 +202,8 @@ export function SendToSite( props: { title: string; sites: Site[]; onClose: () =
 					<input value={ title } onInput={ ( e ) => setTitle( ( e.target as HTMLInputElement ).value ) } />
 				</label>
 				<p>Creates a new draft on { name }, checked by that site's own Blicks first. Nothing is published and no existing page changes.</p>
-				{ error && <p class="bc-error">{ error }</p> }
-				<div class="bc-actions">
+				{ error && <p class="bd-error">{ error }</p> }
+				<div class="bd-actions">
 					<button type="button" onClick={ props.onClose }>Cancel</button>
 					<button type="submit" class="pri" disabled={ busy || ! siteId }>{ busy ? 'Sending…' : 'Send as draft' }</button>
 				</div>
@@ -218,8 +218,8 @@ export function ConfirmPublish( props: { title: string; site: string; onClose: (
 	return (
 		<Dialog title={ `Publish “${ props.title }”?` } onClose={ props.onClose }>
 			<p>This makes the page public on { props.site }.</p>
-			{ error && <p class="bc-error">{ error }</p> }
-			<div class="bc-actions">
+			{ error && <p class="bd-error">{ error }</p> }
+			<div class="bd-actions">
 				<button onClick={ props.onClose }>Cancel</button>
 				<button class="pri" disabled={ busy } onClick={ async () => {
 					setBusy( true );

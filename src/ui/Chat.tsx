@@ -5,19 +5,19 @@ import { fileToBase64 } from './api';
 function Item( { item }: { item: ChatItem } ) {
 	if ( 'tool' === item.kind ) {
 		return (
-			<div class={ `bc-chip is-${ item.status }` } title={ item.detail }>
-				<span class="bc-dot" />
+			<div class={ `bd-chip is-${ item.status }` } title={ item.detail }>
+				<span class="bd-dot" />
 				{ item.name }{ item.summary ? ` → ${ item.summary }` : 'run' === item.status ? '…' : '' }
 			</div>
 		);
 	}
 	if ( 'error' === item.kind ) {
-		return <div class="bc-msg is-error">{ item.text }</div>;
+		return <div class="bd-msg is-error">{ item.text }</div>;
 	}
 	return (
-		<div class={ `bc-msg is-${ item.kind }` }>
+		<div class={ `bd-msg is-${ item.kind }` }>
 			{ item.text }
-			{ 'user' === item.kind && item.attachments?.map( ( a ) => <span class="bc-tag">{ a.replace( 'attachments/', '' ) }</span> ) }
+			{ 'user' === item.kind && item.attachments?.map( ( a ) => <span class="bd-tag">{ a.replace( 'attachments/', '' ) }</span> ) }
 		</div>
 	);
 }
@@ -61,21 +61,21 @@ export function Chat( props: {
 	};
 
 	return (
-		<section class="bc-chat" aria-label="Chat">
-			<div class="bc-msgs">
+		<section class="bd-chat" aria-label="Chat">
+			<div class="bd-msgs">
 				{ 0 === props.items.length && ! props.streaming && (
-					<p class="bc-empty">Describe the page you want, or attach a mock-up or screenshot.</p>
+					<p class="bd-empty">Describe the page you want, or attach a mock-up or screenshot.</p>
 				) }
 				{ props.items.map( ( item ) => <Item item={ item } /> ) }
-				{ props.streaming && <div class="bc-msg is-assistant is-streaming">{ props.streaming }</div> }
-				{ props.running && <div class="bc-working">Working… { Math.max( 0, Math.round( ( now - props.startedAt ) / 1000 ) ) }s</div> }
+				{ props.streaming && <div class="bd-msg is-assistant is-streaming">{ props.streaming }</div> }
+				{ props.running && <div class="bd-working">Working… { Math.max( 0, Math.round( ( now - props.startedAt ) / 1000 ) ) }s</div> }
 				<div ref={ end } />
 			</div>
-			<div class="bc-composer">
+			<div class="bd-composer">
 				{ files.length > 0 && (
-					<div class="bc-row">
+					<div class="bd-row">
 						{ files.map( ( f, i ) => (
-							<button class="bc-tag" title="Remove" onClick={ () => setFiles( files.filter( ( _, j ) => j !== i ) ) }>{ f.name } ✕</button>
+							<button class="bd-tag" title="Remove" onClick={ () => setFiles( files.filter( ( _, j ) => j !== i ) ) }>{ f.name } ✕</button>
 						) ) }
 					</div>
 				) }
@@ -87,8 +87,8 @@ export function Chat( props: {
 							void send();
 						}
 					} } />
-				{ error && <p class="bc-error">{ error }</p> }
-				<div class="bc-row">
+				{ error && <p class="bd-error">{ error }</p> }
+				<div class="bd-row">
 					<input ref={ picker } type="file" accept="image/*,.html,.json,.css,.md,.txt" multiple hidden
 						onChange={ ( e ) => {
 							const input = e.target as HTMLInputElement;
@@ -96,7 +96,7 @@ export function Chat( props: {
 							input.value = '';
 						} } />
 					<button onClick={ () => picker.current?.click() }>Attach</button>
-					<span class="bc-grow" />
+					<span class="bd-grow" />
 					{ props.running
 						? <button class="dan" onClick={ props.onStop }>Stop</button>
 						: <button class="pri" disabled={ ! text.trim() } onClick={ () => void send() }>Send</button> }

@@ -31,7 +31,7 @@ export function decide( tool: string, input: Record<string, unknown>, workDir: s
 			? { allow: true }
 			: { allow: false, why: `Only files inside ${ workDir } are available.` };
 	}
-	return { allow: false, why: `${ tool } is not available in Blicks Chat.` };
+	return { allow: false, why: `${ tool } is not available in Blicks Design.` };
 }
 
 export type TurnInput = {
