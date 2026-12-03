@@ -139,12 +139,29 @@ export function App() {
 	const site = sites.find( ( s ) => s.id === siteId ) ?? null;
 	const sessionSite = session ? sites.find( ( s ) => s.id === session.siteId ) : null;
 
-	// The list, one group to a site, in the order of the site menu. Sessions of a site that has
-	// since been removed stay readable in a last group of their own.
+	// The list shows the selected site's sessions. Sessions of a site that has since been removed
+	// stay readable in a last group of their own.
 	const groups = [
-		...sites.map( ( s ) => ( { site: s as Site | null, name: s.name, rows: list.filter( ( x ) => x.siteId === s.id ) } ) ),
+		...( site ? [ { site: site as Site | null, name: site.name, rows: list.filter( ( x ) => x.siteId === site.id ) } ] : [] ),
 		{ site: null, name: 'Removed sites', rows: list.filter( ( x ) => ! sites.some( ( s ) => s.id === x.siteId ) ) },
 	].filter( ( g ) => g.site || g.rows.length );
+
+	/** Choosing a site shows its sessions and opens the latest one, or the empty state if it has none. */
+	const pickSite = ( id: string ) => {
+		setSiteId( id );
+		if ( session?.siteId === id ) {
+			return;
+		}
+		const latest = list.find( ( s ) => s.siteId === id );
+		if ( latest ) {
+			open( latest.id );
+		} else {
+			close.current();
+			close.current = () => {};
+			setSession( null );
+			setRunning( false );
+		}
+	};
 
 	const newSession = ( on?: Site ) => {
 		const site = on ?? sites.find( ( s ) => s.id === siteId ) ?? null;
@@ -169,7 +186,7 @@ export function App() {
 		<div class="bd">
 			<header class="bd-top">
 				<span class="bd-brand"><Logo />Blicks Design</span>
-				<select class="bd-fld" aria-label="Site" value={ siteId } onChange={ ( e ) => setSiteId( ( e.target as HTMLSelectElement ).value ) }>
+				<select class="bd-fld" aria-label="Site" value={ siteId } onChange={ ( e ) => pickSite( ( e.target as HTMLSelectElement ).value ) }>
 					{ 0 === sites.length && <option value="">No sites yet</option> }
 					{ sites.map( ( s ) => <option value={ s.id }>{ s.name }</option> ) }
 				</select>
@@ -245,7 +262,9 @@ export function App() {
 				) : (
 					<div class="bd-blank">
 						<h2>Build a page by describing it</h2>
-						<p>Start a session and say what you want. The built-in sandbox is a private WordPress that runs inside this app, so nothing reaches a real site until you send it there.</p>
+						{ site && ! site.builtin
+							? <p>Start a session on { site.name } and say what you want. The agent writes to a draft there; nothing is public until you publish it.</p>
+							: <p>Start a session and say what you want. The built-in sandbox is a private WordPress that runs inside this app, so nothing reaches a real site until you send it there.</p> }
 						<button class="bd-btn is-primary" onClick={ () => newSession() }><Icon name="add" />New session</button>
 					</div>
 				) }
@@ -253,8 +272,7 @@ export function App() {
 			{ 'site' === dialog && (
 				<AddSite onClose={ () => setDialog( '' ) } onAdded={ ( added ) => {
 					setDialog( '' );
-					setSiteId( added.id );
-					void refresh();
+					void refresh().then( () => pickSite( added.id ) );
 				} } />
 			) }
 			{ 'session' === dialog && site && (
