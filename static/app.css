@@ -95,3 +95,5 @@ code { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; background: va
 }
 button.pri:hover:not(:disabled), .bc-btn.pri:hover { background: var(--accent); filter: brightness(1.08); }
 .bc-tag.err { background: var(--err-bg); color: var(--err); }
+.bc-linkish { border: 0; background: none; padding: 0; color: var(--muted); text-decoration: underline; }
+.bc-actions .bc-grow { flex: 1; }

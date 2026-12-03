@@ -18,6 +18,8 @@ async function call<T>( method: string, path: string, body?: unknown ): Promise<
 export const api = {
 	state: () => call<{ sites: Site[]; sessions: SessionSummary[]; sandbox: SandboxState }>( 'GET', '/state' ),
 	addSite: ( input: { name: string; url: string; username: string; password: string } ) => call<{ site: Site; user: string }>( 'POST', '/sites', input ),
+	connect: ( input: { url: string; name: string } ) => call<{ state: string; authorizeUrl: string }>( 'POST', '/connect', input ),
+	connectStatus: ( state: string ) => call<{ status: 'waiting' | 'done' | 'rejected' | 'error'; siteId?: string; error?: string }>( 'GET', `/connect/${ state }` ),
 	removeSite: ( id: string ) => call( 'DELETE', `/sites/${ id }` ),
 	pages: ( siteId: string ) => call<{ pages: PageRow[] }>( 'GET', `/sites/${ siteId }/pages` ),
 	createSession: ( input: { siteId: string; postId?: number; title?: string } ) => call<{ session: Session }>( 'POST', '/sessions', input ),

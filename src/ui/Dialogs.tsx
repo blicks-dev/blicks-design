@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { PageRow, Site } from '../shared/types';
 import { api } from './api';
@@ -14,17 +14,60 @@ export function Dialog( props: { title: string; onClose: () => void; children: C
 	);
 }
 
-export function AddSite( props: { onClose: () => void; onAdded: ( site: Site ) => void } ) {
+export function AddSite( props: { onClose: () => void; onAdded: ( site: { id: string } ) => void } ) {
+	const [ manual, setManual ] = useState( false );
 	const [ form, setForm ] = useState( { name: '', url: 'https://', username: '', password: '' } );
 	const [ busy, setBusy ] = useState( false );
+	const [ waiting, setWaiting ] = useState<{ state: string; link: string } | null>( null );
 	const [ error, setError ] = useState( '' );
 	const field = ( key: keyof typeof form, label: string, type = 'text' ) => (
 		<label>
 			{ label }
-			<input type={ type } value={ form[ key ] } autocomplete="off"
+			<input type={ type } value={ form[ key ] } autocomplete="off" disabled={ null !== waiting }
 				onInput={ ( e ) => setForm( { ...form, [ key ]: ( e.target as HTMLInputElement ).value } ) } />
 		</label>
 	);
+
+	// While the approval screen is open in another tab, ask the daemon whether it came back.
+	useEffect( () => {
+		if ( ! waiting ) {
+			return;
+		}
+		const timer = setInterval( async () => {
+			try {
+				const now = await api.connectStatus( waiting.state );
+				if ( 'done' === now.status && now.siteId ) {
+					props.onAdded( { id: now.siteId } );
+				} else if ( 'waiting' !== now.status ) {
+					setWaiting( null );
+					setError( 'rejected' === now.status ? 'The request was declined on the site.' : now.error ?? 'It did not connect.' );
+				}
+			} catch ( err ) {
+				setWaiting( null );
+				setError( ( err as Error ).message );
+			}
+		}, 1500 );
+		return () => clearInterval( timer );
+	}, [ waiting ] );
+
+	const connect = async ( e: Event ) => {
+		e.preventDefault();
+		setBusy( true );
+		setError( '' );
+		// Opened first, filled after: a window opened later than the click is blocked.
+		const tab = window.open( 'about:blank', '_blank' );
+		try {
+			const started = await api.connect( { url: form.url, name: form.name } );
+			if ( tab ) {
+				tab.location.href = started.authorizeUrl;
+			}
+			setWaiting( { state: started.state, link: started.authorizeUrl } );
+		} catch ( err ) {
+			tab?.close();
+			setError( ( err as Error ).message );
+		}
+		setBusy( false );
+	};
 	const save = async ( e: Event ) => {
 		e.preventDefault();
 		setBusy( true );
@@ -36,17 +79,40 @@ export function AddSite( props: { onClose: () => void; onAdded: ( site: Site ) =
 		}
 		setBusy( false );
 	};
+
+	if ( manual ) {
+		return (
+			<Dialog title="Add a site" onClose={ props.onClose }>
+				<form onSubmit={ save }>
+					{ field( 'name', 'Name' ) }
+					{ field( 'url', 'Site URL' ) }
+					{ field( 'username', 'WordPress username' ) }
+					{ field( 'password', 'Application password (saved to the Keychain)', 'password' ) }
+					{ error && <p class="bc-error">{ error }</p> }
+					<div class="bc-actions">
+						<button type="button" class="bc-linkish" onClick={ () => { setManual( false ); setError( '' ); } }>Connect in the browser instead</button>
+						<span class="bc-grow" />
+						<button type="button" onClick={ props.onClose }>Cancel</button>
+						<button type="submit" class="pri" disabled={ busy }>{ busy ? 'Checking…' : 'Save' }</button>
+					</div>
+				</form>
+			</Dialog>
+		);
+	}
 	return (
-		<Dialog title="Add a site" onClose={ props.onClose }>
-			<form onSubmit={ save }>
-				{ field( 'name', 'Name' ) }
+		<Dialog title="Connect a site" onClose={ props.onClose }>
+			<form onSubmit={ connect }>
 				{ field( 'url', 'Site URL' ) }
-				{ field( 'username', 'WordPress username' ) }
-				{ field( 'password', 'Application password (saved to the Keychain)', 'password' ) }
+				{ field( 'name', 'Name (optional)' ) }
+				{ waiting
+					? <p class="bc-note">Waiting for you to approve “Blicks Chat” on the site, in the tab that just opened. <a href={ waiting.link } target="_blank" rel="noreferrer">Open it again</a></p>
+					: <p class="bc-note">Opens the site's own approval screen. You log in there as usual; WordPress makes a password for this app and it is saved to the Keychain. The site needs Blicks 2 with MCP access on.</p> }
 				{ error && <p class="bc-error">{ error }</p> }
 				<div class="bc-actions">
+					<button type="button" class="bc-linkish" onClick={ () => { setManual( true ); setWaiting( null ); setError( '' ); } }>Enter a password by hand</button>
+					<span class="bc-grow" />
 					<button type="button" onClick={ props.onClose }>Cancel</button>
-					<button type="submit" class="pri" disabled={ busy }>{ busy ? 'Checking…' : 'Save' }</button>
+					<button type="submit" class="pri" disabled={ busy || null !== waiting }>{ waiting ? 'Waiting…' : busy ? 'Checking…' : 'Connect' }</button>
 				</div>
 			</form>
 		</Dialog>

@@ -47,10 +47,30 @@ Needs Claude Code signed in on this machine (the Agent SDK runs on that login).
 
 ## A real site (optional)
 
-**+ Site** — name, URL, WordPress username and an application password (Users → Profile →
-Application Passwords). The password goes to the macOS Keychain (service "Blicks Chat");
-`sites.json` holds only name, URL and username. The site needs Blicks 2 with MCP access on.
-**Remove** deletes the entry and its Keychain item.
+**+ Site**, type the site's address, **Connect**. `src/daemon/connect.ts`:
+
+1. The app reads the site's REST index without signing in. It stops there, with the reason, if
+   the address is not WordPress, Blicks is not active, MCP access is off, or the site offers no
+   approval screen.
+2. Your browser opens WordPress's own **Authorize Application** screen on the site. You log in
+   there as you always do and approve "Blicks Chat".
+3. WordPress makes an application password and sends the browser back to the app, which checks
+   it and saves it. The dialog closes by itself.
+
+No password is typed or copied. The return address carries a one-time secret, good for 10
+minutes and one use, so only the approval this app started can hand a password back. It is
+`http://127.0.0.1:4319/…`: WordPress allows a plain-http return only to the loopback address,
+which is why this works on a live HTTPS site.
+
+The password is an ordinary one for your account, under Users → Profile → Application Passwords
+as "Blicks Chat" — revoke it there to cut the app off. It is not one of the MCP-only agent
+passwords Blicks makes for other clients, because the app also reads pages, restores revisions
+and publishes through the normal REST API.
+
+**Enter a password by hand** is still there for a site with no approval screen (application
+passwords need HTTPS, and some hosts turn them off). Either way the password goes to the macOS
+Keychain (service "Blicks Chat"); `sites.json` holds only name, URL and username. **Remove**
+deletes the entry and its Keychain item, not the password on the site.
 
 ## Inline preview
 
@@ -117,7 +137,7 @@ counts the links that still point at the old site. Blocks from another plugin ar
 
 | | |
 |---|---|
-| `src/daemon/` | `server.ts` (HTTP + SSE, loopback only, per-launch token), `sandbox.ts`, `agent.ts`, `events.ts`, `sessions.ts`, `sites.ts`, `wp.ts`, `trust.ts`, `catalog.ts`, `check.ts`, `send.ts` |
+| `src/daemon/` | `server.ts` (HTTP + SSE, loopback only, per-launch token), `sandbox.ts`, `agent.ts`, `events.ts`, `sessions.ts`, `sites.ts`, `wp.ts`, `trust.ts`, `catalog.ts`, `check.ts`, `send.ts`, `connect.ts` |
 | `src/ui/` | Preact: `App`, `Chat`, `Preview`, `Dialogs` |
 | `~/Library/Application Support/Blicks Chat/` | `sandbox/wordpress/`, `sites.json`, `sessions/<id>/session.json`, `sessions/<id>/work/` |
 

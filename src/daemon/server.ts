@@ -8,6 +8,7 @@ import { SessionStore } from './sessions';
 import { SiteStore } from './sites';
 import { Wp } from './wp';
 import { sendPage } from './send';
+import { Connector } from './connect';
 import { runTurn } from './agent';
 import { relaunchWithTrust, trustSystemCas } from './trust';
 import { Sandbox, SANDBOX_ID } from './sandbox';
@@ -27,6 +28,8 @@ const MIME: Record<string, string> = { '.js': 'text/javascript', '.css': 'text/c
 const sessions = new SessionStore();
 const sites = new SiteStore();
 const sandbox = new Sandbox();
+// 127.0.0.1, never localhost: WordPress accepts a plain-http return address only on the loopback IP.
+const connector = new Connector( ( state ) => `http://127.0.0.1:${ PORT }/connect/done?state=${ state }` );
 
 /** A site by id: the built-in sandbox, or one the author saved. */
 function siteOf( id: string ): Site | null {
@@ -251,6 +254,18 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 		}
 		return json( res, 200, { site: sites.add( input, password ), user: found.user } );
 	}
+	if ( 'POST' === method && '/connect' === path ) {
+		const b = await body( req );
+		try {
+			const started = await connector.start( String( b.url ?? '' ), String( b.name ?? '' ) );
+			return json( res, 200, { state: started.state, authorizeUrl: started.authorizeUrl } );
+		} catch ( e ) {
+			throw new HttpError( 400, ( e as Error ).message );
+		}
+	}
+	if ( 'GET' === method && ( m = path.match( /^\/connect\/([0-9a-f]{48})$/ ) ) ) {
+		return json( res, 200, connector.status( m[ 1 ] ) );
+	}
 	if ( 'DELETE' === method && ( m = path.match( /^\/sites\/([\w-]+)$/ ) ) ) {
 		sites.remove( m[ 1 ] );
 		return json( res, 200, { ok: true } );
@@ -349,6 +364,29 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 	throw new HttpError( 404, 'Not found.' );
 }
 
+/** The browser returning from a site's approval screen: check the password works, then save it. */
+async function connected( url: URL ): Promise<string> {
+	const state = url.searchParams.get( 'state' ) ?? '';
+	const claim = connector.claim( state, url.searchParams );
+	if ( ! claim ) {
+		const now = connector.status( state );
+		return 'rejected' === now.status ? 'Not connected: the request was declined on the site.' : 'This link is not waiting for an approval. Start again from Blicks Chat.';
+	}
+	try {
+		const { password, ...site } = claim;
+		const found = await new Wp( site, password ).check();
+		if ( ! found.mcp ) {
+			throw new Error( `Signed in as ${ found.user }, but that account cannot reach the Blicks MCP server.` );
+		}
+		const saved = sites.add( site, password );
+		connector.settle( state, { status: 'done', siteId: saved.id } );
+		return `Connected to ${ saved.name } as ${ found.user }.`;
+	} catch ( e ) {
+		connector.settle( state, { status: 'error', error: ( e as Error ).message } );
+		return `Not connected: ${ ( e as Error ).message }`;
+	}
+}
+
 const server = createServer( ( req, res ) => {
 	const url = new URL( req.url ?? '/', `http://127.0.0.1:${ PORT }` );
 	// A request for any other host name is a DNS-rebinding attempt or a mistake; refuse both.
@@ -365,6 +403,19 @@ const server = createServer( ( req, res ) => {
 				json( res, e instanceof HttpError ? e.status : 502, { error: e.message } );
 			}
 		} );
+		return;
+	}
+	if ( '/connect/done' === url.pathname ) {
+		void connected( url ).then( ( message ) => {
+			// Straight on to an address without the password in it.
+			res.writeHead( 303, { location: `/connect/closed?m=${ encodeURIComponent( message ) }`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } ).end();
+		} );
+		return;
+	}
+	if ( '/connect/closed' === url.pathname ) {
+		const message = ( url.searchParams.get( 'm' ) ?? '' ).replace( /[<>&"]/g, '' ).slice( 0, 200 );
+		res.writeHead( 200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } );
+		res.end( `<!doctype html><meta charset="utf-8"><title>Blicks Chat</title><body style="font:15px system-ui;padding:48px;max-width:32em"><h1 style="font-size:18px">Blicks Chat</h1><p>${ message }</p><p>You can close this tab.</p>` );
 		return;
 	}
 	if ( '/' === url.pathname ) {
