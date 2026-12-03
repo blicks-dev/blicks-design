@@ -8,16 +8,48 @@ import { basicAuth } from './sites';
 import type { CheckResult } from './check';
 import type { ViewResult } from './view';
 import { patchPost, wordingOnly, type Op } from './patch';
+import { connectEndpoint } from './connect-site';
 
 const FILE_TOOLS = new Set( [ 'Read', 'Write', 'Edit', 'Glob', 'Grep' ] );
 
 /** Abilities the agent never gets: creating pages and publishing stay with the app's own buttons. */
 const WITHHELD = [ 'mcp__blicks__blicks-set-post-status', 'mcp__blicks__blicks-create-page' ];
 
-/** Whether a tool call may run. File tools only inside the session's folder; Blicks MCP tools; nothing else. */
-export function decide( tool: string, input: Record<string, unknown>, workDir: string ): { allow: boolean; why?: string } {
+/**
+ * Blicks Connect abilities the agent never gets. Making pages, publishing and undo are the app's
+ * buttons; editor links are the app's own check; global styles are the site's design system.
+ */
+const CONNECT_WITHHELD = [ 'content-set-status', 'content-create-draft', 'content-restore-revision', 'preview-editor-link', 'design-update-global-styles' ].map( ( n ) => `mcp__site__blicks-connect-${ n }` );
+
+/** The post a session may write to: a page by id, or a header, footer or template by its theme id. */
+export type Target = { postId: number; restId?: string };
+
+/**
+ * Whether a Blicks Connect call may run. Unlike Blicks' tools, Connect's reach the whole site the
+ * connection covers, so the app holds the agent to the session's own post here, whatever the
+ * rules say.
+ */
+function decideConnect( tool: string, input: Record<string, unknown>, target?: Target ): { allow: boolean; why?: string } {
+	if ( CONNECT_WITHHELD.includes( tool ) ) {
+		return { allow: false, why: 'Making pages, publishing, undo and the site\'s global styles are done by the author, not by the agent.' };
+	}
+	const name = tool.replace( 'mcp__site__blicks-connect-', '' );
+	if ( 'content-update' === name && ( target?.restId || Number( input.id ) !== target?.postId ) ) {
+		return { allow: false, why: `Write only to the session's post${ target?.restId ? ', which is a template part or template: use design-update-part' : ` (id ${ target?.postId })` }.` };
+	}
+	if ( 'design-update-part' === name && ( ! target?.restId || String( input.id ) !== target.restId ) ) {
+		return { allow: false, why: target?.restId ? `Write only to the session's ${ target.restId }.` : 'This session is a page: change it with content-update, not a template part.' };
+	}
+	return { allow: true };
+}
+
+/** Whether a tool call may run. File tools only inside the session's folder; the site's MCP tools; nothing else. */
+export function decide( tool: string, input: Record<string, unknown>, workDir: string, target?: Target ): { allow: boolean; why?: string } {
 	if ( WITHHELD.includes( tool ) ) {
 		return { allow: false, why: 'Creating pages and publishing are done by the author in the app, not by the agent.' };
+	}
+	if ( tool.startsWith( 'mcp__site__' ) ) {
+		return decideConnect( tool, input, target );
 	}
 	if ( 'mcp__app__check-page' === tool || 'mcp__app__view-page' === tool || 'mcp__app__edit-blocks' === tool ) {
 		return { allow: true };
@@ -115,9 +147,7 @@ const IDLE = 'No message from the author is being worked on.';
  */
 function appServer( base: Base, hands: () => Hands | null ) {
 	const { session, site } = base;
-	return createSdkMcpServer( {
-		name: 'app',
-		tools: [
+	const tools = [
 			tool(
 				'check-page',
 				'Look at the session\'s page as it is saved right now: screenshots at desktop and phone width, sideways overflow, broken images, script errors, and whether every block is valid in the block editor. Takes no input. Call it after a successful write.',
@@ -205,8 +235,17 @@ function appServer( base: Base, hands: () => Hands | null ) {
 					}
 				}
 			),
-		],
-	} );
+	];
+	// edit-blocks works on Blicks layouts. On a Connect site the agent writes block markup itself.
+	return createSdkMcpServer( { name: 'app', tools: 'connect' === site.kind ? tools.slice( 0, 2 ) : tools } );
+}
+
+/** The site's own MCP server for the agent: Blicks', or Blicks Connect's. */
+function siteServer( site: Site, password: string ): Record<string, { type: 'http'; url: string; headers: Record<string, string> }> {
+	const headers = { Authorization: basicAuth( site.username, password ) };
+	return 'connect' === site.kind
+		? { site: { type: 'http', url: connectEndpoint( site.url ), headers } }
+		: { blicks: { type: 'http', url: `${ site.url }/wp-json/blicks/mcp`, headers } };
 }
 
 /** Everything `query()` is told, bar the prompt and how the run is stopped. */
@@ -221,21 +260,17 @@ function optionsOf( base: Base, hands: () => Hands | null, resume: string | unde
 		strictMcpConfig: true,
 		mcpServers: {
 			app: appServer( base, hands ),
-			blicks: {
-				type: 'http' as const,
-				url: `${ site.url }/wp-json/blicks/mcp`,
-				headers: { Authorization: basicAuth( site.username, base.password ) },
-			},
+			...siteServer( site, base.password ),
 		},
 		tools: [ ...FILE_TOOLS ],
-		disallowedTools: WITHHELD,
+		disallowedTools: 'connect' === site.kind ? CONNECT_WITHHELD : WITHHELD,
 		canUseTool: async ( name: string, toolInput: Record<string, unknown> ) => {
-			const verdict = decide( name, toolInput, workDir );
+			const verdict = decide( name, toolInput, workDir, { postId: base.session.postId, restId: siteWide( base.session ) ? base.session.restId : undefined } );
 			const turn = hands();
 			if ( ! turn ) {
 				return { behavior: 'deny' as const, message: IDLE };
 			}
-			if ( verdict.allow && name.endsWith( 'blicks-update-post-layout' ) ) {
+			if ( verdict.allow && ( name.endsWith( 'blicks-update-post-layout' ) || name.endsWith( 'blicks-connect-content-update' ) || name.endsWith( 'blicks-connect-design-update-part' ) ) ) {
 				// A whole-page write: assume it moved things, whether or not it goes through.
 				turn.wrote.any = true;
 				turn.wrote.layout = true;

@@ -166,6 +166,10 @@ async function fetchCatalog( site: Site, password: string ): Promise<string> {
  * back to asking the site itself, exactly as before.
  */
 export async function catalogFor( site: Site, password: string ): Promise<string | null> {
+	if ( 'connect' === site.kind ) {
+		// Core blocks: the agent reads the design and the examples from the site itself.
+		return null;
+	}
 	let pending = cache.get( site.id );
 	if ( ! pending ) {
 		pending = fetchCatalog( site, password );

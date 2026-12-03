@@ -80,7 +80,7 @@ export async function checkPage( input: CheckInput ): Promise<CheckResult> {
 	}
 
 	if ( ! input.editorUrl ) {
-		lines.push( 'Editor: not checked — this site gives the app no editor link (an older Blicks, or the links are switched off).' );
+		lines.push( 'Editor: not checked — this site gives the app no editor link (an older Blicks, or the links are switched off, as they are by default on Blicks Connect).' );
 	} else {
 		const context = await chrome.newContext( { viewport: { width: 1280, height: 900 } } );
 		const page = await context.newPage();

@@ -15,6 +15,8 @@ export type Found = {
 	authorization: string | null;
 	blicks: boolean;
 	mcp: boolean;
+	/** Blicks Connect's endpoint is there. */
+	connect: boolean;
 	title: string;
 };
 
@@ -61,6 +63,7 @@ export function readIndex( url: string, index: any ): Found {
 		authorization,
 		blicks: namespaces.some( ( n ) => 'blicks' === n || n.startsWith( 'blicks/' ) ),
 		mcp: routes.includes( '/blicks/mcp' ),
+		connect: routes.includes( '/blicks-connect/mcp' ),
 		title: 'string' === typeof index?.name ? index.name : '',
 	};
 }
@@ -104,8 +107,13 @@ export class Connector {
 
 	async start( input: string, name: string ): Promise<{ state: string; authorizeUrl: string; found: Found }> {
 		const found = await discover( input );
+		if ( ! found.mcp && found.connect ) {
+			// WordPress's approval screen makes an ordinary password, which Blicks Connect's
+			// endpoint refuses: its connections are made, with their access areas, on the site.
+			throw new Error( `${ found.title || found.url } has Blicks Connect. On the site, open Settings → Blicks Connect, add a connection, then add the site here by hand with the username and password it shows.` );
+		}
 		if ( ! found.blicks ) {
-			throw new Error( `${ found.title || found.url } is WordPress, but Blicks is not active there.` );
+			throw new Error( `${ found.title || found.url } is WordPress, but neither Blicks nor Blicks Connect is active there.` );
 		}
 		if ( ! found.mcp ) {
 			throw new Error( 'Blicks is active there, but MCP access is off (or it is not Blicks 2). Turn it on under Blicks → Settings, then connect again.' );

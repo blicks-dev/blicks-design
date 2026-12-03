@@ -1,6 +1,8 @@
 /** Shapes shared by the daemon and the UI. */
 
-export type Site = { id: string; name: string; url: string; username: string; builtin?: boolean };
+/** `kind`: which plugin the site is driven through. Blicks (the default, for sites saved before) or Blicks Connect. */
+export type Site = { id: string; name: string; url: string; username: string; builtin?: boolean; kind?: SiteKind };
+export type SiteKind = 'blicks' | 'connect';
 
 /** The app's own bundled WordPress. */
 export type SandboxState = { status: 'starting' | 'ready' | 'error'; error: string; url: string };

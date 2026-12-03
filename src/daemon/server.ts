@@ -6,7 +6,9 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { AgentEvent, ChatItem, PushEvent, Session } from '../shared/types';
 import { SessionStore } from './sessions';
 import { SiteStore } from './sites';
-import { Wp } from './wp';
+import { Wp, type SiteApi } from './wp';
+import { apiFor } from './site-api';
+import { discover } from './connect';
 import { sendPage } from './send';
 import { Connector } from './connect';
 import { coolDown, liveTurn, runTurn, warmUp } from './agent';
@@ -29,6 +31,7 @@ const HOSTS = new Set( [ `127.0.0.1:${ PORT }`, `localhost:${ PORT }` ] );
 // site open in the same browser cannot drive the daemon.
 const TOKEN = randomBytes( 24 ).toString( 'hex' );
 const RULES = rules();
+const RULES_CONNECT = rules( 'connect' );
 const MIME: Record<string, string> = { '.js': 'text/javascript', '.css': 'text/css', '.map': 'application/json' };
 
 const sessions = new SessionStore();
@@ -56,8 +59,11 @@ const live = new Map<string, { abort: AbortController | null; clients: Set<Serve
  * The agent's instructions: the rules for working on a live site, then the block JSON reference
  * and the design-to-blocks mapping. All three ship with the app, in `agent/`.
  */
-function rules(): string {
-	return [ 'CLAUDE.md', join( 'references', 'spec.md' ), join( 'references', 'mapping.md' ) ]
+function rules( kind: 'blicks' | 'connect' = 'blicks' ): string {
+	const files = 'connect' === kind
+		? [ join( 'connect', 'CLAUDE.md' ) ]
+		: [ 'CLAUDE.md', join( 'references', 'spec.md' ), join( 'references', 'mapping.md' ) ];
+	return files
 		.map( ( name ) => readFileSync( join( HERE, '..', 'agent', name ), 'utf8' ) )
 		.join( '\n\n---\n\n' );
 }
@@ -120,17 +126,17 @@ function need( id: string ): Session {
 	return session;
 }
 
-function wpFor( siteId: string ): { wp: Wp; password: string } {
+function wpFor( siteId: string ): { wp: SiteApi; password: string } {
 	const site = siteOf( siteId );
 	if ( ! site ) {
 		throw new HttpError( 404, 'That site is no longer saved.' );
 	}
 	const password = passwordOf( siteId );
-	return { wp: new Wp( site, password ), password };
+	return { wp: apiFor( site, password ), password };
 }
 
 /** Where the session's work can be seen: a signed draft link for a page, a live page for a header, footer or template. */
-function previewOf( wp: Wp, session: Session ): Promise<PreviewInfo> {
+function previewOf( wp: SiteApi, session: Session ): Promise<PreviewInfo> {
 	return siteWide( session ) && session.restId
 		? wp.previewSiteWide( session.restBase, session.restId, session.slug ?? '' )
 		: wp.preview( session.postId );
@@ -141,6 +147,10 @@ async function templatesOpen( siteId: string, restBase: string ): Promise<boolea
 	const site = siteOf( siteId );
 	if ( ! site ) {
 		return false;
+	}
+	if ( 'connect' === site.kind ) {
+		// The connection's design area decides; adopting the part says so if it is closed.
+		return true;
 	}
 	try {
 		const mcp = new Mcp( `${ site.url }/wp-json/blicks/mcp`, basicAuth( site.username, passwordOf( siteId ) ) );
@@ -205,7 +215,10 @@ function apply( session: Session, prompt: string, state: { wrote: boolean; conte
 	sessions.save( session );
 }
 
-const rulesWith = ( catalog: string | null | undefined ) => ( catalog ? `${ RULES }\n\n---\n\n${ catalog }` : RULES );
+const rulesFor = ( site: Site, catalog: string | null | undefined ) => {
+	const base = 'connect' === site.kind ? RULES_CONNECT : RULES;
+	return catalog ? `${ base }\n\n---\n\n${ catalog }` : base;
+};
 
 /**
  * Starts the session's model process ahead of the first message, so the seconds it takes to load
@@ -219,7 +232,7 @@ function prewarm( session: Session ): void {
 		}
 		const password = passwordOf( site.id );
 		void catalogFor( site, password )
-			.then( ( catalog ) => void warmUp( { session, site, password, rules: rulesWith( catalog ), workDir: sessions.workDir( session.id ) } ) )
+			.then( ( catalog ) => void warmUp( { session, site, password, rules: rulesFor( site, catalog ), workDir: sessions.workDir( session.id ) } ) )
 			.catch( () => undefined );
 	} catch {
 		// No site, no password, sandbox not up yet: the first message will say so.
@@ -267,7 +280,7 @@ async function startTurn( session: Session, text: string, files: { name: string;
 	// Usually instant: fetched once per launch (and warmed for the sandbox as soon as it is up).
 	let checks = 0;
 	const check = async () => {
-		const wp = new Wp( site, password );
+		const wp = apiFor( site, password );
 		// The Site Editor is not opened for a header, footer or template: only the front end is looked at.
 		const [ preview, login ] = await Promise.all( [
 			previewOf( wp, session ),
@@ -289,7 +302,7 @@ async function startTurn( session: Session, text: string, files: { name: string;
 		return viewPage( { url, phone, siteUrl: site.url, shotsDir: join( workDir, 'shots' ), label: `turn-${ session.turns.length }-view-${ ++views }` } );
 	};
 	void catalogFor( site, password ).then( ( catalog ) => liveTurn( {
-		session, site, password, prompt, check, view, rules: rulesWith( catalog ), workDir, abort,
+		session, site, password, prompt, check, view, rules: rulesFor( site, catalog ), workDir, abort,
 		onEvent: ( event ) => apply( session, text, state, event ),
 	} ) ).finally( () => {
 		if ( state.wrote ) {
@@ -362,7 +375,7 @@ async function startVariants( session: Session, text: string, count: number, ref
 		throw new HttpError( 404, 'That site is no longer saved.' );
 	}
 	const password = passwordOf( site.id );
-	const wp = new Wp( site, password );
+	const wp = apiFor( site, password );
 	const workDir = sessions.workDir( session.id );
 	const abort = new AbortController();
 	entry.abort = abort;
@@ -435,7 +448,7 @@ async function startVariants( session: Session, text: string, count: number, ref
 		tell();
 	};
 	void catalogFor( site, password )
-		.then( ( catalog ) => Promise.all( set.options.map( ( o ) => build( o, rulesWith( catalog ) ) ) ) )
+		.then( ( catalog ) => Promise.all( set.options.map( ( o ) => build( o, rulesFor( site, catalog ) ) ) ) )
 		.catch( ( e ) => add( { kind: 'error', text: ( e as Error ).message } ) )
 		.finally( () => {
 			for ( const o of set.options ) {
@@ -466,11 +479,17 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 		if ( ! input.name || ! /^https?:\/\//.test( input.url ) || ! input.username || ! password ) {
 			throw new HttpError( 400, 'Name, an http(s) URL, a username and an application password are all needed.' );
 		}
-		const found = await new Wp( input, password ).check();
+		// Blicks when the site has its MCP server; otherwise Blicks Connect, whose connection
+		// passwords sign in on its own endpoint only.
+		const index = await discover( input.url ).catch( () => null );
+		const kind = index && ! index.mcp && index.connect ? 'connect' as const : 'blicks' as const;
+		const found = await apiFor( { ...input, kind }, password ).check().catch( ( e ) => {
+			throw new HttpError( 400, 'connect' === kind ? `Blicks Connect did not accept that connection: ${ ( e as Error ).message }` : ( e as Error ).message );
+		} );
 		if ( ! found.mcp ) {
-			throw new HttpError( 400, `Signed in as ${ found.user }, but this site has no Blicks MCP server. Is Blicks 2 active?` );
+			throw new HttpError( 400, `Signed in as ${ found.user }, but this site has no Blicks MCP server. Is Blicks 2 active, or Blicks Connect?` );
 		}
-		return json( res, 200, { site: sites.add( input, password ), user: found.user } );
+		return json( res, 200, { site: sites.add( { ...input, kind }, password ), user: found.user, kind } );
 	}
 	if ( 'POST' === method && '/connect' === path ) {
 		const b = await body( req );
@@ -555,7 +574,8 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			const refs = cleanRefs( b.refs );
 			const entry = room( session.id );
 			const site = siteOf( session.siteId );
-			if ( ! text || 0 === refs.length || ! site || entry.abort || session.variants ) {
+			// Quick edits read Blicks layouts; on a Connect site the message goes to the agent.
+			if ( ! text || 0 === refs.length || ! site || 'connect' === site.kind || entry.abort || session.variants ) {
 				return json( res, 200, { pass: true } );
 			}
 			const abort = new AbortController();
@@ -597,6 +617,9 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 				throw new HttpError( 409, 'Keep or discard the variants first.' );
 			}
 			const site = siteOf( session.siteId );
+			if ( 'connect' === site?.kind ) {
+				throw new HttpError( 400, 'Quick text edits work on Blicks pages only. Ask the agent for the change instead.' );
+			}
 			if ( ! site ) {
 				throw new HttpError( 404, 'That site is no longer saved.' );
 			}
@@ -703,6 +726,9 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			}
 			if ( to.id === from.id ) {
 				throw new HttpError( 400, 'That is the site this page is already on.' );
+			}
+			if ( 'connect' === to.kind || 'connect' === from.kind ) {
+				throw new HttpError( 400, 'Pages built with Blicks blocks can only be sent to a site with Blicks. Blicks Connect sites use WordPress\'s own blocks.' );
 			}
 			const title = String( b.title ?? '' ).trim() || session.title;
 			let sent;

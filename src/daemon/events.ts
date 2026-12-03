@@ -1,6 +1,18 @@
 import type { AgentEvent } from '../shared/types';
 
-const PREFIX = /^mcp__(blicks__(blicks-)?|app__)/;
+const PREFIX = /^mcp__(blicks__(blicks-)?|app__|site__(blicks-connect-)?)/;
+
+/** Blicks Connect's writes to the session's post. They answer `{ id, revisionId, blocks }`. */
+const CONNECT_WRITES = new Set( [ 'content-update', 'design-update-part' ] );
+
+/** What a Connect write answered, in the shape a Blicks write answers. */
+function connectWritten( name: string, json: unknown ): Record<string, unknown> | null {
+	if ( ! CONNECT_WRITES.has( name ) ) {
+		return null;
+	}
+	const result = dig( json, 'blocks' );
+	return result && 'number' === typeof result.id ? { written: true, revisionId: result.revisionId ?? 0, blockCount: result.blocks ?? 0 } : null;
+}
 
 /** The first object anywhere in `value` that owns `key`. MCP adapters nest results differently. */
 export function dig( value: unknown, key: string, depth = 0 ): Record<string, unknown> | null {
@@ -52,8 +64,8 @@ export function summarise( name: string, ok: boolean, text: string, json: unknow
 	if ( 'check-page' === name || 'view-page' === name ) {
 		return text.split( '\n' )[ 0 ].slice( 0, 80 );
 	}
-	if ( 'update-post-layout' === name || 'edit-blocks' === name ) {
-		const result = dig( json, 'written' );
+	if ( 'update-post-layout' === name || 'edit-blocks' === name || CONNECT_WRITES.has( name ) ) {
+		const result = connectWritten( name, json ) ?? dig( json, 'written' );
 		if ( result && true === result.written ) {
 			return `${ result.blockCount } blocks · rev ${ result.revisionId }`;
 		}
@@ -121,7 +133,7 @@ export class EventMapper {
 					if ( 'check-page' === name || 'view-page' === name ) {
 						event.detail = text.slice( 0, 2000 );
 					}
-					const written = ok && ( 'update-post-layout' === name || 'edit-blocks' === name ) ? dig( json, 'written' ) : null;
+					const written = ok ? connectWritten( name, json ) ?? ( 'update-post-layout' === name || 'edit-blocks' === name ? dig( json, 'written' ) : null ) : null;
 					if ( written && true === written.written ) {
 						event.wrote = { revisionId: Number( written.revisionId ) || 0, blockCount: Number( written.blockCount ) || 0 };
 					}

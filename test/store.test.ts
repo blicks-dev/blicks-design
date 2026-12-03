@@ -51,6 +51,22 @@ describe( 'decide', () => {
 	} );
 	it( 'denies everything else', () => {
 		expect( decide( 'Bash', { command: 'ls' }, work ).allow ).toBe( false );
+	} );
+
+	it( 'holds a Blicks Connect agent to the session\'s own post', () => {
+		const page = { postId: 12 };
+		const header = { postId: 40, restId: 'twentytwentyfive//header' };
+		const c = ( n: string ) => `mcp__site__blicks-connect-${ n }`;
+		expect( decide( c( 'content-update' ), { id: 12 }, work, page ).allow ).toBe( true );
+		expect( decide( c( 'content-update' ), { id: 13 }, work, page ).allow ).toBe( false );
+		expect( decide( c( 'content-update' ), { id: 40 }, work, header ).allow ).toBe( false );
+		expect( decide( c( 'design-update-part' ), { id: 'twentytwentyfive//header' }, work, header ).allow ).toBe( true );
+		expect( decide( c( 'design-update-part' ), { id: 'twentytwentyfive//footer' }, work, header ).allow ).toBe( false );
+		expect( decide( c( 'design-update-part' ), { id: 'twentytwentyfive//header' }, work, page ).allow ).toBe( false );
+		expect( decide( c( 'content-get' ), { id: 99 }, work, page ).allow ).toBe( true );
+		for ( const withheld of [ 'content-set-status', 'content-create-draft', 'content-restore-revision', 'preview-editor-link', 'design-update-global-styles' ] ) {
+			expect( decide( c( withheld ), { id: 12 }, work, page ).allow ).toBe( false );
+		}
 		expect( decide( 'mcp__other__tool', {}, work ).allow ).toBe( false );
 	} );
 } );

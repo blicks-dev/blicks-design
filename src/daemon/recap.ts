@@ -28,7 +28,7 @@ export function recap( items: ChatItem[] ): string {
 	const files = [ ...new Set( items.flatMap( ( i ) => ( 'user' === i.kind ? i.attachments ?? [] : [] ) ) ) ];
 	const left = said.length - KEPT;
 	return [
-		'This continues an earlier conversation about the same page. That conversation was closed to keep replies fast, so you do not have it: what follows is all that carries over. The page is as it was saved — read it with blicks-get-post-layout before changing anything, and do not rebuild what is already there.',
+		'This continues an earlier conversation about the same page. That conversation was closed to keep replies fast, so you do not have it: what follows is all that carries over. The page is as it was saved — read it again (blicks-get-post-layout, or content-get on a Blicks Connect site) before changing anything, and do not rebuild what is already there.',
 		left > 0 ? `(${ left } earlier message${ 1 === left ? '' : 's' } left out.)` : '',
 		...said.slice( -KEPT ).map( ( i ) => `${ 'user' === i.kind ? 'Author' : 'You' }: ${ cut( ( i as { text: string } ).text ) }` ),
 		files.length ? `Files the author attached earlier are still in the working folder: ${ files.slice( -12 ).join( ', ' ) }. Read one only if this message needs it.` : '',

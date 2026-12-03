@@ -35,6 +35,20 @@ describe( 'EventMapper', () => {
 		expect( event ).toEqual( { t: 'tool_result', id: 't2', ok: true, summary: '43 blocks · rev 918', wrote: { revisionId: 918, blockCount: 43 } } );
 	} );
 
+	it( 'records a Blicks Connect write for undo', () => {
+		const m = new EventMapper();
+		m.map( toolUse( 't9', 'mcp__site__blicks-connect-content-update' ) );
+		const [ event ] = m.map( toolResult( 't9', { structuredContent: { id: 5, revisionId: 77, blocks: 12, note: null } } ) );
+		expect( event ).toEqual( { t: 'tool_result', id: 't9', ok: true, summary: '12 blocks · rev 77', wrote: { revisionId: 77, blockCount: 12 } } );
+	} );
+
+	it( 'does not record a Connect read as a write', () => {
+		const m = new EventMapper();
+		m.map( toolUse( 't10', 'mcp__site__blicks-connect-content-get' ) );
+		const [ event ] = m.map( toolResult( 't10', { structuredContent: { id: 5, blocks: 12, content: '' } } ) );
+		expect( event ).not.toHaveProperty( 'wrote' );
+	} );
+
 	it( 'does not report a write when the tool failed', () => {
 		const m = new EventMapper();
 		m.map( toolUse( 't3', 'mcp__blicks__blicks-update-post-layout' ) );

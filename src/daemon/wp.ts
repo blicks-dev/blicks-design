@@ -1,8 +1,25 @@
 import type { PageRow, PreviewInfo, Site } from '../shared/types';
 import { basicAuth } from './sites';
 
-/** REST calls the daemon makes itself — everything that is not the agent's job. */
-export class Wp {
+/** What the daemon does on a site itself, whichever plugin it is driven through. */
+export interface SiteApi {
+	check(): Promise<{ user: string; mcp: boolean }>;
+	pages(): Promise<PageRow[]>;
+	siteWide(): Promise<PageRow[]>;
+	adopt( restBase: string, restId: string ): Promise<PageRow>;
+	previewSiteWide( restBase: string, restId: string, slug: string ): Promise<PreviewInfo>;
+	createDraft( title: string ): Promise<PageRow>;
+	copyDraft( restBase: string, postId: number, title: string ): Promise<number>;
+	trash( restBase: string, postId: number ): Promise<void>;
+	restore( restBase: string, postId: number | string, revisionId: number ): Promise<void>;
+	publish( restBase: string, postId: number ): Promise<string>;
+	editorLink( postId: number ): Promise<string | null>;
+	loginUrl( to: string ): Promise<string | null>;
+	preview( postId: number ): Promise<PreviewInfo>;
+}
+
+/** REST calls the daemon makes itself on a Blicks site — everything that is not the agent's job. */
+export class Wp implements SiteApi {
 	private auth: string;
 
 	constructor( private site: Pick<Site, 'url' | 'username'>, password: string ) {
