@@ -198,8 +198,32 @@ export async function runTurn( input: TurnInput ): Promise<void> {
 				env: { ...process.env } as Record<string, string>,
 			},
 		} );
+		// A timeline of the turn in the daemon's log: where the seconds of a turn actually go.
+		const began = Date.now();
+		const mark = ( what: string ) => console.log( `[turn ${ session.id.slice( 0, 8 ) } +${ ( ( Date.now() - began ) / 1000 ).toFixed( 1 ) }s] ${ what }` );
+		let spoke = false;
+		mark( `start · rules ${ Math.round( context.length / 1024 ) } KB · ${ session.sdkSessionId ? 'resumed' : 'new' }` );
 		for await ( const message of stream ) {
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			const raw = message as any;
+			if ( 'system' === raw.type && 'init' === raw.subtype ) {
+				mark( 'model process ready' );
+			} else if ( 'stream_event' === raw.type && 'message_start' === raw.event?.type ) {
+				mark( 'model answering' );
+				spoke = false;
+			} else if ( 'stream_event' === raw.type && 'content_block_start' === raw.event?.type && ! spoke ) {
+				spoke = true;
+				mark( `first output (${ raw.event.content_block?.type })` );
+			} else if ( 'result' === raw.type ) {
+				const u = raw.usage ?? {};
+				mark( `done · api ${ ( ( raw.duration_api_ms ?? 0 ) / 1000 ).toFixed( 1 ) }s · ${ raw.num_turns } model calls · in ${ u.input_tokens ?? 0 } + cached ${ u.cache_read_input_tokens ?? 0 } + newly cached ${ u.cache_creation_input_tokens ?? 0 } · out ${ u.output_tokens ?? 0 }` );
+			}
 			for ( const event of mapper.map( message ) ) {
+				if ( 'tool' === event.t ) {
+					mark( `tool call written: ${ event.name }` );
+				} else if ( 'tool_result' === event.t ) {
+					mark( `tool answered: ${ event.summary || ( event.ok ? 'ok' : 'failed' ) }`.slice( 0, 90 ) );
+				}
 				finished ||= 'done' === event.t;
 				input.onEvent( event );
 			}
