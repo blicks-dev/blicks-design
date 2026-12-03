@@ -1,0 +1,132 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import type { SandboxState, SessionSummary, Site } from '../shared/types';
+import { Icon, Logo } from './icons';
+
+/** "now", "12m", "3h", "9d": how long since a session was last touched. */
+export function age( iso: string, now = Date.now() ): string {
+	const minutes = Math.max( 0, Math.round( ( now - Date.parse( iso ) ) / 60000 ) );
+	if ( ! Number.isFinite( minutes ) ) {
+		return '';
+	}
+	if ( minutes < 1 ) {
+		return 'now';
+	}
+	if ( minutes < 60 ) {
+		return `${ minutes }m`;
+	}
+	return minutes < 1440 ? `${ Math.round( minutes / 60 ) }h` : `${ Math.round( minutes / 1440 ) }d`;
+}
+
+/** A menu that hangs under the header. Escape, or a click anywhere else, closes it. */
+function Pop( props: { label: string; onClose: () => void; children: ComponentChildren } ) {
+	const box = useRef<HTMLDivElement>( null );
+	useEffect( () => {
+		box.current?.querySelector<HTMLElement>( 'input, button' )?.focus();
+		const onKey = ( e: KeyboardEvent ) => 'Escape' === e.key && props.onClose();
+		const onDown = ( e: MouseEvent ) => {
+			const at = e.target as HTMLElement;
+			if ( ! box.current?.contains( at ) && ! at.closest( '[data-pop-toggle]' ) ) {
+				props.onClose();
+			}
+		};
+		window.addEventListener( 'keydown', onKey );
+		window.addEventListener( 'mousedown', onDown );
+		return () => {
+			window.removeEventListener( 'keydown', onKey );
+			window.removeEventListener( 'mousedown', onDown );
+		};
+	}, [] );
+	return <div ref={ box } class="bd-pop" role="dialog" aria-label={ props.label }>{ props.children }</div>;
+}
+
+/**
+ * The top of the chat column: which site, which session, and nothing else. Both lists stay
+ * folded away until asked for.
+ */
+export function Switcher( props: {
+	sites: Site[];
+	site: Site | null;
+	sessions: SessionSummary[];
+	current: string;
+	sandbox: SandboxState | null;
+	onPickSite: ( id: string ) => void;
+	onAddSite: () => void;
+	onRemoveSite: ( site: Site ) => void;
+	onOpen: ( id: string ) => void;
+	onNew: () => void;
+	onCollapse: () => void;
+} ) {
+	const [ open, setOpen ] = useState<'' | 'sites' | 'sessions'>( '' );
+	const [ query, setQuery ] = useState( '' );
+	const toggle = ( which: 'sites' | 'sessions' ) => {
+		setQuery( '' );
+		setOpen( open === which ? '' : which );
+	};
+	const known = new Set( props.sites.map( ( s ) => s.id ) );
+	const match = ( s: SessionSummary ) => s.title.toLowerCase().includes( query.trim().toLowerCase() );
+	const mine = props.sessions.filter( ( s ) => s.siteId === props.site?.id && match( s ) );
+	const orphans = props.sessions.filter( ( s ) => ! known.has( s.siteId ) && match( s ) );
+	const row = ( s: SessionSummary ) => (
+		<button class="bd-node" aria-current={ s.id === props.current ? 'true' : undefined } onClick={ () => { setOpen( '' ); props.onOpen( s.id ); } }>
+			<span>{ s.title }</span>
+			<span class="bd-age">{ age( s.updatedAt ) }</span>
+		</button>
+	);
+	const sandboxDown = props.site?.builtin && props.sandbox && 'ready' !== props.sandbox.status;
+
+	return (
+		<header class="bd-side-head">
+			<button class="bd-site" data-pop-toggle aria-haspopup="dialog" aria-expanded={ 'sites' === open } onClick={ () => toggle( 'sites' ) }>
+				<Logo />
+				<span>{ props.site?.name ?? 'No site yet' }</span>
+				<Icon name="expand_more" small />
+			</button>
+			{ sandboxDown && (
+				<span class={ `bd-badge ${ 'error' === props.sandbox!.status ? 'is-err' : 'is-warn' }` } title={ props.sandbox!.error }>
+					{ 'error' === props.sandbox!.status ? 'Failed' : 'Starting' }
+				</span>
+			) }
+			<span class="bd-grow" />
+			<button class={ `bd-btn is-icon ${ 'sessions' === open ? 'is-on' : 'is-quiet' }` } data-pop-toggle aria-haspopup="dialog" aria-expanded={ 'sessions' === open }
+				aria-label="Sessions" title="Sessions" onClick={ () => toggle( 'sessions' ) }><Icon name="forum" /></button>
+			<button class="bd-btn is-quiet is-icon" aria-label="Hide the chat" title="Hide the chat" onClick={ props.onCollapse }><Icon name="left_panel_close" /></button>
+
+			{ 'sites' === open && (
+				<Pop label="Sites" onClose={ () => setOpen( '' ) }>
+					<div class="bd-pop-list">
+						{ props.sites.map( ( s ) => (
+							<div class="bd-pop-row">
+								<button class="bd-node" aria-current={ s.id === props.site?.id ? 'true' : undefined } onClick={ () => { setOpen( '' ); props.onPickSite( s.id ); } }>
+									<span>{ s.name }</span>
+									<span class="bd-age">{ props.sessions.filter( ( x ) => x.siteId === s.id ).length || '' }</span>
+								</button>
+								{ ! s.builtin && (
+									<button class="bd-btn is-quiet is-icon is-sm" aria-label={ `Remove ${ s.name }` } title="Remove this site" onClick={ () => { setOpen( '' ); props.onRemoveSite( s ); } }><Icon name="delete" small /></button>
+								) }
+							</div>
+						) ) }
+					</div>
+					<button class="bd-node bd-pop-add" onClick={ () => { setOpen( '' ); props.onAddSite(); } }><Icon name="add" />Add a site</button>
+				</Pop>
+			) }
+			{ 'sessions' === open && (
+				<Pop label="Sessions" onClose={ () => setOpen( '' ) }>
+					<div class="bd-pop-top">
+						<label class="bd-search">
+							<Icon name="search" />
+							<input value={ query } placeholder="Search sessions" aria-label="Search sessions" onInput={ ( e ) => setQuery( ( e.target as HTMLInputElement ).value ) } />
+						</label>
+						<button class="bd-btn is-quiet is-icon" aria-label="New session" title="New session" onClick={ () => { setOpen( '' ); props.onNew(); } }><Icon name="add" /></button>
+					</div>
+					<div class="bd-pop-list">
+						{ mine.map( row ) }
+						{ 0 === mine.length && <p class="bd-note bd-pop-empty">{ query.trim() ? 'No session matches.' : 'No sessions on this site yet.' }</p> }
+						{ orphans.length > 0 && <h3 class="bd-micro bd-pop-label">Removed sites</h3> }
+						{ orphans.map( row ) }
+					</div>
+				</Pop>
+			) }
+		</header>
+	);
+}

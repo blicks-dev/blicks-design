@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type { ChatItem, PageRef, PageRow, PreviewInfo, SandboxState, Session, SessionSummary, Site, Turn } from '../shared/types';
 import { api } from './api';
 import { Chat } from './Chat';
-import { Icon, Logo } from './icons';
+import { Icon } from './icons';
+import { Switcher } from './Switcher';
 import { Preview } from './Preview';
 import { AddSite, ConfirmPublish, NewSession, SendToSite } from './Dialogs';
 
 const LAST = 'blicks-design:last-session';
+const FOLDED = 'blicks-design:chat-folded';
 
 export function App() {
 	const [ sites, setSites ] = useState<Site[]>( [] );
@@ -26,6 +28,20 @@ export function App() {
 	const [ notice, setNotice ] = useState( '' );
 	const [ sandbox, setSandbox ] = useState<SandboxState | null>( null );
 	const [ refs, setRefs ] = useState<PageRef[]>( [] );
+	const [ collapsed, setCollapsed ] = useState( () => {
+		try {
+			return '1' === localStorage.getItem( FOLDED );
+		} catch {
+			return false;
+		}
+	} );
+	/** Hiding the chat is a convenience, remembered where it can be. */
+	const fold = ( on: boolean ) => {
+		setCollapsed( on );
+		try {
+			localStorage.setItem( FOLDED, on ? '1' : '0' );
+		} catch { /* a private window: it just is not remembered */ }
+	};
 	const close = useRef<() => void>( () => {} );
 
 	const refresh = useCallback( async () => {
@@ -127,24 +143,17 @@ export function App() {
 		}
 	}, [ sandbox?.status ] );
 
-	const removeSite = async () => {
-		if ( ! site || site.builtin || ! confirm( `Remove ${ site.name }? Its sessions stay in the list but can no longer run.` ) ) {
+	const removeSite = async ( gone: Site ) => {
+		if ( gone.builtin || ! confirm( `Remove ${ gone.name }? Its sessions stay in the list but can no longer run.` ) ) {
 			return;
 		}
-		await api.removeSite( site.id );
+		await api.removeSite( gone.id );
 		const state = await refresh();
 		setSiteId( state.sites[ 0 ]?.id ?? '' );
 	};
 
 	const site = sites.find( ( s ) => s.id === siteId ) ?? null;
 	const sessionSite = session ? sites.find( ( s ) => s.id === session.siteId ) : null;
-
-	// The list shows the selected site's sessions. Sessions of a site that has since been removed
-	// stay readable in a last group of their own.
-	const groups = [
-		...( site ? [ { site: site as Site | null, name: site.name, rows: list.filter( ( x ) => x.siteId === site.id ) } ] : [] ),
-		{ site: null, name: 'Removed sites', rows: list.filter( ( x ) => ! sites.some( ( s ) => s.id === x.siteId ) ) },
-	].filter( ( g ) => g.site || g.rows.length );
 
 	/** Choosing a site shows its sessions and opens the latest one, or the empty state if it has none. */
 	const pickSite = ( id: string ) => {
@@ -184,89 +193,62 @@ export function App() {
 
 	return (
 		<div class="bd">
-			<header class="bd-top">
-				<span class="bd-brand"><Logo />Blicks Design</span>
-				<select class="bd-fld" aria-label="Site" value={ siteId } onChange={ ( e ) => pickSite( ( e.target as HTMLSelectElement ).value ) }>
-					{ 0 === sites.length && <option value="">No sites yet</option> }
-					{ sites.map( ( s ) => <option value={ s.id }>{ s.name }</option> ) }
-				</select>
-				{ site && ! site.builtin && (
-					<button class="bd-btn is-quiet is-icon" aria-label={ `Remove ${ site.name }` } title="Remove this site" onClick={ () => void removeSite() }><Icon name="delete" /></button>
-				) }
-				<button class="bd-btn is-quiet" onClick={ () => setDialog( 'site' ) }><Icon name="add" />Add site</button>
-				{ sandbox && 'ready' !== sandbox.status && (
-					<span class={ `bd-badge ${ 'error' === sandbox.status ? 'is-err' : 'is-warn' }` } title={ sandbox.error }>
-						{ 'error' === sandbox.status ? 'Sandbox failed' : 'Sandbox starting' }
-					</span>
-				) }
-				<span class="bd-grow" />
-				{ session && <span class={ `bd-badge ${ running ? '' : 'is-quiet' }` } role="status">{ running ? 'Building' : 'Idle' }</span> }
-				{ session && (
-					<button class="bd-btn is-quiet" onClick={ () => {
-						// Opened first, filled after: a window opened later than the click is blocked.
-						const tab = window.open( 'about:blank', '_blank' );
-						api.editor( session.id ).then( ( r ) => {
-							if ( tab ) {
-								tab.location.href = r.url;
-							}
-						} ).catch( ( err ) => {
-							tab?.close();
-							setNotice( ( err as Error ).message );
-						} );
-					} }><Icon name="edit_square" />Open in editor</button>
-				) }
-				{ session && <button class="bd-btn is-quiet" disabled={ running } onClick={ () => setDialog( 'send' ) }><Icon name="ios_share" />Send to site</button> }
-				{ session && <button class="bd-btn is-primary" disabled={ running } onClick={ () => setDialog( 'publish' ) }>Publish</button> }
-			</header>
 			{ notice ? (
 				<div class="bd-notice" role="status">
 					<span class="bd-grow">{ notice }</span>
 					<button class="bd-btn is-quiet is-icon is-sm" aria-label="Dismiss" onClick={ () => setNotice( '' ) }><Icon name="close" small /></button>
 				</div>
 			) : <div /> }
-			<div class="bd-body">
-				<nav class="bd-sessions" aria-label="Sessions">
-					{ groups.map( ( group ) => (
-						<section class="bd-group" aria-label={ `Sessions on ${ group.name }` }>
-							<div class="bd-sessions-head">
-								<h3 class="bd-micro" title={ group.name }>{ group.name }</h3>
-								{ group.site
-									? <button class="bd-btn is-quiet is-icon is-sm" aria-label={ `New session on ${ group.name }` } title={ `New session on ${ group.name }` } onClick={ () => newSession( group.site! ) }><Icon name="add" /></button>
-									: <span class="bd-head-gap" /> }
-							</div>
-							{ group.rows.map( ( s ) => (
-								<button class="bd-node" aria-current={ s.id === session?.id ? 'true' : undefined } onClick={ () => open( s.id ) }>
-									<span>{ s.title }</span>
-									<span class="bd-caption">{ s.turns } turn{ 1 === s.turns ? '' : 's' }</span>
-								</button>
-							) ) }
-							{ 0 === group.rows.length && <p class="bd-note bd-group-empty">No sessions yet.</p> }
-						</section>
-					) ) }
-					{ 0 === groups.length && <p class="bd-note bd-group-empty">No sites yet. Add one to start.</p> }
-				</nav>
+			<div class={ `bd-body${ collapsed ? ' is-wide' : '' }` }>
+				{ ! collapsed && (
+					<aside class="bd-panel bd-side" aria-label="Chat">
+						<Switcher sites={ sites } site={ site } sessions={ list } current={ session?.id ?? '' } sandbox={ sandbox }
+							onPickSite={ pickSite } onAddSite={ () => setDialog( 'site' ) } onRemoveSite={ ( s ) => void removeSite( s ) }
+							onOpen={ open } onNew={ () => newSession() } onCollapse={ () => fold( true ) } />
+						{ session ? (
+							<Chat items={ items } streaming={ streaming } running={ running } startedAt={ startedAt }
+								refs={ refs } onRemoveRef={ ( id ) => setRefs( refs.filter( ( r ) => r.id !== id ) ) }
+								onSend={ async ( text, files ) => {
+									await api.send( session.id, text, files, refs );
+									setRefs( [] );
+								} }
+								onStop={ () => void api.stop( session.id ) } />
+						) : (
+							<p class="bd-empty">{ site ? `No session is open on ${ site.name }.` : 'Add a site to start.' }</p>
+						) }
+					</aside>
+				) }
 				{ session ? (
-					<>
-						<Chat items={ items } streaming={ streaming } running={ running } startedAt={ startedAt }
-							refs={ refs } onRemoveRef={ ( id ) => setRefs( refs.filter( ( r ) => r.id !== id ) ) }
-							onSend={ async ( text, files ) => {
-								await api.send( session.id, text, files, refs );
-								setRefs( [] );
-							} }
-							onStop={ () => void api.stop( session.id ) } />
-						<Preview info={ info } error={ previewError } nonce={ nonce } turns={ turns } busy={ running }
-							onPick={ ( ref ) => setRefs( ( prev ) => [ ...prev.filter( ( r ) => r.id !== ref.id ), ref ].slice( -8 ) ) }
-							onReload={ () => void loadPreview( session.id ) }
-							onUndo={ ( turn ) => void api.undo( session.id, turn ).catch( ( err ) => setNotice( ( err as Error ).message ) ) } />
-					</>
+					<Preview info={ info } error={ previewError } nonce={ nonce } turns={ turns } busy={ running } title={ session.title }
+						lead={ collapsed && <button class="bd-btn is-quiet is-icon" aria-label="Show the chat" title="Show the chat" onClick={ () => fold( false ) }><Icon name="left_panel_open" /></button> }
+						actions={ <>
+							<button class="bd-btn is-quiet is-icon" aria-label="Open in the editor" title="Open in the editor" onClick={ () => {
+								// Opened first, filled after: a window opened later than the click is blocked.
+								const tab = window.open( 'about:blank', '_blank' );
+								api.editor( session.id ).then( ( r ) => {
+									if ( tab ) {
+										tab.location.href = r.url;
+									}
+								} ).catch( ( err ) => {
+									tab?.close();
+									setNotice( ( err as Error ).message );
+								} );
+							} }><Icon name="edit_square" /></button>
+							<button class="bd-btn is-quiet is-icon" aria-label="Send to another site" title="Send to another site" disabled={ running } onClick={ () => setDialog( 'send' ) }><Icon name="ios_share" /></button>
+							<button class="bd-btn is-primary" disabled={ running } onClick={ () => setDialog( 'publish' ) }>Publish</button>
+						</> }
+						onPick={ ( ref ) => setRefs( ( prev ) => [ ...prev.filter( ( r ) => r.id !== ref.id ), ref ].slice( -8 ) ) }
+						onReload={ () => void loadPreview( session.id ) }
+						onUndo={ ( turn ) => void api.undo( session.id, turn ).catch( ( err ) => setNotice( ( err as Error ).message ) ) } />
 				) : (
-					<div class="bd-blank">
+					<section class="bd-panel bd-blank" aria-label="Preview">
+						{ collapsed && <button class="bd-btn is-quiet is-icon bd-blank-open" aria-label="Show the chat" title="Show the chat" onClick={ () => fold( false ) }><Icon name="left_panel_open" /></button> }
 						<h2>Build a page by describing it</h2>
 						{ site && ! site.builtin
 							? <p>Start a session on { site.name } and say what you want. The agent writes to a draft there; nothing is public until you publish it.</p>
 							: <p>Start a session and say what you want. The built-in sandbox is a private WordPress that runs inside this app, so nothing reaches a real site until you send it there.</p> }
 						<button class="bd-btn is-primary" onClick={ () => newSession() }><Icon name="add" />New session</button>
-					</div>
+					</section>
 				) }
 			</div>
 			{ 'site' === dialog && (

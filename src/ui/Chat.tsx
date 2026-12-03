@@ -80,7 +80,7 @@ export function Chat( props: {
 	};
 
 	return (
-		<section class="bd-panel" aria-label="Chat">
+		<div class="bd-chat">
 			<div class="bd-msgs">
 				{ 0 === props.items.length && ! props.streaming && (
 					<p class="bd-empty">Describe the page you want, or attach a mock-up or screenshot.</p>
@@ -136,6 +136,6 @@ export function Chat( props: {
 						: <button class="bd-btn is-primary is-icon" aria-label="Send" title="Send" disabled={ ! text.trim() } onClick={ () => void send() }><Icon name="arrow_upward" /></button> }
 				</div>
 			</div>
-		</section>
+		</div>
 	);
 }

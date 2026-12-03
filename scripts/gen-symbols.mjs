@@ -22,8 +22,8 @@ const url = ( name ) => `https://raw.githubusercontent.com/google/material-desig
 /** One meaning per glyph. */
 const NAMES = [
 	'add', 'arrow_selector_tool', 'arrow_upward', 'attach_file', 'check', 'check_circle', 'chevron_right', 'close', 'delete', 'desktop_windows',
-	'draft', 'edit_square', 'error', 'expand_more', 'history', 'image', 'ios_share', 'language', 'link', 'open_in_new',
-	'progress_activity', 'public', 'refresh', 'smartphone', 'stop', 'tablet_mac', 'undo', 'warning',
+	'draft', 'edit_square', 'error', 'expand_more', 'forum', 'history', 'image', 'ios_share', 'language', 'left_panel_close', 'left_panel_open', 'link', 'open_in_new',
+	'progress_activity', 'public', 'refresh', 'search', 'smartphone', 'stop', 'tablet_mac', 'undo', 'warning',
 ].sort();
 
 const entries = [];

@@ -198,7 +198,7 @@ export function SendToSite( props: { title: string; sites: Site[]; onClose: () =
 	if ( 0 === props.sites.length ) {
 		return (
 			<Dialog title="Send this page to a site" onClose={ props.onClose }>
-				<p>There is no other site to send to yet. Add one with <b>Add site</b>, then come back here.</p>
+				<p>There is no other site to send to yet. Open the site menu at the top of the chat, choose <b>Add a site</b>, then come back here.</p>
 				<div class="bd-actions"><button class="bd-btn" onClick={ props.onClose }>Close</button></div>
 			</Dialog>
 		);

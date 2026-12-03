@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
 import type { PageRef, PreviewInfo, Turn } from '../shared/types';
 import { Icon } from './icons';
 
@@ -13,6 +14,10 @@ export function Preview( props: {
 	onReload: () => void;
 	onUndo: ( turn: number ) => void;
 	onPick: ( ref: PageRef ) => void;
+	/** The session's page title, and what sits at either end of the bar. */
+	title: string;
+	lead?: ComponentChildren;
+	actions?: ComponentChildren;
 } ) {
 	const [ width, setWidth ] = useState<string>( '100%' );
 	const [ canPick, setCanPick ] = useState( false );
@@ -50,6 +55,7 @@ export function Preview( props: {
 	return (
 		<section class="bd-panel" aria-label="Preview">
 			<div class="bd-bar">
+				{ props.lead }
 				<div class="bd-seg" role="group" aria-label="Preview width">
 					{ WIDTHS.map( ( [ label, w, icon ] ) => (
 						<button aria-label={ label } title={ label } aria-pressed={ w === width } onClick={ () => setWidth( w ) }><Icon name={ icon } /></button>
@@ -62,9 +68,12 @@ export function Preview( props: {
 						setPicking( ! picking );
 					} }><Icon name="arrow_selector_tool" /></button>
 				<button class="bd-btn is-quiet is-icon" aria-label="Reload the preview" title="Reload the preview" onClick={ props.onReload }><Icon name="refresh" /></button>
-				<span class="bd-grow" />
-				{ info && <span class={ `bd-badge ${ info.previewUrl ? 'is-ok' : 'is-warn' }` }>{ info.previewUrl ? 'Live draft' : 'No inline preview' }</span> }
-				{ info && <a class="bd-btn is-quiet is-sm" href={ info.draftUrl } target="_blank" rel="noreferrer"><Icon name="open_in_new" small />Open draft</a> }
+				<span class="bd-bar-title" title={ props.title }>{ props.title }</span>
+				{ props.busy
+					? <span class="bd-badge" role="status">Building</span>
+					: info && ! info.previewUrl && <span class="bd-badge is-warn">No inline preview</span> }
+				{ info && <a class="bd-btn is-quiet is-icon" href={ info.draftUrl } target="_blank" rel="noreferrer" aria-label="Open the draft in a new tab" title="Open the draft in a new tab"><Icon name="open_in_new" /></a> }
+				{ props.actions }
 			</div>
 			<div class="bd-stage">
 				{ props.error && <div class="bd-fallback"><b>Preview unavailable</b><p>{ props.error }</p></div> }

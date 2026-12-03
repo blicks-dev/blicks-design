@@ -20,7 +20,8 @@ php test/preview-token.php
 
 1. Wait for "Sandbox starting…" to clear: about 20 seconds the first time (it downloads and
    installs WordPress once), about 4 seconds after that.
-2. **+ Session** on **Built-in sandbox** — a new draft page, or an existing page.
+2. The sessions button at the top of the chat column, then **+** — a new draft page on **Built-in
+   sandbox**, or an existing page.
 3. Chat. Each write is one row under **Turns**; **Undo** puts back what was there before it.
 4. **Publish** asks first. The agent cannot publish or create pages.
 
@@ -47,7 +48,7 @@ Needs Claude Code signed in on this machine (the Agent SDK runs on that login).
 
 ## A real site (optional)
 
-**+ Site**, type the site's address, **Connect**. `src/daemon/connect.ts`:
+The site name at the top of the chat column, **Add a site**, type the site's address, **Connect**. `src/daemon/connect.ts`:
 
 1. The app reads the site's REST index without signing in. It stops there, with the reason, if
    the address is not WordPress, Blicks is not active, MCP access is off, or the site offers no
