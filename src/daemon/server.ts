@@ -18,6 +18,7 @@ import { checkPage, closeBrowser } from './check';
 import { viewPage } from './view';
 import { applyVariant, variantCount, variantPrompt, variantsSummary } from './variants';
 import { cleanRefs, refsNote } from './refs';
+import { FRESH_OVER, recap } from './recap';
 import { readTexts, rephrase, saveEdits, tidy } from './quick';
 import { siteWide, type TextEdit, type PageRef, type PreviewInfo, type Site, type VariantOption, type VariantSet } from '../shared/types';
 
@@ -152,7 +153,7 @@ async function templatesOpen( siteId: string, restBase: string ): Promise<boolea
 }
 
 /** Applies one agent event to the stored session and tells every open tab. */
-function apply( session: Session, prompt: string, state: { wrote: boolean }, event: AgentEvent ): void {
+function apply( session: Session, prompt: string, state: { wrote: boolean; context?: number }, event: AgentEvent ): void {
 	const add = ( item: ChatItem ) => {
 		session.items.push( item );
 		push( session.id, { t: 'item', index: session.items.length - 1, item } );
@@ -161,6 +162,9 @@ function apply( session: Session, prompt: string, state: { wrote: boolean }, eve
 		case 'session':
 			session.sdkSessionId = event.sdkSessionId;
 			break;
+		case 'usage':
+			state.context = event.context;
+			return;
 		case 'text':
 			push( session.id, { t: 'delta', text: event.delta } );
 			return; // Not stored: the full text arrives as an `assistant` event.
@@ -240,7 +244,11 @@ async function startTurn( session: Session, text: string, files: { name: string;
 		writeFileSync( join( workDir, 'attachments', name ), Buffer.from( file.data, 'base64' ) );
 		attachments.push( `attachments/${ name }` );
 	}
+	// A conversation closed for size starts again here, told what was asked and done before.
+	const opening = session.fresh && ! session.sdkSessionId ? recap( session.items ) : '';
+	session.fresh = false;
 	const prompt = [
+		opening,
 		text,
 		refsNote( refs ),
 		attachments.length ? `Attached (read each with the Read tool before building): ${ attachments.join( ', ' ) }` : '',
@@ -254,7 +262,7 @@ async function startTurn( session: Session, text: string, files: { name: string;
 	const abort = new AbortController();
 	entry.abort = abort;
 	push( session.id, { t: 'status', running: true } );
-	const state = { wrote: false };
+	const state: { wrote: boolean; context?: number } = { wrote: false };
 	const began = Date.now();
 	// Usually instant: fetched once per launch (and warmed for the sandbox as soon as it is up).
 	let checks = 0;
@@ -291,6 +299,16 @@ async function startTurn( session: Session, text: string, files: { name: string;
 		}
 		entry.abort = null;
 		push( session.id, { t: 'status', running: false } );
+		if ( ( state.context ?? 0 ) > FRESH_OVER ) {
+			// Every later call would read all of this again. Close the conversation now and have a
+			// new process ready, so the next message pays for neither the history nor the start-up.
+			console.log( `[turn ${ session.id.slice( 0, 8 ) }] ${ Math.round( ( state.context ?? 0 ) / 1000 ) }k tokens a call: the next message starts a fresh conversation` );
+			session.sdkSessionId = undefined;
+			session.fresh = true;
+			sessions.save( session );
+			coolDown( session.id );
+			prewarm( session );
+		}
 	} );
 }
 

@@ -45,6 +45,8 @@ export type Session = {
 	slug?: string;
 	title: string;
 	sdkSessionId?: string;
+	/** Set when the last conversation was closed for size: the next message opens a new one with a recap. */
+	fresh?: boolean;
 	items: ChatItem[];
 	turns: Turn[];
 	variants?: VariantSet | null;
@@ -64,6 +66,8 @@ export type AgentEvent =
 	| { t: 'assistant'; text: string }
 	| { t: 'tool'; id: string; name: string }
 	| { t: 'tool_result'; id: string; ok: boolean; summary: string; detail?: string; wrote?: { revisionId: number; blockCount: number } }
+	/** The most one model call of the turn had to read: rules, tools and the conversation so far. */
+	| { t: 'usage'; context: number }
 	| { t: 'done'; ok: boolean; error?: string };
 
 /** What the daemon pushes to the browser over SSE. */

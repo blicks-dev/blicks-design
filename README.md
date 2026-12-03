@@ -251,6 +251,22 @@ same process.
 Measured in the sandbox on a 62-block page, changing one heading: 17 seconds before, 9 to 10
 with the process already running, 7 once `edit-blocks` also reuses the layout just read. The daemon's log has the timeline of every turn (`[turn …]`).
 
+## A fresh conversation after a big build
+
+Every model call reads the whole conversation again: each layout read, each screenshot looked at,
+each page written. After a build from a mock-up that was 288,000 tokens a call in the sandbox,
+against about 70,000 for the rules, catalog and tools alone. So when a turn ends with a call over
+200,000 tokens (`FRESH_OVER` in `src/daemon/recap.ts`), the app closes that conversation and has a
+new model process ready. The next message opens a new conversation with a recap: the last twelve
+things the author asked and the agent answered, shortened, and the names of files attached
+earlier. The page is not described; the agent reads it as saved.
+
+What it buys is tokens, not seconds: the next call read 83,000 tokens instead of 288,000, and a
+heading change took 9 to 10 seconds either way. What it costs is detail: the agent no longer has
+the earlier layouts, pictures or its own reasoning, only the recap. Undo and the turn list are the
+app's own and are not affected. Variants asked for as the first message after a fresh start get no
+recap.
+
 ## Quick text edits
 
 Changing a few words does not need the agent. Three ways, all showing in the page at once and

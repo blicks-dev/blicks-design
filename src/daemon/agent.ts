@@ -265,6 +265,7 @@ class Relay {
 	private mapper = new EventMapper();
 	private began = Date.now();
 	private spoke = false;
+	private context = 0;
 
 	constructor( private id: string, private onEvent: ( event: AgentEvent ) => void ) {}
 
@@ -280,12 +281,17 @@ class Relay {
 		} else if ( 'stream_event' === raw.type && 'message_start' === raw.event?.type ) {
 			this.mark( 'model answering' );
 			this.spoke = false;
+			if ( ! raw.parent_tool_use_id ) {
+				const u = raw.event.message?.usage ?? {};
+				this.context = Math.max( this.context, ( u.input_tokens ?? 0 ) + ( u.cache_read_input_tokens ?? 0 ) + ( u.cache_creation_input_tokens ?? 0 ) );
+			}
 		} else if ( 'stream_event' === raw.type && 'content_block_start' === raw.event?.type && ! this.spoke ) {
 			this.spoke = true;
 			this.mark( `first output (${ raw.event.content_block?.type })` );
 		} else if ( 'result' === raw.type ) {
 			const u = raw.usage ?? {};
-			this.mark( `done · api ${ ( ( raw.duration_api_ms ?? 0 ) / 1000 ).toFixed( 1 ) }s · ${ raw.num_turns } model calls · in ${ u.input_tokens ?? 0 } + cached ${ u.cache_read_input_tokens ?? 0 } + newly cached ${ u.cache_creation_input_tokens ?? 0 } · out ${ u.output_tokens ?? 0 }` );
+			this.onEvent( { t: 'usage', context: this.context } );
+			this.mark( `done · largest call ${ Math.round( this.context / 1000 ) }k tokens · api ${ ( ( raw.duration_api_ms ?? 0 ) / 1000 ).toFixed( 1 ) }s · ${ raw.num_turns } model calls · in ${ u.input_tokens ?? 0 } + cached ${ u.cache_read_input_tokens ?? 0 } + newly cached ${ u.cache_creation_input_tokens ?? 0 } · out ${ u.output_tokens ?? 0 }` );
 		}
 		let finished = false;
 		for ( const event of this.mapper.map( raw ) ) {
