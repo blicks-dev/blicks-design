@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import type { ChatItem, PageRow, PreviewInfo, SandboxState, Session, SessionSummary, Site, Turn } from '../shared/types';
+import type { ChatItem, PageRef, PageRow, PreviewInfo, SandboxState, Session, SessionSummary, Site, Turn } from '../shared/types';
 import { api } from './api';
 import { Chat } from './Chat';
 import { Icon, Logo } from './icons';
@@ -25,6 +25,7 @@ export function App() {
 	const [ pages, setPages ] = useState<PageRow[] | null>( null );
 	const [ notice, setNotice ] = useState( '' );
 	const [ sandbox, setSandbox ] = useState<SandboxState | null>( null );
+	const [ refs, setRefs ] = useState<PageRef[]>( [] );
 	const close = useRef<() => void>( () => {} );
 
 	const refresh = useCallback( async () => {
@@ -53,6 +54,7 @@ export function App() {
 		setTurns( [] );
 		setStreaming( '' );
 		setInfo( null );
+		setRefs( [] );
 		close.current = api.listen( id, ( event ) => {
 			switch ( event.t ) {
 				case 'hello':
@@ -213,9 +215,14 @@ export function App() {
 				{ session ? (
 					<>
 						<Chat items={ items } streaming={ streaming } running={ running } startedAt={ startedAt }
-							onSend={ async ( text, files ) => { await api.send( session.id, text, files ); } }
+							refs={ refs } onRemoveRef={ ( id ) => setRefs( refs.filter( ( r ) => r.id !== id ) ) }
+							onSend={ async ( text, files ) => {
+								await api.send( session.id, text, files, refs );
+								setRefs( [] );
+							} }
 							onStop={ () => void api.stop( session.id ) } />
 						<Preview info={ info } error={ previewError } nonce={ nonce } turns={ turns } busy={ running }
+							onPick={ ( ref ) => setRefs( ( prev ) => [ ...prev.filter( ( r ) => r.id !== ref.id ), ref ].slice( -8 ) ) }
 							onReload={ () => void loadPreview( session.id ) }
 							onUndo={ ( turn ) => void api.undo( session.id, turn ).catch( ( err ) => setNotice( ( err as Error ).message ) ) } />
 					</>

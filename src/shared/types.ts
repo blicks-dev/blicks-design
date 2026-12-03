@@ -5,8 +5,11 @@ export type Site = { id: string; name: string; url: string; username: string; bu
 /** The app's own bundled WordPress. */
 export type SandboxState = { status: 'starting' | 'ready' | 'error'; error: string; url: string };
 
+/** A block the user clicked in the preview: its `uniqueId`, its kind (`heading`) and its first words. */
+export type PageRef = { id: string; block: string; text: string };
+
 export type ChatItem =
-	| { kind: 'user'; text: string; attachments?: string[] }
+	| { kind: 'user'; text: string; attachments?: string[]; refs?: PageRef[] }
 	| { kind: 'assistant'; text: string }
 	| { kind: 'tool'; id: string; name: string; status: 'run' | 'ok' | 'err'; summary: string; detail?: string }
 	| { kind: 'error'; text: string };

@@ -14,7 +14,8 @@ import { relaunchWithTrust, trustSystemCas } from './trust';
 import { Sandbox, SANDBOX_ID } from './sandbox';
 import { catalogFor } from './catalog';
 import { checkPage, closeBrowser } from './check';
-import type { Site } from '../shared/types';
+import { cleanRefs, refsNote } from './refs';
+import type { PageRef, Site } from '../shared/types';
 
 const HERE = dirname( fileURLToPath( import.meta.url ) );
 const PORT = Number( process.env.BLICKS_DESIGN_PORT ) || 4319;
@@ -173,7 +174,7 @@ function apply( session: Session, prompt: string, state: { wrote: boolean }, eve
 	sessions.save( session );
 }
 
-async function startTurn( session: Session, text: string, files: { name: string; data: string }[] ): Promise<void> {
+async function startTurn( session: Session, text: string, files: { name: string; data: string }[], refs: PageRef[] = [] ): Promise<void> {
 	const entry = room( session.id );
 	if ( entry.abort ) {
 		throw new HttpError( 409, 'The agent is still working on the last message.' );
@@ -191,11 +192,13 @@ async function startTurn( session: Session, text: string, files: { name: string;
 		writeFileSync( join( workDir, 'attachments', name ), Buffer.from( file.data, 'base64' ) );
 		attachments.push( `attachments/${ name }` );
 	}
-	const prompt = attachments.length
-		? `${ text }\n\nAttached (read each with the Read tool before building): ${ attachments.join( ', ' ) }`
-		: text;
+	const prompt = [
+		text,
+		refsNote( refs ),
+		attachments.length ? `Attached (read each with the Read tool before building): ${ attachments.join( ', ' ) }` : '',
+	].filter( Boolean ).join( '\n\n' );
 
-	session.items.push( { kind: 'user', text, attachments } );
+	session.items.push( { kind: 'user', text, attachments, ...( refs.length ? { refs } : {} ) } );
 	push( session.id, { t: 'item', index: session.items.length - 1, item: session.items[ session.items.length - 1 ] } );
 	sessions.save( session );
 
@@ -309,7 +312,7 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			if ( ! text ) {
 				throw new HttpError( 400, 'Say what to build or change.' );
 			}
-			await startTurn( session, text, Array.isArray( b.attachments ) ? b.attachments : [] );
+			await startTurn( session, text, Array.isArray( b.attachments ) ? b.attachments : [], cleanRefs( b.refs ) );
 			return json( res, 202, { ok: true } );
 		}
 		if ( 'POST' === method && 'stop' === action ) {

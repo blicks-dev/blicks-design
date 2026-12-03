@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { ChatItem } from '../shared/types';
+import type { ChatItem, PageRef } from '../shared/types';
 import { fileToBase64 } from './api';
 import { Icon } from './icons';
 import { Markdown } from './Markdown';
 
 const MOD = /Mac|iPhone|iPad/.test( navigator.platform ) ? '⌘' : 'Ctrl';
+
+/** "heading · Launch pages your team…" */
+const refLabel = ( r: PageRef ) => [ r.block || 'block', r.text.length > 28 ? `${ r.text.slice( 0, 28 ) }…` : r.text ].filter( Boolean ).join( ' · ' );
 
 function Item( { item }: { item: ChatItem } ) {
 	if ( 'tool' === item.kind ) {
@@ -26,11 +29,12 @@ function Item( { item }: { item: ChatItem } ) {
 	return (
 		<div class="bd-msg is-user">
 			{ item.text }
-			{ item.attachments && item.attachments.length > 0 && (
+			{ ( item.attachments?.length || item.refs?.length ) ? (
 				<div class="bd-files">
-					{ item.attachments.map( ( a ) => <span class="bd-badge"><Icon name="attach_file" />{ a.replace( 'attachments/', '' ) }</span> ) }
+					{ item.refs?.map( ( r ) => <span class="bd-badge" title={ r.text }><Icon name="arrow_selector_tool" />{ refLabel( r ) }</span> ) }
+					{ item.attachments?.map( ( a ) => <span class="bd-badge"><Icon name="attach_file" />{ a.replace( 'attachments/', '' ) }</span> ) }
 				</div>
-			) }
+			) : null }
 		</div>
 	);
 }
@@ -40,6 +44,8 @@ export function Chat( props: {
 	streaming: string;
 	running: boolean;
 	startedAt: number;
+	refs: PageRef[];
+	onRemoveRef: ( id: string ) => void;
 	onSend: ( text: string, files: { name: string; data: string }[] ) => Promise<void>;
 	onStop: () => void;
 } ) {
@@ -90,8 +96,13 @@ export function Chat( props: {
 				<div ref={ end } />
 			</div>
 			<div class="bd-composer">
-				{ files.length > 0 && (
+				{ ( files.length > 0 || props.refs.length > 0 ) && (
 					<div class="bd-composer-files">
+						{ props.refs.map( ( r ) => (
+							<button class="bd-badge" title={ `Stop pointing at this ${ r.block || 'block' }` } onClick={ () => props.onRemoveRef( r.id ) }>
+								<Icon name="arrow_selector_tool" />{ refLabel( r ) }<Icon name="close" />
+							</button>
+						) ) }
 						{ files.map( ( f, i ) => (
 							<button class="bd-badge is-quiet" title="Remove this file" onClick={ () => setFiles( files.filter( ( _, j ) => j !== i ) ) }>
 								{ f.name }<Icon name="close" />

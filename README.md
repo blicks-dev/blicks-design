@@ -132,6 +132,17 @@ site can switch the links off with the `blicks_mcp_editor_links` filter; the chi
 browser, where you are signed in as yourself. Only the sandbox, which has no password to type,
 signs your browser in on the way (`wp/mu-plugins/blicks-design-sandbox.php`, inert elsewhere).
 
+## Point at a block
+
+The pointer button above the preview turns on pointing: hover outlines the Blicks block under the
+cursor, a click adds it to your next message as a chip, Escape leaves. Up to eight blocks ride
+along with one message. The agent is told each block's `uniqueId` — the same id it sees in the
+page's layout — its kind and its first words, so "make this bigger" has something to mean.
+
+The page side is `wp/mu-plugins/blicks-design-picker.php`: one script, printed only on a draft
+preview link (and in the sandbox), that answers only the window framing it and only when that
+window is on this computer.
+
 ## Send to a site
 
 **Send to site…** copies the open page to another saved site as a new draft and opens a session
@@ -162,8 +173,10 @@ counts the links that still point at the old site. Blocks from another plugin ar
 - Icons are Material Symbols Rounded, inline. `node scripts/gen-symbols.mjs` regenerates
   `src/ui/symbols.gen.ts` when the list in that script changes (it fetches, so it is not part of
   the build).
-- Not built yet: click an element in the preview to reference it, copying media along with a sent
-  page, building from an Open Design template.
+- Pointing at a block needs the picker script in the page. The sandbox has it; on another site,
+  copy `wp/mu-plugins/blicks-design-picker.php` into its `wp-content/mu-plugins/`. Without it the
+  pointer button stays off.
+- Not built yet: copying media along with a sent page, building from an Open Design template.
 
 ## Licence
 

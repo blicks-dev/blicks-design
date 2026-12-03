@@ -130,6 +130,7 @@ code { font: 400 12px/16px var(--mono); }
 .bd-btn.is-quiet:hover { background: var(--field); color: var(--ink); }
 .bd-btn.is-quiet:disabled:hover { background: transparent; color: var(--ink-2); }
 .bd-btn.is-danger { color: var(--danger); }
+.bd-btn.is-on, .bd-btn.is-on:hover { background: var(--brand-tint); color: var(--brand); }
 .bd-btn.is-sm { height: var(--field-h-sm); padding: 0 12px; font-size: 12px; }
 .bd-btn.is-icon { width: var(--field-h); padding: 0; }
 .bd-btn.is-icon.is-sm { width: var(--field-h-sm); }
@@ -185,6 +186,7 @@ select.bd-fld {
 .bd-badge.is-warn { background: color-mix(in srgb, var(--warn) 12%, var(--paper)); color: var(--warn); }
 .bd-badge.is-err { background: color-mix(in srgb, var(--danger) 12%, var(--paper)); color: var(--danger); }
 .bd-badge .bd-ms { width: 14px; height: 14px; margin-left: -3px; }
+.bd-badge .bd-ms + .bd-ms, .bd-badge .bd-ms:last-child:not(:first-child) { margin: 0 -4px 0 0; }
 button.bd-badge { border: 0; cursor: pointer; }
 button.bd-badge:focus-visible { box-shadow: var(--shadow-focus); }
 

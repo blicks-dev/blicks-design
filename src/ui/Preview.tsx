@@ -1,5 +1,5 @@
-import { useState } from 'preact/hooks';
-import type { PreviewInfo, Turn } from '../shared/types';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { PageRef, PreviewInfo, Turn } from '../shared/types';
 import { Icon } from './icons';
 
 const WIDTHS = [ [ 'Desktop', '100%', 'desktop_windows' ], [ 'Tablet', '782px', 'tablet_mac' ], [ 'Phone', '390px', 'smartphone' ] ] as const;
@@ -12,9 +12,41 @@ export function Preview( props: {
 	busy: boolean;
 	onReload: () => void;
 	onUndo: ( turn: number ) => void;
+	onPick: ( ref: PageRef ) => void;
 } ) {
 	const [ width, setWidth ] = useState<string>( '100%' );
+	const [ canPick, setCanPick ] = useState( false );
+	const [ picking, setPicking ] = useState( false );
+	const frame = useRef<HTMLIFrameElement>( null );
 	const { info } = props;
+	const origin = info?.previewUrl ? new URL( info.previewUrl ).origin : '';
+
+	// The page answers only if it carries the picker script. Until it says so, the button stays off.
+	const tell = ( type: 'hello' | 'pick' | 'cancel' ) => {
+		if ( origin ) {
+			frame.current?.contentWindow?.postMessage( { source: 'blicks-design', type }, origin );
+		}
+	};
+	useEffect( () => {
+		setCanPick( false );
+		setPicking( false );
+		const onMessage = ( e: MessageEvent ) => {
+			const d = e.data;
+			if ( e.origin !== origin || e.source !== frame.current?.contentWindow || 'blicks-design-frame' !== d?.source ) {
+				return;
+			}
+			if ( 'ready' === d.type ) {
+				setCanPick( true );
+			} else if ( 'picked' === d.type || 'cancelled' === d.type ) {
+				setPicking( false );
+				if ( 'picked' === d.type && d.ref && 'string' === typeof d.ref.id ) {
+					props.onPick( { id: d.ref.id, block: String( d.ref.block ?? '' ), text: String( d.ref.text ?? '' ) } );
+				}
+			}
+		};
+		window.addEventListener( 'message', onMessage );
+		return () => window.removeEventListener( 'message', onMessage );
+	}, [ props.nonce, origin ] );
 	return (
 		<section class="bd-panel" aria-label="Preview">
 			<div class="bd-bar">
@@ -23,6 +55,12 @@ export function Preview( props: {
 						<button aria-label={ label } title={ label } aria-pressed={ w === width } onClick={ () => setWidth( w ) }><Icon name={ icon } /></button>
 					) ) }
 				</div>
+				<button class={ `bd-btn is-icon ${ picking ? 'is-on' : 'is-quiet' }` } aria-pressed={ picking } disabled={ ! canPick }
+					aria-label="Point at a block" title={ canPick ? 'Point at a block to refer to it in your message' : 'This site\'s preview cannot be pointed at yet' }
+					onClick={ () => {
+						tell( picking ? 'cancel' : 'pick' );
+						setPicking( ! picking );
+					} }><Icon name="arrow_selector_tool" /></button>
 				<button class="bd-btn is-quiet is-icon" aria-label="Reload the preview" title="Reload the preview" onClick={ props.onReload }><Icon name="refresh" /></button>
 				<span class="bd-grow" />
 				{ info && <span class={ `bd-badge ${ info.previewUrl ? 'is-ok' : 'is-warn' }` }>{ info.previewUrl ? 'Live draft' : 'No inline preview' }</span> }
@@ -32,7 +70,7 @@ export function Preview( props: {
 				{ props.error && <div class="bd-fallback"><b>Preview unavailable</b><p>{ props.error }</p></div> }
 				{ info?.previewUrl && (
 					// The key remounts the frame after each write, which is the reload.
-					<iframe key={ props.nonce } title="Draft preview" src={ info.previewUrl } style={ { width } } />
+					<iframe key={ props.nonce } ref={ frame } title="Draft preview" src={ info.previewUrl } style={ { width } } onLoad={ () => tell( 'hello' ) } />
 				) }
 				{ info && ! info.previewUrl && (
 					<div class="bd-fallback">

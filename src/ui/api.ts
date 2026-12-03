@@ -1,4 +1,4 @@
-import type { PageRow, PreviewInfo, PushEvent, SandboxState, Session, SessionSummary, Site } from '../shared/types';
+import type { PageRef, PageRow, PreviewInfo, PushEvent, SandboxState, Session, SessionSummary, Site } from '../shared/types';
 
 const TOKEN = ( window as unknown as { __BD_TOKEN__: string } ).__BD_TOKEN__;
 
@@ -25,7 +25,7 @@ export const api = {
 	createSession: ( input: { siteId: string; postId?: number; title?: string } ) => call<{ session: Session }>( 'POST', '/sessions', input ),
 	editor: ( id: string ) => call<{ url: string }>( 'GET', `/sessions/${ id }/editor` ),
 	preview: ( id: string ) => call<PreviewInfo>( 'GET', `/sessions/${ id }/preview` ),
-	send: ( id: string, text: string, attachments: { name: string; data: string }[] ) => call( 'POST', `/sessions/${ id }/message`, { text, attachments } ),
+	send: ( id: string, text: string, attachments: { name: string; data: string }[], refs: PageRef[] = [] ) => call( 'POST', `/sessions/${ id }/message`, { text, attachments, refs } ),
 	stop: ( id: string ) => call( 'POST', `/sessions/${ id }/stop` ),
 	undo: ( id: string, turn: number ) => call( 'POST', `/sessions/${ id }/undo`, { turn } ),
 	sendTo: ( id: string, input: { siteId: string; title: string } ) => call<{ session: Session; blockCount: number; localLinks: string[] }>( 'POST', `/sessions/${ id }/send`, input ),
