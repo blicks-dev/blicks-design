@@ -54,7 +54,7 @@ function passwordOf( id: string ): string {
 	}
 }
 
-const live = new Map<string, { abort: AbortController | null; clients: Set<ServerResponse> }>();
+const live = new Map<string, { abort: AbortController | null; since: number; clients: Set<ServerResponse> }>();
 
 /**
  * The agent's instructions: the rules for working on a live site, then the block JSON reference
@@ -78,7 +78,7 @@ class HttpError extends Error {
 function room( id: string ) {
 	let entry = live.get( id );
 	if ( ! entry ) {
-		entry = { abort: null, clients: new Set() };
+		entry = { abort: null, since: 0, clients: new Set() };
 		live.set( id, entry );
 	}
 	return entry;
@@ -275,6 +275,7 @@ async function startTurn( session: Session, text: string, files: { name: string;
 
 	const abort = new AbortController();
 	entry.abort = abort;
+	entry.since = Date.now();
 	push( session.id, { t: 'status', running: true } );
 	const state: { wrote: boolean; context?: number } = { wrote: false };
 	const began = Date.now();
@@ -380,6 +381,7 @@ async function startVariants( session: Session, text: string, count: number, ref
 	const workDir = sessions.workDir( session.id );
 	const abort = new AbortController();
 	entry.abort = abort;
+	entry.since = Date.now();
 
 	const add = ( item: ChatItem ) => {
 		session.items.push( item );
@@ -542,7 +544,7 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			res.writeHead( 200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' } );
 			const entry = room( session.id );
 			entry.clients.add( res );
-			res.write( `data: ${ JSON.stringify( { t: 'hello', session, running: null !== entry.abort } satisfies PushEvent ) }\n\n` );
+			res.write( `data: ${ JSON.stringify( { t: 'hello', session, running: null !== entry.abort, since: entry.since } satisfies PushEvent ) }\n\n` );
 			req.on( 'close', () => entry.clients.delete( res ) );
 			prewarm( session );
 			return;
@@ -581,6 +583,7 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			}
 			const abort = new AbortController();
 			entry.abort = abort;
+			entry.since = Date.now();
 			push( session.id, { t: 'status', running: true } );
 			try {
 				const targets = await readTexts( site, passwordOf( site.id ), session.postId, refs.map( ( r ) => r.id ) );

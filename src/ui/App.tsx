@@ -125,6 +125,10 @@ export function App() {
 					setItems( event.session.items );
 					setTurns( event.session.turns );
 					setRunning( event.running );
+					// Joining a run already going: count from when it began, not from 1970.
+					if ( event.running ) {
+						setStartedAt( event.since || Date.now() );
+					}
 					setVariants( event.session.variants ?? null );
 					if ( event.session.variants ) {
 						void showVariants( id );

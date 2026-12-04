@@ -74,7 +74,7 @@ export type AgentEvent =
 
 /** What the daemon pushes to the browser over SSE. */
 export type PushEvent =
-	| { t: 'hello'; session: Session; running: boolean }
+	| { t: 'hello'; session: Session; running: boolean; /** When the current run started, ms since epoch. */ since?: number }
 	| { t: 'item'; index: number; item: ChatItem }
 	| { t: 'delta'; text: string }
 	| { t: 'status'; running: boolean }
