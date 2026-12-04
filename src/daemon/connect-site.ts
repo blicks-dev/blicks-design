@@ -97,21 +97,39 @@ export class ConnectSite implements SiteApi {
 		return { previewUrl: url.toString(), editUrl: `${ this.site.url }/wp-admin/${ Wp.siteEditor( restBase, restId ) }`, draftUrl: url.toString() };
 	}
 
-	// Drafts of headers, footers and templates need Blicks Connect's own support: until then, live.
-	async draftPart(): Promise<number> {
-		throw new NoDrafts( 'Blicks Connect cannot keep a draft of a header, footer or template yet.' );
+	/**
+	 * A draft of a header, footer or template is a Blicks Connect variant of the part's post. A site
+	 * whose Connect has no variants, or no variants of theme parts, cannot keep one.
+	 */
+	async draftPart( restBase: string, restId: string ): Promise<number> {
+		if ( ! await this.hasVariants() ) {
+			throw new NoDrafts( 'This site\'s Blicks Connect has no variants.' );
+		}
+		const part = await this.call( 'design-get-part', { id: restId, kind: 'templates' === restBase ? 'template' : 'template-part' } );
+		if ( ! part.postId ) {
+			throw new Error( 'The site did not save a copy of that to edit.' );
+		}
+		try {
+			return Number( ( await this.call( 'variant-create', { pageId: Number( part.postId ) } ) ).id );
+		} catch ( e ) {
+			throw new NoDrafts( `This site's Blicks Connect cannot keep a draft of it: ${ ( e as Error ).message }` );
+		}
 	}
 
-	async partContent(): Promise<string> {
-		throw new NoDrafts( 'Blicks Connect cannot keep a draft of a header, footer or template yet.' );
+	async partContent( restBase: string, restId: string ): Promise<string> {
+		return String( ( await this.call( 'design-get-part', { id: restId, kind: 'templates' === restBase ? 'template' : 'template-part' } ) ).content ?? '' );
 	}
 
-	async previewPart(): Promise<PreviewInfo> {
-		throw new NoDrafts( 'Blicks Connect cannot keep a draft of a header, footer or template yet.' );
+	async previewPart( restBase: string, restId: string, slug: string, draftId: number ): Promise<PreviewInfo> {
+		const previewUrl = this.onOwnOrigin( String( ( await this.call( 'preview-link', { id: draftId } ) ).url ) );
+		return { previewUrl, editUrl: `${ this.site.url }/wp-admin/post.php?post=${ draftId }&action=edit`, draftUrl: previewUrl };
 	}
 
-	async publishPart(): Promise<string> {
-		throw new NoDrafts( 'Blicks Connect cannot keep a draft of a header, footer or template yet.' );
+	/** Through design-update-part: putting a theme part live needs the connection's design write access. */
+	async publishPart( restBase: string, restId: string, slug: string, draftId: number ): Promise<string> {
+		const draft = await this.call( 'content-get', { id: draftId } );
+		await this.call( 'design-update-part', { id: restId, kind: 'templates' === restBase ? 'template' : 'template-part', content: String( draft.content ?? '' ) } );
+		return ( await this.previewSiteWide( restBase, restId, slug ) ).previewUrl ?? this.site.url;
 	}
 
 	async createDraft( title: string ): Promise<PageRow> {
