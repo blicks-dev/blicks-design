@@ -136,6 +136,12 @@ export class Mcp {
 		await this.rpc( 'initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'blicks-design', version: '0.1.0' } } );
 	}
 
+	/** The names of the tools the server offers this connection. */
+	async tools(): Promise<string[]> {
+		const result = await this.rpc( 'tools/list', {} );
+		return ( result.tools ?? [] ).map( ( t: Json ) => String( t.name ) );
+	}
+
 	async call( name: string, args: Json = {} ): Promise<Json> {
 		const result = await this.rpc( 'tools/call', { name, arguments: args } );
 		const text = ( result.content ?? [] ).map( ( b: Json ) => b.text ?? '' ).join( '' );

@@ -6,6 +6,9 @@ import { Wp, type SiteApi } from './wp';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = any;
 
+/** Blicks Connect's private post type for page variants. */
+export const VARIANT_TYPE = 'blicks_cn_variant';
+
 /** The MCP endpoint Blicks Connect serves. */
 export const connectEndpoint = ( url: string ): string => `${ url }/wp-json/blicks-connect/mcp`;
 
@@ -99,29 +102,67 @@ export class ConnectSite implements SiteApi {
 		return { id: made.id, title, status: 'draft', restBase: 'pages' };
 	}
 
+	/**
+	 * Does this site's Blicks Connect offer variants (0.2.0 and later)? Asked once. Without them,
+	 * a variant is an ordinary draft copy, which shows in Pages and stays behind.
+	 */
+	private variants: Promise<boolean> | null = null;
+
+	private hasVariants(): Promise<boolean> {
+		this.variants ??= ( this.opened ?? Promise.resolve() )
+			.then( () => this.call( 'get-site-info' ) )
+			.then( () => this.mcp.tools() )
+			.then( ( names ) => names.includes( 'blicks-connect-variant-create' ) )
+			.catch( () => {
+				this.variants = null;
+				return false;
+			} );
+		return this.variants;
+	}
+
+	/** A private copy of the page to build one variant on. */
 	async copyDraft( restBase: string, postId: number, title: string ): Promise<number> {
+		if ( await this.hasVariants() ) {
+			const made = await this.call( 'variant-create', { pageId: postId } );
+			return Number( made.id );
+		}
 		const from = await this.call( 'content-get', { id: postId } );
 		const made = await this.call( 'content-create-draft', { postType: 'pages' === restBase ? 'page' : from.type, title, content: from.content ?? '' } );
 		return made.id;
 	}
 
 	/**
-	 * Puts a variant's copy on the page: its saved block markup, written whole. `content-update`
-	 * checks the markup and saves a revision of the page first, so the turn can be undone.
+	 * Removes a variant. Only variants: Blicks Connect never deletes a page or post for the app,
+	 * so on a site without variants the old draft copy is left behind.
+	 */
+	async trash( restBase: string, postId: number ): Promise<void> {
+		if ( ! ( await this.hasVariants() ) ) {
+			throw new Error( 'This site\'s Blicks Connect is older than 0.2.0, so the copy is left as a draft. Update the plugin to keep variants out of Pages.' );
+		}
+		await this.call( 'variant-discard', { id: postId } );
+	}
+
+	/**
+	 * Puts a variant on its page. With variants: `variant-keep`, which saves a revision of the page
+	 * first and removes the page's other variants. Without: the copy's markup, written whole with
+	 * `content-update`, which also saves a revision first.
 	 */
 	async applyCopy( fromPostId: number, toPostId: number ): Promise<{ revisionId: number; blockCount: number }> {
 		const from = await this.call( 'content-get', { id: fromPostId } );
+		// A copy made before the site had variants is an ordinary draft: copy its markup instead.
+		if ( VARIANT_TYPE === from.type ) {
+			if ( Number( from.parentId ) !== toPostId ) {
+				throw new Error( 'That variant belongs to another page.' );
+			}
+			const kept = await this.call( 'variant-keep', { id: fromPostId } );
+			return { revisionId: Number( kept.revisionId ) || 0, blockCount: Number( kept.blocks ) || 0 };
+		}
 		const content = String( from.content ?? '' );
 		if ( '' === content.trim() ) {
 			throw new Error( 'That variant is empty.' );
 		}
 		const written = await this.call( 'content-update', { id: toPostId, content } );
 		return { revisionId: Number( written.revisionId ) || 0, blockCount: Number( written.blocks ) || 0 };
-	}
-
-	/** Blicks Connect offers no trash: a variant's copy stays behind as a draft. */
-	async trash(): Promise<void> {
-		throw new Error( 'Blicks Connect cannot move posts to the trash; the copy is left as a draft.' );
 	}
 
 	async restore( restBase: string, postId: number | string, revisionId: number ): Promise<void> {
