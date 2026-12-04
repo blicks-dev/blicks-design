@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { siteWide, type TextEdit, type ChatItem, type ImageCredit, type PageRef, type VariantSet, type PreviewInfo, type SandboxState, type Session, type SessionSummary, type Site, type Turn } from '../shared/types';
+import { onDraft, siteWide, type TextEdit, type ChatItem, type ImageCredit, type PageRef, type VariantSet, type PreviewInfo, type SandboxState, type Session, type SessionSummary, type Site, type Turn } from '../shared/types';
 import { api, type ImageSources } from './api';
 import { Chat } from './Chat';
 import { Icon } from './icons';
@@ -409,8 +409,13 @@ export function App() {
 								} );
 							} }><Icon name="edit_square" /></button>
 							{ credits.length > 0 && <button class="bd-btn is-quiet is-icon" aria-label={ `Photo credits: ${ credits.length }` } title={ `Photo credits (${ credits.length })` } onClick={ () => setDialog( 'credits' ) }><Icon name="image" /></button> }
-							{ siteWide( session )
-								? <span class="bd-badge is-warn" title="A header, footer or template has no draft: each write is on the site at once.">Live</span>
+							{ onDraft( session )
+								? <>
+									<span class="bd-badge" title="The agent works on a draft copy. The site keeps the original until you publish.">Draft</span>
+									<button class="bd-btn is-primary" disabled={ running } onClick={ () => setDialog( 'publish' ) }>Publish</button>
+								</>
+								: siteWide( session )
+								? <span class="bd-badge is-warn" title="This chat started before drafts, or the site cannot keep one: each write is on the site at once.">Live</span>
 								: <>
 									{ 'connect' !== sites.find( ( s ) => s.id === session.siteId )?.kind &&
 										<button class="bd-btn is-quiet is-icon" aria-label="Send to another site" title="Send to another site" disabled={ running } onClick={ () => setDialog( 'send' ) }><Icon name="ios_share" /></button> }
@@ -463,8 +468,10 @@ export function App() {
 				} } />
 			) }
 			{ 'publish' === dialog && session && (
-				<ConfirmPublish title={ session.title } site={ sessionSite?.name ?? 'the site' } onClose={ () => setDialog( '' ) } onConfirm={ async () => {
-					const { link } = await api.publish( session.id );
+				<ConfirmPublish title={ session.title } site={ sessionSite?.name ?? 'the site' } onClose={ () => setDialog( '' ) }
+					part={ onDraft( session ) ? ( 'templates' === session.restBase ? 'template' : 'header or footer' ) : undefined }
+					onConfirm={ async ( force ) => {
+					const { link } = await api.publish( session.id, force );
 					setDialog( '' );
 					setNotice( `Published: ${ link }` );
 				} } />

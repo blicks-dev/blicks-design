@@ -175,7 +175,10 @@ export function Starter( props: {
 					</select>
 				</label>
 			</div>
-			{ sitewide && <p class="bd-home-warn"><Icon name="warning" small />A { 'templates' === picked!.restBase ? 'template' : 'header or footer' } has no draft: each write shows on { site?.builtin ? 'the sandbox' : site?.name } at once. Every write can be undone.</p> }
+			{ sitewide && ( 'connect' === site?.kind
+				// Blicks Connect cannot keep a draft of one yet.
+				? <p class="bd-home-warn"><Icon name="warning" small />A { 'templates' === picked!.restBase ? 'template' : 'header or footer' } has no draft on { site.name }: each change goes live as soon as it is saved.</p>
+				: <p class="bd-home-warn"><Icon name="draft" small />The agent works on a draft copy of this { 'templates' === picked!.restBase ? 'template' : 'header or footer' }. { site?.builtin ? 'The sandbox' : site?.name } keeps the original until you press Publish.</p> ) }
 		</>
 	);
 

@@ -13,7 +13,7 @@ async function call<T>( method: string, path: string, body?: unknown ): Promise<
 	} );
 	const data = await res.json().catch( () => ( {} ) );
 	if ( ! res.ok ) {
-		throw new Error( data.error ?? `${ res.status }` );
+		throw Object.assign( new Error( data.error ?? `${ res.status }` ), { code: data.code as string | undefined } );
 	}
 	return data as T;
 }
@@ -43,7 +43,7 @@ export const api = {
 	discardVariants: ( id: string ) => call( 'POST', `/sessions/${ id }/variants-discard` ),
 	undo: ( id: string, turn: number ) => call( 'POST', `/sessions/${ id }/undo`, { turn } ),
 	sendTo: ( id: string, input: { siteId: string; title: string } ) => call<{ session: Session; blockCount: number; localLinks: string[] }>( 'POST', `/sessions/${ id }/send`, input ),
-	publish: ( id: string ) => call<{ link: string }>( 'POST', `/sessions/${ id }/publish` ),
+	publish: ( id: string, force = false ) => call<{ link: string }>( 'POST', `/sessions/${ id }/publish`, force ? { force: true } : undefined ),
 	/** Live events for one session. Returns the function that closes the stream. */
 	listen( id: string, on: ( event: PushEvent ) => void ): () => void {
 		const source = new EventSource( `/api/sessions/${ id }/events?token=${ TOKEN }` );

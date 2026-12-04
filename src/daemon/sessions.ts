@@ -39,7 +39,7 @@ export class SessionStore {
 		return dir;
 	}
 
-	create( input: Pick<Session, 'siteId' | 'postId' | 'restBase' | 'title'> & Pick<Partial<Session>, 'restId' | 'slug'> ): Session {
+	create( input: Pick<Session, 'siteId' | 'postId' | 'restBase' | 'title'> & Pick<Partial<Session>, 'restId' | 'slug' | 'liveId' | 'base'> ): Session {
 		const now = new Date().toISOString();
 		const session: Session = { id: randomUUID(), ...input, items: [], turns: [], createdAt: now, updatedAt: now };
 		mkdirSync( join( this.root, session.id ), { recursive: true } );

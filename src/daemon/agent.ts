@@ -4,7 +4,7 @@ import { apiFor } from './site-api';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { resolve, sep } from 'node:path';
-import { siteWide, type AgentEvent, type Session, type Site } from '../shared/types';
+import { onDraft, siteWide, writesLive, type AgentEvent, type Session, type Site } from '../shared/types';
 import { dig, EventMapper, readResult } from './events';
 import { basicAuth } from './sites';
 import type { CheckResult } from './check';
@@ -142,7 +142,9 @@ export function contextOf( { session, site, rules, workDir }: Base ): string {
 		rules,
 		'## This session',
 		`- Site: ${ site.url }`,
-		siteWide( session )
+		onDraft( session )
+			? `- What you are building: a draft of the site's "${ session.title }" ${ 'templates' === session.restBase ? 'template' : 'template part' } (slug \`${ session.slug ?? '' }\`), kept in draft page ID ${ session.postId }. It is a header, footer or template, not a page: once the author publishes it, it shows on every page that uses it. Until then nothing is live, and check-page shows a real page of the site with this draft in place. Read and write it as the page it is kept in (post ${ session.postId }), never the original. Follow "Headers, footers and templates". Write only to this post.`
+			: siteWide( session )
 			? `- What you are building: the site's "${ session.title }" ${ 'templates' === session.restBase ? 'template' : 'template part' } (slug \`${ session.slug ?? '' }\`), post ID ${ session.postId }. It is not a page: it shows on every page that uses it, and each write is live at once. Follow "Headers, footers and templates". Write only to this post.`
 			: `- The page you are building: post ID ${ session.postId } ("${ session.title }"). Write only to this post.`,
 		`- Working folder for spec files and attachments: ${ workDir }`,
@@ -334,7 +336,7 @@ export const withheld = ( site: Site ) => 'connect' === site.kind ? CONNECT_WITH
  * check that follows knows there is a layout to look at.
  */
 export function permit( base: Base, turn: Hands | null, name: string, toolInput: Record<string, unknown> ): { allow: boolean; why?: string } {
-	const verdict = decide( name, toolInput, base.workDir, { postId: base.session.postId, restId: siteWide( base.session ) ? base.session.restId : undefined } );
+	const verdict = decide( name, toolInput, base.workDir, { postId: base.session.postId, restId: writesLive( base.session ) ? base.session.restId : undefined } );
 	if ( ! turn ) {
 		return { allow: false, why: IDLE };
 	}

@@ -5,11 +5,11 @@ import type { KeyedProvider } from '../shared/types';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { AgentEvent, ChatItem, PushEvent, Session } from '../shared/types';
 import { SessionStore } from './sessions';
 import { SiteStore } from './sites';
-import { Wp, type SiteApi } from './wp';
+import { NoDrafts, Wp, type SiteApi } from './wp';
 import { apiFor } from './site-api';
 import { ConnectSite } from './connect-site';
 import { discover } from './connect';
@@ -30,7 +30,7 @@ import { applyVariant, variantCount, variantPrompt, variantsSummary } from './va
 import { cleanRefs, refsNote } from './refs';
 import { FRESH_OVER, recap } from './recap';
 import { readTexts, rephrase, saveEdits, tidy } from './quick';
-import { siteWide, type TextEdit, type PageRef, type PreviewInfo, type Site, type VariantOption, type VariantSet } from '../shared/types';
+import { onDraft, siteWide, type TextEdit, type PageRef, type PreviewInfo, type Site, type VariantOption, type VariantSet } from '../shared/types';
 
 const HERE = dirname( fileURLToPath( import.meta.url ) );
 const PORT = Number( process.env.BLICKS_DESIGN_PORT ) || 4319;
@@ -77,10 +77,14 @@ function rules( kind: 'blicks' | 'connect' = 'blicks' ): string {
 }
 
 class HttpError extends Error {
-	constructor( public status: number, message: string ) {
+	/** `code` lets the UI tell one refusal from another, such as a publish that needs confirming. */
+	constructor( public status: number, message: string, public code?: string ) {
 		super( message );
 	}
 }
+
+/** What the original's content is compared by, to catch an edit made since the draft was copied. */
+const hashOf = ( content: string ): string => createHash( 'sha256' ).update( content ).digest( 'hex' );
 
 function room( id: string ) {
 	let entry = live.get( id );
@@ -143,11 +147,17 @@ function wpFor( siteId: string ): { wp: SiteApi; password: string } {
 	return { wp: apiFor( site, password ), password };
 }
 
-/** Where the session's work can be seen: a signed draft link for a page, a live page for a header, footer or template. */
+/**
+ * Where the session's work can be seen: a signed draft link for a page; for a header, footer or
+ * template, a real page of the site, showing the draft copy (or the original, on a live session).
+ */
 function previewOf( wp: SiteApi, session: Session ): Promise<PreviewInfo> {
-	return siteWide( session ) && session.restId
-		? wp.previewSiteWide( session.restBase, session.restId, session.slug ?? '' )
-		: wp.preview( session.postId );
+	if ( ! siteWide( session ) || ! session.restId ) {
+		return wp.preview( session.postId );
+	}
+	return onDraft( session )
+		? wp.previewPart( session.restBase, session.restId, session.slug ?? '', session.postId )
+		: wp.previewSiteWide( session.restBase, session.restId, session.slug ?? '' );
 }
 
 /** Whether the site's Blicks lets an agent at template parts or templates. It does not unless the site opted in. */
@@ -615,7 +625,20 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 				throw new HttpError( 400, 'This site\'s Blicks keeps headers, footers and templates closed to agents. To open them, copy wp/mu-plugins/blicks-design-templates.php from this app into the site\'s wp-content/mu-plugins/, then try again.' );
 			}
 			const part = await wp.adopt( restBase, restId );
-			return json( res, 200, { session: sessions.create( { siteId, postId: part.id, restBase, restId, slug: part.slug, title: part.title } ) } );
+			const live = { siteId, postId: part.id, restBase, restId, slug: part.slug, title: part.title };
+			try {
+				// The agent works on a copy; the original changes only when the author publishes.
+				const [ draft, content ] = await Promise.all( [
+					wp.draftPart( restBase, restId, `${ part.title } (draft, Blicks Design)` ),
+					wp.partContent( restBase, restId ),
+				] );
+				return json( res, 200, { session: sessions.create( { ...live, postId: draft, liveId: part.id, base: hashOf( content ) } ) } );
+			} catch ( e ) {
+				if ( ! ( e instanceof NoDrafts ) ) {
+					throw e;
+				}
+				return json( res, 200, { session: sessions.create( live ) } );
+			}
 		}
 		const page = b.postId
 			? { id: Number( b.postId ), title: String( b.title ?? 'Untitled' ), restBase: 'pages' }
@@ -638,7 +661,8 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			// The sandbox has no password to type, so its editor link signs in on the way. A real
 			// site's does not: that would sign the author's own browser in over whoever is there.
 			const { wp } = wpFor( session.siteId );
-			const wide = siteWide( session ) && session.restId;
+			// A draft copy opens as the page it is kept in; a live header, footer or template in the Site Editor.
+			const wide = siteWide( session ) && session.restId && ! onDraft( session );
 			const login = SANDBOX_ID === session.siteId ? await wp.loginUrl( wide ? Wp.siteEditor( session.restBase, session.restId ?? '' ) : `post.php?post=${ session.postId }&action=edit` ) : null;
 			return json( res, 200, { url: login ?? ( await previewOf( wp, session ) ).editUrl } );
 		}
@@ -794,7 +818,8 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			if ( ! turn || ! turn.revisionId ) {
 				throw new HttpError( 400, 'That turn has no saved version to go back to.' );
 			}
-			await wpFor( session.siteId ).wp.restore( session.restBase, session.restId ?? session.postId, turn.revisionId );
+			// A draft copy is a page: its turns' revisions are the page's.
+			await wpFor( session.siteId ).wp.restore( onDraft( session ) ? 'pages' : session.restBase, onDraft( session ) ? session.postId : session.restId ?? session.postId, turn.revisionId );
 			for ( const t of session.turns ) {
 				t.undone = t.undone || t.n >= n;
 			}
@@ -834,6 +859,18 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			return json( res, 200, { session: next, blockCount: sent.blockCount, localLinks: sent.localLinks } );
 		}
 		if ( 'POST' === method && 'publish' === action ) {
+			if ( onDraft( session ) && session.restId ) {
+				const { wp } = wpFor( session.siteId );
+				const force = true === ( await body( req ) ).force;
+				const kind = 'templates' === session.restBase ? 'template' : 'header or footer';
+				if ( ! force && session.base && hashOf( await wp.partContent( session.restBase, session.restId ) ) !== session.base ) {
+					throw new HttpError( 409, `The live ${ kind } was changed after this draft was made, in the Site Editor or another chat. Publishing replaces those changes with this draft.`, 'changed' );
+				}
+				const link = await wp.publishPart( session.restBase, session.restId, session.slug ?? '', session.postId );
+				session.base = hashOf( await wp.partContent( session.restBase, session.restId ) );
+				sessions.save( session );
+				return json( res, 200, { link } );
+			}
 			if ( siteWide( session ) ) {
 				throw new HttpError( 400, 'A header, footer or template is live already: there is nothing to publish.' );
 			}
@@ -896,7 +933,7 @@ const server = createServer( ( req, res ) => {
 		}
 		api( req, res, url ).catch( ( e: Error & { status?: number } ) => {
 			if ( ! res.headersSent ) {
-				json( res, e instanceof HttpError ? e.status : 502, { error: e.message } );
+				json( res, e instanceof HttpError ? e.status : 502, { error: e.message, ...( e instanceof HttpError && e.code ? { code: e.code } : {} ) } );
 			}
 		} );
 		return;

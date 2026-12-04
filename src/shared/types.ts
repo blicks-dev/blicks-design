@@ -45,6 +45,14 @@ export type Session = {
 	/** A header, footer or template is addressed by `theme//slug`, not by its number. */
 	restId?: string;
 	slug?: string;
+	/**
+	 * A header, footer or template worked on through a draft copy: `postId` is then the copy (a
+	 * private draft page) and this is the original's post. Unset on sessions made before drafts,
+	 * and on sites that cannot make one: those write to the original, live.
+	 */
+	liveId?: number;
+	/** A hash of the original's content when the copy was made or last published, to catch edits made meanwhile. */
+	base?: string;
 	title: string;
 	sdkSessionId?: string;
 	/** Set when the last conversation was closed for size: the next message opens a new one with a recap. */
@@ -58,8 +66,14 @@ export type Session = {
 
 export type SessionSummary = Pick<Session, 'id' | 'siteId' | 'postId' | 'restBase' | 'title' | 'updatedAt'> & { turns: number };
 
-/** A header, footer or template rather than a page: it has no draft, so every write is live. */
+/** A header, footer or template rather than a page. WordPress gives it no draft. */
 export const siteWide = ( at: { restBase: string } ): boolean => 'template-parts' === at.restBase || 'templates' === at.restBase;
+
+/** A header, footer or template built on the app's own draft copy: nothing is live until it is published. */
+export const onDraft = ( at: { restBase: string; liveId?: number } ): boolean => siteWide( at ) && !! at.liveId;
+
+/** A header, footer or template written straight to the site: an older session, or a site that cannot keep a draft. */
+export const writesLive = ( at: { restBase: string; liveId?: number } ): boolean => siteWide( at ) && ! at.liveId;
 
 /** What the agent driver reports, already stripped of SDK detail. */
 export type AgentEvent =

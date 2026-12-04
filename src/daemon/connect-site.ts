@@ -1,7 +1,7 @@
 import type { LockState, PageRow, PreviewInfo, Site } from '../shared/types';
 import { Mcp } from './catalog';
 import { basicAuth } from './sites';
-import { Wp, type SiteApi } from './wp';
+import { NoDrafts, Wp, type SiteApi } from './wp';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = any;
@@ -95,6 +95,23 @@ export class ConnectSite implements SiteApi {
 		const url = new URL( link ? this.onOwnOrigin( link ) : `${ this.site.url }/` );
 		url.searchParams.set( 'bd', String( Date.now() ) );
 		return { previewUrl: url.toString(), editUrl: `${ this.site.url }/wp-admin/${ Wp.siteEditor( restBase, restId ) }`, draftUrl: url.toString() };
+	}
+
+	// Drafts of headers, footers and templates need Blicks Connect's own support: until then, live.
+	async draftPart(): Promise<number> {
+		throw new NoDrafts( 'Blicks Connect cannot keep a draft of a header, footer or template yet.' );
+	}
+
+	async partContent(): Promise<string> {
+		throw new NoDrafts( 'Blicks Connect cannot keep a draft of a header, footer or template yet.' );
+	}
+
+	async previewPart(): Promise<PreviewInfo> {
+		throw new NoDrafts( 'Blicks Connect cannot keep a draft of a header, footer or template yet.' );
+	}
+
+	async publishPart(): Promise<string> {
+		throw new NoDrafts( 'Blicks Connect cannot keep a draft of a header, footer or template yet.' );
 	}
 
 	async createDraft( title: string ): Promise<PageRow> {

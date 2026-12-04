@@ -8,6 +8,17 @@ export interface SiteApi {
 	siteWide(): Promise<PageRow[]>;
 	adopt( restBase: string, restId: string ): Promise<PageRow>;
 	previewSiteWide( restBase: string, restId: string, slug: string ): Promise<PreviewInfo>;
+	/**
+	 * A private draft page holding a copy of the header, footer or template, for the agent to write
+	 * to. Throws `NoDrafts` when the site cannot keep one.
+	 */
+	draftPart( restBase: string, restId: string, title: string ): Promise<number>;
+	/** The header, footer or template's saved content, as WordPress stores it. */
+	partContent( restBase: string, restId: string ): Promise<string>;
+	/** A real page of the site, signed to show the draft in place of the original. */
+	previewPart( restBase: string, restId: string, slug: string, draftId: number ): Promise<PreviewInfo>;
+	/** Writes the draft's content into the original. Returns where it can be seen. */
+	publishPart( restBase: string, restId: string, slug: string, draftId: number ): Promise<string>;
 	createDraft( title: string ): Promise<PageRow>;
 	copyDraft( restBase: string, postId: number, title: string ): Promise<number>;
 	trash( restBase: string, postId: number ): Promise<void>;
@@ -24,6 +35,9 @@ export interface SiteApi {
 	/** Put a picture in the media library. `sourceUrl` is where it came from, for a site that fetches it itself. */
 	uploadImage( input: { bytes: Buffer; mime: string; filename: string; alt: string; title: string; caption: string; sourceUrl: string } ): Promise<{ id: number; url: string }>;
 }
+
+/** The site has nothing to keep a draft of a header, footer or template with: work on it live. */
+export class NoDrafts extends Error {}
 
 /** REST calls the daemon makes itself on a Blicks site — everything that is not the agent's job. */
 export class Wp implements SiteApi {
@@ -130,6 +144,36 @@ export class Wp implements SiteApi {
 	async previewSiteWide( restBase: string, restId: string, slug: string ): Promise<PreviewInfo> {
 		const previewUrl = await this.showing( restBase, slug );
 		return { previewUrl, editUrl: `${ this.site.url }/wp-admin/${ Wp.siteEditor( restBase, restId ) }`, draftUrl: previewUrl };
+	}
+
+	async draftPart( restBase: string, restId: string, title: string ): Promise<number> {
+		try {
+			const made = await this.req( '/blicks-design/v1/part-draft', { method: 'POST', body: JSON.stringify( { restBase, id: restId, title } ) } );
+			return Number( made.id );
+		} catch ( e ) {
+			// The helper in `wp/mu-plugins/` predates drafts, or is not there.
+			if ( 'rest_no_route' === ( e as { code?: string } ).code ) {
+				throw new NoDrafts( 'This site\'s copy of blicks-design-templates.php predates drafts.' );
+			}
+			throw e;
+		}
+	}
+
+	async partContent( restBase: string, restId: string ): Promise<string> {
+		return String( ( await this.req( `/wp/v2/${ restBase }/${ restId }?context=edit&_fields=content` ) ).content?.raw ?? '' );
+	}
+
+	async previewPart( restBase: string, restId: string, slug: string, draftId: number ): Promise<PreviewInfo> {
+		const to = await this.showing( restBase, slug );
+		const signed = await this.req( `/blicks-design/v1/part-preview/${ draftId }?to=${ encodeURIComponent( to ) }` );
+		const previewUrl = this.onOwnOrigin( String( signed.url ) );
+		return { previewUrl, editUrl: `${ this.site.url }/wp-admin/post.php?post=${ draftId }&action=edit`, draftUrl: previewUrl };
+	}
+
+	async publishPart( restBase: string, restId: string, slug: string, draftId: number ): Promise<string> {
+		const draft = await this.req( `/wp/v2/pages/${ draftId }?context=edit&_fields=content` );
+		await this.req( `/wp/v2/${ restBase }/${ restId }`, { method: 'POST', body: JSON.stringify( { content: draft.content.raw } ) } );
+		return this.showing( restBase, slug );
 	}
 
 	static siteEditor( restBase: string, restId: string ): string {

@@ -116,8 +116,10 @@ author it said so.
 ## Headers, footers and templates
 
 When "This session" says you are building a template part or template: read it with
-`design-get-part` and write it with `design-update-part` (its `id` and `kind`). It is live at
-once, on every page that uses it: make the change asked for, in one write. Call `view-page` with
+`design-get-part` and write it with `design-update-part` (its `id` and `kind`), unless "This
+session" says you work on a draft copy kept in a page: then read and write that page with the
+content tools, and nothing is live until the author publishes. Live, it shows at once on every
+page that uses it: make the change asked for, in one write. Call `view-page` with
 `/` before writing. In a template, never drop the block that prints the content
 (`core/post-content`, a query loop, `core/template-part`). Menus live in `wp_navigation` posts:
 change one with `menus-update` only when the author asks for the menu itself to change.

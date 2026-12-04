@@ -125,3 +125,23 @@ describe( 'editorNotice', () => {
 		expect( editorNotice( { held: true, until: null, editor: { user: 'Me', self: true, seconds: 3 } } ) ).toMatch( /^This page is open in the WordPress editor/ );
 	} );
 } );
+
+import { onDraft, writesLive } from '../src/shared/types';
+import { decide } from '../src/daemon/agent';
+
+describe( 'drafts of headers, footers and templates', () => {
+	it( 'tells a draft session from a live one and a page', () => {
+		expect( onDraft( { restBase: 'template-parts', liveId: 37 } ) ).toBe( true );
+		expect( writesLive( { restBase: 'template-parts', liveId: 37 } ) ).toBe( false );
+		expect( writesLive( { restBase: 'templates' } ) ).toBe( true );
+		expect( onDraft( { restBase: 'pages', liveId: 3 } ) ).toBe( false );
+	} );
+
+	it( 'holds a Connect agent on a draft to the page it is kept in', () => {
+		// A draft session passes no restId, so it is a page as far as writes go.
+		const draft = { postId: 81 };
+		expect( decide( 'mcp__site__blicks-connect-content-update', { id: 81 }, '/w', draft ).allow ).toBe( true );
+		expect( decide( 'mcp__site__blicks-connect-design-update-part', { id: 'tt5//header' }, '/w', draft ).allow ).toBe( false );
+		expect( decide( 'mcp__site__blicks-connect-content-update', { id: 37 }, '/w', draft ).allow ).toBe( false );
+	} );
+} );

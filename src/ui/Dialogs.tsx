@@ -183,24 +183,32 @@ export function SendToSite( props: { title: string; sites: Site[]; onClose: () =
 	);
 }
 
-export function ConfirmPublish( props: { title: string; site: string; onClose: () => void; onConfirm: () => Promise<void> } ) {
+/**
+ * Publishing a page, or a draft of a header, footer or template (`part`). A part whose original
+ * changed meanwhile is refused once (`changed`), and the author decides whether to replace it.
+ */
+export function ConfirmPublish( props: { title: string; site: string; part?: 'template' | 'header or footer'; onClose: () => void; onConfirm: ( force: boolean ) => Promise<void> } ) {
 	const [ busy, setBusy ] = useState( false );
 	const [ error, setError ] = useState( '' );
+	const [ changed, setChanged ] = useState( false );
 	return (
 		<Dialog title={ `Publish “${ props.title }”?` } onClose={ props.onClose }>
-			<p>This makes the page public on { props.site }.</p>
-			{ error && <p class="bd-error">{ error }</p> }
+			<p>{ props.part
+				? `This replaces the live ${ props.part } on ${ props.site } with this draft. Every page that uses it changes. You can undo it from the ${ props.part }'s revisions in the Site Editor.`
+				: `This makes the page public on ${ props.site }.` }</p>
+			{ error && <p class={ changed ? 'bd-home-warn' : 'bd-error' }>{ error }</p> }
 			<div class="bd-actions">
 				<button class="bd-btn is-quiet" onClick={ props.onClose }>Cancel</button>
 				<button class="bd-btn is-primary" disabled={ busy } onClick={ async () => {
 					setBusy( true );
 					try {
-						await props.onConfirm();
+						await props.onConfirm( changed );
 					} catch ( err ) {
+						setChanged( 'changed' === ( err as { code?: string } ).code );
 						setError( ( err as Error ).message );
 						setBusy( false );
 					}
-				} }>{ busy ? 'Publishing…' : 'Publish' }</button>
+				} }>{ busy ? 'Publishing…' : changed ? 'Publish anyway' : 'Publish' }</button>
 			</div>
 		</Dialog>
 	);
