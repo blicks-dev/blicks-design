@@ -125,6 +125,18 @@ export class ConnectSite implements SiteApi {
 		return { previewUrl, editUrl: `${ this.site.url }/wp-admin/post.php?post=${ draftId }&action=edit`, draftUrl: previewUrl };
 	}
 
+	/** Each draft rides along as "variant:part:token" in one argument Blicks Connect reads on the page's preview. */
+	async withParts( previewUrl: string, draftIds: number[] ): Promise<string> {
+		const pairs = await Promise.all( draftIds.map( async ( id ) => {
+			const link = new URL( String( ( await this.call( 'preview-link', { id } ) ).url ) );
+			const [ token, variant, part ] = [ 'blicks_connect_preview', 'blicks_connect_variant', 'blicks_connect_part' ].map( ( k ) => link.searchParams.get( k ) ?? '' );
+			return token && variant && part ? `${ variant }:${ part }:${ token }` : '';
+		} ) );
+		const url = new URL( previewUrl );
+		url.searchParams.set( 'blicks_connect_with', pairs.filter( Boolean ).join( ',' ) );
+		return url.toString();
+	}
+
 	/** Through design-update-part: putting a theme part live needs the connection's design write access. */
 	async publishPart( restBase: string, restId: string, slug: string, draftId: number ): Promise<string> {
 		const draft = await this.call( 'content-get', { id: draftId } );

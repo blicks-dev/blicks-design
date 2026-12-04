@@ -19,6 +19,10 @@ const hashSettings = (): SettingsTab | null => {
 	return m ? ( m[ 1 ] as SettingsTab | undefined ) ?? 'providers' : null;
 };
 const FOLDED = 'blicks-design:chat-folded';
+/** The sub-tasks of a chat whose agent is at work. */
+const runningIdsOf = ( list: SessionSummary[], parentId?: string ) => parentId ? list.filter( ( s ) => s.parentId === parentId && s.running ).map( ( s ) => s.id ) : [];
+/** "Header draft", "Footer and Header drafts", "404, Footer and Header drafts". */
+const draftsLabel = ( titles: string[] ) => ( titles.length > 1 ? `${ titles.slice( 0, -1 ).join( ', ' ) } and ${ titles[ titles.length - 1 ] } drafts` : `${ titles[ 0 ] } draft` );
 const links = new Map<string, { info: PreviewInfo; at: number }>();
 const WIDTH = 'blicks-design:chat-width';
 
@@ -247,6 +251,29 @@ export function App() {
 		}
 	}, [ sandbox?.status ] );
 
+	// While this chat's sub-tasks work, watch them: their chips show it, and when one finishes the
+	// page's preview is fetched again, since it shows their drafts.
+	// A sub-task can start from its own chat or another window, so the state is polled whenever this
+	// chat has any: often while one runs, now and then otherwise.
+	const subsBusy = runningIdsOf( list, session?.id ).join( ',' );
+	const hasSubs = !! session && list.some( ( s ) => s.parentId === session.id );
+	useEffect( () => {
+		if ( ! hasSubs || ! session ) {
+			return;
+		}
+		const id = session.id;
+		let busy = subsBusy ? subsBusy.split( ',' ) : [];
+		const timer = setInterval( () => void refresh().then( ( state ) => {
+			const now = runningIdsOf( state.sessions, id );
+			if ( busy.some( ( b ) => ! now.includes( b ) ) ) { // One finished: its draft changed.
+				links.delete( id );
+				void loadPreview( id, true );
+			}
+			busy = now;
+		} ), subsBusy ? 3000 : 8000 );
+		return () => clearInterval( timer );
+	}, [ hasSubs, subsBusy, session?.id ] );
+
 	const removeSite = async ( gone: Site ) => {
 		if ( gone.builtin || ! confirm( `Remove ${ gone.name }? Its sessions stay in the list but can no longer run.` ) ) {
 			return;
@@ -297,6 +324,7 @@ export function App() {
 	/** Starting from Home or from a new conversation: the session opens at once, the list catches up. */
 	const start: StartFn = async ( on, input, text, files ) => {
 		const created = await api.createSession( { siteId: on.id, ...input, ...( draftParent ? { parentId: draftParent } : {} ) } );
+		links.delete( draftParent );
 		setDraftParent( '' );
 		open( created.session.id );
 		void refresh();
@@ -321,6 +349,7 @@ export function App() {
 	const parentOf = ( id?: string ) => id ? list.find( ( s ) => s.id === id ) ?? null : null;
 	const parent = parentOf( session?.parentId );
 	const children = session ? list.filter( ( s ) => s.parentId === session.id ) : [];
+	const runningSubs = children.filter( ( c ) => c.running ).map( ( c ) => c.id );
 	const subsBar = session && (
 		<div class="bd-subs">
 			{ parent && (
@@ -329,8 +358,9 @@ export function App() {
 				</button>
 			) }
 			{ children.map( ( c ) => (
-				<button class="bd-sub-chip" title={ `Open the sub-task “${ c.title }”` } onClick={ () => open( c.id ) }>
-					<Icon name="subdirectory_arrow_right" small /><span>{ c.title }</span><span class="bd-age">{ age( c.updatedAt ) }</span>
+				<button class={ `bd-sub-chip${ c.running ? ' is-running' : '' }` } title={ `${ c.running ? 'Working on' : 'Open' } the sub-task “${ c.title }”` } onClick={ () => open( c.id ) }>
+					{ c.running ? <Icon name="progress_activity" small spin /> : <Icon name="subdirectory_arrow_right" small /> }
+					<span>{ c.title }</span><span class="bd-age">{ c.running ? 'working' : age( c.updatedAt ) }</span>
 				</button>
 			) ) }
 			<button class="bd-btn is-quiet is-sm bd-sub-add" title="Work on the header, footer, a template or another page, in a sub-task that knows what was decided here"
@@ -389,9 +419,11 @@ export function App() {
 								} }
 								onStop={ () => void api.stop( session.id ) }
 								head={ subsBar }
+								runningSubs={ runningSubs }
 								onOpen={ open }
 								onStartSub={ async ( index ) => {
 									const started = await api.startSubtask( session.id, index );
+									links.delete( session.id );
 									void refresh();
 									open( started.session.id );
 								} } />
@@ -441,6 +473,11 @@ export function App() {
 								} );
 							} }><Icon name="edit_square" /></button>
 							{ credits.length > 0 && <button class="bd-btn is-quiet is-icon" aria-label={ `Photo credits: ${ credits.length }` } title={ `Photo credits (${ credits.length })` } onClick={ () => setDialog( 'credits' ) }><Icon name="image" /></button> }
+							{ ! siteWide( session ) && info?.with?.length ? (
+								<span class="bd-badge bd-with" title={ `The preview shows this page with the ${ draftsLabel( info.with ) } its sub-tasks keep. Visitors see the live ones until each is published.` }>
+									<Icon name="subdirectory_arrow_right" small /><span>With { draftsLabel( info.with ) }</span>
+								</span>
+							) : null }
 							{ onDraft( session )
 								? <>
 									<span class="bd-badge" title="The agent works on a draft copy. The site keeps the original until you publish.">Draft</span>

@@ -16,24 +16,21 @@ const targetKind = ( t: SubTarget ) => 'template-parts' === t.restBase ? 'Header
 
 type SubActions = { onStartSub: ( index: number ) => Promise<void>; onOpen: ( id: string ) => void };
 
-/** The agent's offer of a sub-task: started here, then a link to it. */
-function SubCard( { item, index, act }: { item: Extract<ChatItem, { kind: 'subtask' }>; index: number; act: { current: SubActions } } ) {
+/** The agent's offer of a sub-task, in one line: what it works on, and Start, then Open. The task unfolds on a click. */
+function SubCard( { item, index, act, running }: { item: Extract<ChatItem, { kind: 'subtask' }>; index: number; act: { current: SubActions }; running: boolean } ) {
 	const [ busy, setBusy ] = useState( false );
 	const [ error, setError ] = useState( '' );
 	const [ more, setMore ] = useState( false );
-	const long = item.task.length > 240;
 	return (
-		<div class="bd-sub-card">
-			<div class="bd-sub-head">
-				<Icon name="subdirectory_arrow_right" small />
-				<span class="bd-micro">Sub-task · { targetKind( item.target ) }</span>
-			</div>
-			<strong>{ item.target.title }</strong>
-			<p class={ long && ! more ? 'is-clamped' : undefined }>{ item.task }</p>
-			{ long && <button class="bd-link" onClick={ () => setMore( ! more ) }>{ more ? 'Less' : 'More' }</button> }
-			{ error && <p class="bd-error">{ error }</p> }
+		<div class={ `bd-sub-card${ more ? ' is-open' : '' }` }>
+			<button class="bd-sub-main" aria-expanded={ more } title={ more ? 'Hide the task' : item.task } onClick={ () => setMore( ! more ) }>
+				{ running ? <Icon name="progress_activity" small spin /> : <Icon name="subdirectory_arrow_right" small /> }
+				<strong>{ item.target.title }</strong>
+				<span class="bd-sub-kind">{ targetKind( item.target ) }</span>
+				<span class="bd-sub-task">{ item.task }</span>
+			</button>
 			{ item.sessionId
-				? <button class="bd-btn is-sm" onClick={ () => act.current.onOpen( item.sessionId! ) }>Open sub-task<Icon name="chevron_right" small /></button>
+				? <button class="bd-btn is-quiet is-sm" onClick={ () => act.current.onOpen( item.sessionId! ) }>{ running ? 'Working' : 'Open' }<Icon name="chevron_right" small /></button>
 				: <button class="bd-btn is-primary is-sm" disabled={ busy } onClick={ async () => {
 					setBusy( true );
 					setError( '' );
@@ -43,14 +40,15 @@ function SubCard( { item, index, act }: { item: Extract<ChatItem, { kind: 'subta
 						setError( ( err as Error ).message );
 						setBusy( false );
 					}
-				} }>{ busy ? 'Starting…' : 'Start sub-task' }</button> }
+				} }>{ busy ? 'Starting…' : 'Start' }</button> }
+			{ error && <p class="bd-error">{ error }</p> }
 		</div>
 	);
 }
 
-function Item( { item, index, act }: { item: ChatItem; index: number; act: { current: SubActions } } ) {
+function Item( { item, index, act, running }: { item: ChatItem; index: number; act: { current: SubActions }; running: string[] } ) {
 	if ( 'subtask' === item.kind ) {
-		return <SubCard item={ item } index={ index } act={ act } />;
+		return <SubCard item={ item } index={ index } act={ act } running={ !! item.sessionId && running.includes( item.sessionId ) } />;
 	}
 	if ( 'tool' === item.kind ) {
 		return (
@@ -100,6 +98,8 @@ export function Chat( props: {
 	onOpen: ( id: string ) => void;
 	/** Above the messages: the chat this one is a sub-task of, and its own sub-tasks. */
 	head?: ComponentChildren;
+	/** Sub-tasks whose agent is at work now. */
+	runningSubs: string[];
 } ) {
 	// The cards call through this, so the memoised list need not be rebuilt when the handlers change.
 	const act = useRef<SubActions>( props );
@@ -121,7 +121,8 @@ export function Chat( props: {
 	} );
 	// Built once per change to the list: a streamed word or the timer's tick then leaves every
 	// message, and its Markdown, alone.
-	const list = useMemo( () => props.items.map( ( item, i ) => <Item key={ i } item={ item } index={ i } act={ act } /> ), [ props.items ] );
+	const busySubs = props.runningSubs.join( ',' );
+	const list = useMemo( () => props.items.map( ( item, i ) => <Item key={ i } item={ item } index={ i } act={ act } running={ props.runningSubs } /> ), [ props.items, busySubs ] );
 	const end = useRef<HTMLDivElement>( null );
 	const picker = useRef<HTMLInputElement>( null );
 

@@ -17,6 +17,8 @@ export interface SiteApi {
 	partContent( restBase: string, restId: string ): Promise<string>;
 	/** A real page of the site, signed to show the draft in place of the original. */
 	previewPart( restBase: string, restId: string, slug: string, draftId: number ): Promise<PreviewInfo>;
+	/** A page's preview link, signed to show these drafts of headers, footers or templates in it too. */
+	withParts( previewUrl: string, draftIds: number[] ): Promise<string>;
 	/** Writes the draft's content into the original. Returns where it can be seen. */
 	publishPart( restBase: string, restId: string, slug: string, draftId: number ): Promise<string>;
 	createDraft( title: string ): Promise<PageRow>;
@@ -168,6 +170,16 @@ export class Wp implements SiteApi {
 		const signed = await this.req( `/blicks-design/v1/part-preview/${ draftId }?to=${ encodeURIComponent( to ) }` );
 		const previewUrl = this.onOwnOrigin( String( signed.url ) );
 		return { previewUrl, editUrl: `${ this.site.url }/wp-admin/post.php?post=${ draftId }&action=edit`, draftUrl: previewUrl };
+	}
+
+	async withParts( previewUrl: string, draftIds: number[] ): Promise<string> {
+		const tokens = await Promise.all( draftIds.map( async ( id ) => {
+			const signed = await this.req( `/blicks-design/v1/part-preview/${ id }?to=${ encodeURIComponent( `${ this.site.url }/` ) }` );
+			return new URL( String( signed.url ) ).searchParams.get( 'blicks_design_part' ) ?? '';
+		} ) );
+		const url = new URL( previewUrl );
+		url.searchParams.set( 'blicks_design_part', tokens.filter( Boolean ).join( ',' ) );
+		return url.toString();
 	}
 
 	async publishPart( restBase: string, restId: string, slug: string, draftId: number ): Promise<string> {

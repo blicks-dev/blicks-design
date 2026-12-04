@@ -151,13 +151,49 @@ function wpFor( siteId: string ): { wp: SiteApi; password: string } {
  * Where the session's work can be seen: a signed draft link for a page; for a header, footer or
  * template, a real page of the site, showing the draft copy (or the original, on a live session).
  */
-function previewOf( wp: SiteApi, session: Session ): Promise<PreviewInfo> {
-	if ( ! siteWide( session ) || ! session.restId ) {
+async function previewOf( wp: SiteApi, session: Session ): Promise<PreviewInfo> {
+	if ( ! siteWide( session ) ) {
+		return withSubtasks( wp, session, await wp.preview( session.postId ) );
+	}
+	if ( ! session.restId ) {
 		return wp.preview( session.postId );
 	}
 	return onDraft( session )
 		? wp.previewPart( session.restBase, session.restId, session.slug ?? '', session.postId )
 		: wp.previewSiteWide( session.restBase, session.restId, session.slug ?? '' );
+}
+
+/**
+ * A page's preview, showing the drafts its sub-tasks keep of headers, footers and templates in
+ * place of the live ones: the page and its new header seen together before either is published.
+ * The newest sub-task on each part wins. Shown without them if the site cannot sign them in.
+ */
+/** A header or footer shows on every page; of the templates, only the ones a page can render with. */
+function rendersPage( child: Session ): boolean {
+	const slug = String( child.restId ?? '' ).split( '//' ).pop() ?? '';
+	return 'template-parts' === child.restBase || [ 'page', 'singular', 'index' ].includes( slug ) || slug.startsWith( 'page-' );
+}
+
+async function withSubtasks( wp: SiteApi, session: Session, info: PreviewInfo ): Promise<PreviewInfo> {
+	if ( ! info.previewUrl ) {
+		return info;
+	}
+	const drafts = new Map<string, Session>();
+	for ( const summary of sessions.list() ) { // Newest first.
+		const child = summary.parentId === session.id ? sessions.get( summary.id ) : null;
+		if ( child && onDraft( child ) && child.restId && ! drafts.has( child.restId ) && rendersPage( child ) ) {
+			drafts.set( child.restId, child );
+		}
+	}
+	if ( 0 === drafts.size ) {
+		return info;
+	}
+	try {
+		const parts = [ ...drafts.values() ];
+		return { ...info, previewUrl: await wp.withParts( info.previewUrl, parts.map( ( p ) => p.postId ) ), with: parts.map( ( p ) => p.title ) };
+	} catch {
+		return info;
+	}
 }
 
 /** Whether the site's Blicks lets an agent at template parts or templates. It does not unless the site opted in. */
@@ -622,7 +658,7 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 		return json( res, 200, { settings: settings.get(), providers: await detect( 'fresh' === url.searchParams.get( 'look' ) ) } );
 	}
 	if ( 'GET' === method && '/state' === path ) {
-		return json( res, 200, { sites: [ sandbox.site(), ...sites.list() ], sessions: sessions.list(), sandbox: sandbox.state(), images: imageKeys.state(), cli: specOf( settings.get().provider ).name } );
+		return json( res, 200, { sites: [ sandbox.site(), ...sites.list() ], sessions: sessions.list().map( ( s ) => ( { ...s, running: null !== ( live.get( s.id )?.abort ?? null ) } ) ), sandbox: sandbox.state(), images: imageKeys.state(), cli: specOf( settings.get().provider ).name } );
 	}
 	if ( ( m = path.match( /^\/images\/(pexels|pixabay)$/ ) ) ) {
 		const provider = m[ 1 ] as KeyedProvider;

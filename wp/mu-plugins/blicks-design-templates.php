@@ -9,7 +9,8 @@
  * - The app copies the header, footer or template into a private draft page (marked with
  *   `_blicks_design_part`), and the agent writes only to that copy.
  * - A signed preview link shows a real page of the site with the copy in place of the original,
- *   for that one request. Everyone else still sees the original.
+ *   for that one request. Everyone else still sees the original. Several tokens, comma-separated,
+ *   swap several parts at once: a page's draft preview shows it with its new header and footer.
  * - Publishing in the app writes the copy into the original, once. That leaves a revision.
  *
  * The account still needs to be allowed to edit the theme.
@@ -159,35 +160,39 @@ add_action(
 	}
 );
 
-// A signed preview: every lookup of the original header, footer or template gets the draft's content.
+// A signed preview: every lookup of an original header, footer or template gets its draft's content.
 add_action(
 	'template_redirect',
 	static function (): void {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- the HMAC is the check.
-		$token = isset( $_GET['blicks_design_part'] ) ? sanitize_text_field( wp_unslash( $_GET['blicks_design_part'] ) ) : '';
-		$draft = '' !== $token ? blicks_design_part_check( $token ) : 0;
-		$of    = $draft ? blicks_design_part_of( $draft ) : null;
-		if ( ! $of ) {
+		$given = isset( $_GET['blicks_design_part'] ) ? sanitize_text_field( wp_unslash( $_GET['blicks_design_part'] ) ) : '';
+		$swaps = [];
+		foreach ( array_slice( array_filter( explode( ',', $given ) ), 0, 8 ) as $token ) {
+			$draft = blicks_design_part_check( $token );
+			$of    = $draft ? blicks_design_part_of( $draft ) : null;
+			if ( ! $of ) {
+				continue;
+			}
+			[ $theme, $slug ] = array_pad( explode( '//', (string) $of['id'], 2 ), 2, '' );
+			if ( get_stylesheet() === $theme ) {
+				$swaps[ $of['type'] . '|' . $slug ] = (string) get_post_field( 'post_content', $draft, 'raw' );
+			}
+		}
+		if ( ! $swaps ) {
 			return;
 		}
-		[ $theme, $slug ] = array_pad( explode( '//', (string) $of['id'], 2 ), 2, '' );
-		if ( get_stylesheet() !== $theme ) {
-			return;
-		}
-		$content = (string) get_post_field( 'post_content', $draft, 'raw' );
 		nocache_headers();
 		header( 'X-Robots-Tag: noindex, nofollow' );
 		// Core reads a customised template part, and every template, through a WP_Query by slug.
 		add_filter(
 			'the_posts',
-			static function ( array $posts, WP_Query $query ) use ( $of, $slug, $content ): array {
-				if ( $of['type'] !== $query->get( 'post_type' ) ) {
-					return $posts;
-				}
+			static function ( array $posts, WP_Query $query ) use ( $swaps ): array {
+				$type = (string) $query->get( 'post_type' );
 				foreach ( $posts as $i => $post ) {
-					if ( $post instanceof WP_Post && $slug === $post->post_name ) {
+					$key = $type . '|' . ( $post instanceof WP_Post ? $post->post_name : '' );
+					if ( isset( $swaps[ $key ] ) ) {
 						$swapped               = clone $post; // Not the cached object: only this request sees the draft.
-						$swapped->post_content = $content;
+						$swapped->post_content = $swaps[ $key ];
 						$posts[ $i ]           = $swapped;
 					}
 				}

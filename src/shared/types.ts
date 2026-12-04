@@ -73,7 +73,11 @@ export type Session = {
 	updatedAt: string;
 };
 
-export type SessionSummary = Pick<Session, 'id' | 'siteId' | 'postId' | 'restBase' | 'title' | 'updatedAt' | 'parentId'> & { turns: number };
+export type SessionSummary = Pick<Session, 'id' | 'siteId' | 'postId' | 'restBase' | 'title' | 'updatedAt' | 'parentId'> & {
+	turns: number;
+	/** The agent is at work on it now. */
+	running?: boolean;
+};
 
 /** A header, footer or template rather than a page. WordPress gives it no draft. */
 export const siteWide = ( at: { restBase: string } ): boolean => 'template-parts' === at.restBase || 'templates' === at.restBase;
@@ -139,7 +143,13 @@ export type ImageCredit = {
 	at: string;
 };
 
-export type PreviewInfo = { previewUrl: string | null; editUrl: string; draftUrl: string };
+export type PreviewInfo = {
+	previewUrl: string | null;
+	editUrl: string;
+	draftUrl: string;
+	/** Sub-task drafts the preview shows in place of the live ones: "Header", "Footer". */
+	with?: string[];
+};
 
 /** The coding CLIs the app can run a build with. */
 export type ProviderId = 'claude' | 'codex' | 'gemini' | 'opencode';
