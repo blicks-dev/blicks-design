@@ -7,6 +7,7 @@ import { age } from './Switcher';
 export type { StartInput } from './Starter';
 
 const RECENT = 'blicks-design:recent-open';
+const REMOVED = '';
 
 /**
  * The first screen. The side: Home, the sites (each opens the editor on that site, ready for a
@@ -34,8 +35,14 @@ export function Home( props: {
 	const groups = new Map<string, SessionSummary[]>();
 	for ( const s of props.sessions ) {
 		if ( ! s.parentId || ! ids.has( s.parentId ) ) {
-			groups.set( s.siteId, [ ...( groups.get( s.siteId ) ?? [] ), s ] );
+			const key = names.has( s.siteId ) ? s.siteId : REMOVED; // Every removed site in one group.
+			groups.set( key, [ ...( groups.get( key ) ?? [] ), s ] );
 		}
+	}
+	if ( groups.has( REMOVED ) ) { // Last: nothing there can run.
+		const gone = groups.get( REMOVED ) ?? [];
+		groups.delete( REMOVED );
+		groups.set( REMOVED, gone );
 	}
 	// Closed until opened; remembered in this browser only.
 	const [ recentOpen, setRecentOpen ] = useState( () => {
@@ -63,22 +70,18 @@ export function Home( props: {
 	const row = ( s: SessionSummary, depth: number ): preact.JSX.Element => {
 		const kids = kidsOf( s.id );
 		const open = unfolded.has( s.id );
+		const what = `${ kids.length } sub-task${ 1 === kids.length ? '' : 's' }`;
 		return (
 			<>
-				<div class={ `bd-pop-row bd-home-row${ depth ? ' is-sub' : '' }` } style={ depth ? { '--depth': depth } : undefined }>
-					<button class={ `bd-node bd-home-session${ depth ? ' is-sub' : '' }` } title={ s.title } onClick={ () => props.onOpen( s.id ) }>
-						{ depth > 0 && <Icon name="subdirectory_arrow_right" small /> }
-						<span class="bd-home-title">{ s.title }</span>
+				<div class={ `bd-home-row${ depth ? ' is-sub' : '' }` } style={ depth ? { '--depth': depth } : undefined }>
+					{ kids.length > 0
+						? <button class={ `bd-home-fold${ open ? ' is-open' : '' }` } aria-expanded={ open } aria-label={ `${ open ? 'Hide' : 'Show' } ${ what }` }
+							title={ `${ open ? 'Hide' : 'Show' } ${ what }` } onClick={ () => flip( unfolded, s.id, setUnfolded ) }><Icon name="chevron_right" small /></button>
+						: <span class="bd-home-fold is-empty" aria-hidden="true" /> }
+					<button class="bd-node bd-home-session" title={ s.title } onClick={ () => props.onOpen( s.id ) }>
+						<span class="bd-home-title"><span>{ s.title }</span>{ kids.length > 0 && <span class="bd-home-count" title={ what }>{ kids.length }</span> }</span>
 						<span class="bd-age">{ age( s.updatedAt ) }</span>
 					</button>
-					{ kids.length > 0 && (
-						<button class={ `bd-home-fold${ open ? ' is-open' : '' }` } aria-expanded={ open }
-							aria-label={ `${ open ? 'Hide' : 'Show' } ${ kids.length } sub-task${ 1 === kids.length ? '' : 's' }` }
-							title={ `${ open ? 'Hide' : 'Show' } ${ kids.length } sub-task${ 1 === kids.length ? '' : 's' }` }
-							onClick={ () => flip( unfolded, s.id, setUnfolded ) }>
-							{ kids.length }<Icon name="expand_more" small />
-						</button>
-					) }
 				</div>
 				{ open && kids.map( ( k ) => row( k, depth + 1 ) ) }
 			</>
@@ -98,43 +101,48 @@ export function Home( props: {
 					<button class="bd-node bd-home-add" aria-current="page"><Icon name="home" small /><span>Home</span></button>
 				</div>
 
-				<h3 class="bd-micro bd-home-label">Sites</h3>
-				<div class="bd-home-list">
-					{ props.sites.map( ( s ) => (
-						<div class="bd-pop-row">
-							<button class="bd-node" title={ `Open ${ s.name } in the editor` } onClick={ () => props.onOpenSite( s.id ) }>
-								<span>{ s.name }</span>
-								{ s.builtin && props.sandbox && 'ready' !== props.sandbox.status
-									? <span class={ `bd-badge ${ 'error' === props.sandbox.status ? 'is-err' : 'is-warn' }` } title={ props.sandbox.error }>{ 'error' === props.sandbox.status ? 'Failed' : 'Starting' }</span>
-									: <span class="bd-age">{ counts.get( s.id ) || '' }</span> }
-							</button>
-							{ ! s.builtin && <button class="bd-btn is-quiet is-icon is-sm" aria-label={ `Remove ${ s.name }` } title="Remove this site" onClick={ () => props.onRemoveSite( s ) }><Icon name="delete" small /></button> }
-						</div>
-					) ) }
-					<button class="bd-node bd-home-add" onClick={ props.onAddSite }><Icon name="add" small /><span>Add a site</span></button>
-				</div>
+				<section class="bd-home-sec" aria-label="Sites">
+					<h3 class="bd-home-head"><span class="bd-micro">Sites</span></h3>
+					<div class="bd-home-list">
+						{ props.sites.map( ( s ) => (
+							<div class="bd-pop-row">
+								<button class="bd-node" title={ `Open ${ s.name } in the editor` } onClick={ () => props.onOpenSite( s.id ) }>
+									<span>{ s.name }</span>
+									{ s.builtin && props.sandbox && 'ready' !== props.sandbox.status
+										? <span class={ `bd-badge ${ 'error' === props.sandbox.status ? 'is-err' : 'is-warn' }` } title={ props.sandbox.error }>{ 'error' === props.sandbox.status ? 'Failed' : 'Starting' }</span>
+										: <span class="bd-age">{ counts.get( s.id ) || '' }</span> }
+								</button>
+								{ ! s.builtin && <button class="bd-btn is-quiet is-icon is-sm" aria-label={ `Remove ${ s.name }` } title="Remove this site" onClick={ () => props.onRemoveSite( s ) }><Icon name="delete" small /></button> }
+							</div>
+						) ) }
+						<button class="bd-node bd-home-add" onClick={ props.onAddSite }><Icon name="add" small /><span>Add a site</span></button>
+					</div>
+				</section>
 
-				<button class={ `bd-home-label bd-home-toggle${ recentOpen ? ' is-open' : '' }` } aria-expanded={ recentOpen } onClick={ () => showRecent( ! recentOpen ) }>
-					<span class="bd-micro">Recent chats</span><Icon name="expand_more" small />
-				</button>
-				{ recentOpen && <div class="bd-home-list is-grow">
-					{ [ ...groups ].map( ( [ siteId, chats ] ) => {
-						const all = allOf.has( siteId );
-						return (
-							<section class="bd-home-group" aria-label={ names.get( siteId ) ?? 'Removed site' }>
-								<h3 class="bd-micro bd-home-label">{ names.get( siteId ) ?? 'Removed site' }</h3>
-								{ ( all ? chats : chats.slice( 0, 6 ) ).map( ( s ) => row( s, 0 ) ) }
-								{ chats.length > 6 && (
-									<button class="bd-link bd-home-more" onClick={ () => flip( allOf, siteId, setAllOf ) }>
-										{ all ? 'Show fewer' : `Show all ${ chats.length }` }
-									</button>
-								) }
-							</section>
-						);
-					} ) }
-					{ 0 === groups.size && <p class="bd-note bd-home-empty">Nothing yet. What you build shows here.</p> }
-				</div> }
-				{ ! recentOpen && <div class="is-grow bd-home-spacer" /> }
+				<section class={ `bd-home-sec bd-home-recent${ recentOpen ? ' is-open' : '' }` } aria-label="Recent chats">
+					<button class="bd-home-head is-toggle" aria-expanded={ recentOpen } onClick={ () => showRecent( ! recentOpen ) }>
+						<span class="bd-micro">Recent chats</span>
+						<Icon name="chevron_right" small />
+					</button>
+					{ recentOpen && <div class="bd-home-scroll">
+						{ [ ...groups ].map( ( [ siteId, chats ] ) => {
+							const all = allOf.has( siteId );
+							const name = REMOVED === siteId ? 'Removed sites' : names.get( siteId ) ?? '';
+							return (
+								<div class={ `bd-home-group${ REMOVED === siteId ? ' is-gone' : '' }` } role="group" aria-label={ name }>
+									<h4 class="bd-home-site"><Icon name={ REMOVED === siteId ? 'delete' : 'public' } small /><span>{ name }</span></h4>
+									{ ( all ? chats : chats.slice( 0, 6 ) ).map( ( s ) => row( s, 0 ) ) }
+									{ chats.length > 6 && (
+										<button class="bd-link bd-home-more" onClick={ () => flip( allOf, siteId, setAllOf ) }>
+											{ all ? 'Show fewer' : `Show all ${ chats.length }` }
+										</button>
+									) }
+								</div>
+							);
+						} ) }
+						{ 0 === groups.size && <p class="bd-note bd-home-empty">Nothing yet. What you build shows here.</p> }
+					</div> }
+				</section>
 
 				<button class="bd-node bd-home-foot" onClick={ props.onSettings } title="The CLI and model that build, your instructions for every chat, and image sources">
 					<span class="bd-home-foot-name"><Icon name="settings" small />Settings</span>
