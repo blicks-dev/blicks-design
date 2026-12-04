@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ChatItem, PageRef } from '../shared/types';
 import { prepare } from './attach';
 import { isSlice, uniqueName } from './slices';
@@ -70,6 +70,9 @@ export function Chat( props: {
 		}
 		return next;
 	} );
+	// Built once per change to the list: a streamed word or the timer's tick then leaves every
+	// message, and its Markdown, alone.
+	const list = useMemo( () => props.items.map( ( item, i ) => <Item key={ i } item={ item } /> ), [ props.items ] );
 	const end = useRef<HTMLDivElement>( null );
 	const picker = useRef<HTMLInputElement>( null );
 
@@ -119,7 +122,7 @@ export function Chat( props: {
 				{ 0 === props.items.length && ! props.streaming && (
 					<p class="bd-empty">Describe the page you want, or paste or drop a screenshot or mock-up to build from.</p>
 				) }
-				{ props.items.map( ( item ) => <Item item={ item } /> ) }
+				{ list }
 				{ props.streaming && <div class="bd-msg is-assistant"><Markdown source={ props.streaming } /></div> }
 				{ props.running && (
 					<div class="bd-working" role="status">

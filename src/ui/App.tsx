@@ -6,14 +6,20 @@ import { Icon } from './icons';
 import { Switcher } from './Switcher';
 import { clampWidth, DEFAULT_WIDTH, MIN_WIDTH } from './width';
 import { Preview } from './Preview';
-import { AddSite, ConfirmPublish, CreditsDialog, ImageSourcesDialog, SendToSite } from './Dialogs';
+import { AddSite, ConfirmPublish, CreditsDialog, SendToSite } from './Dialogs';
 import { Home } from './Home';
+import { Starter, type StartFn } from './Starter';
 import { SettingsScreen, type SettingsTab } from './Settings';
 
 /** The open session lives in the address, so a reload keeps it and a fresh start shows Home. */
 const hashId = () => /^#s=([\w-]+)$/.exec( location.hash )?.[ 1 ] ?? '';
-const hashSettings = (): SettingsTab | null => ( /^#settings(?:\/(providers|instructions))?$/.exec( location.hash ) ? ( /instructions$/.test( location.hash ) ? 'instructions' : 'providers' ) : null );
+const hashDraft = () => /^#new=([\w-]+)$/.exec( location.hash )?.[ 1 ] ?? '';
+const hashSettings = (): SettingsTab | null => {
+	const m = /^#settings(?:\/(providers|instructions|images))?$/.exec( location.hash );
+	return m ? ( m[ 1 ] as SettingsTab | undefined ) ?? 'providers' : null;
+};
 const FOLDED = 'blicks-design:chat-folded';
+const links = new Map<string, { info: PreviewInfo; at: number }>();
 const WIDTH = 'blicks-design:chat-width';
 
 export function App() {
@@ -29,7 +35,11 @@ export function App() {
 	const [ info, setInfo ] = useState<PreviewInfo | null>( null );
 	const [ previewError, setPreviewError ] = useState( '' );
 	const [ nonce, setNonce ] = useState( 0 );
-	const [ dialog, setDialog ] = useState<'' | 'site' | 'publish' | 'send' | 'images' | 'credits'>( '' );
+	const [ dialog, setDialog ] = useState<'' | 'site' | 'publish' | 'send' | 'credits'>( '' );
+	/** A site the editor is open on for a new conversation, before there is a session. */
+	const [ draft, setDraft ] = useState( hashDraft );
+	/** The session being opened: the editor stays on screen while its first event is on the way. */
+	const [ openId, setOpenId ] = useState( hashId );
 	const [ images, setImages ] = useState<ImageSources | null>( null );
 	const [ cli, setCli ] = useState( '' );
 	const [ settingsTab, setSettingsTab ] = useState<SettingsTab | null>( hashSettings );
@@ -96,12 +106,18 @@ export function App() {
 		return state;
 	}, [] );
 
-	/** A fresh signed URL, then a reload. The token is short-lived, so it is re-minted every time. */
-	const loadPreview = useCallback( async ( id: string ) => {
+	/**
+	 * A signed URL, then a reload. Links last 15 minutes, so one minted in the last five is used
+	 * again: opening a session then shows the page without waiting a second for the site.
+	 */
+	const loadPreview = useCallback( async ( id: string, fresh = false ) => {
 		try {
 			// The photos on the page change when the page does.
 			void api.credits( id ).then( ( r ) => setCredits( r.credits ) ).catch( () => {} );
-			setInfo( await api.preview( id ) );
+			const kept = links.get( id );
+			const next = ! fresh && kept && Date.now() - kept.at < 5 * 60_000 ? kept.info : await api.preview( id );
+			links.set( id, { info: next, at: kept?.info === next ? kept.at : Date.now() } );
+			setInfo( next );
 			setPreviewError( '' );
 			setNonce( ( n ) => n + 1 );
 		} catch ( err ) {
@@ -119,6 +135,9 @@ export function App() {
 
 	const open = useCallback( ( id: string ) => {
 		close.current();
+		setOpenId( id );
+		setDraft( '' );
+		setSettingsTab( null );
 		setSession( null );
 		setItems( [] );
 		setTurns( [] );
@@ -187,12 +206,20 @@ export function App() {
 	}, [ loadPreview, refresh, showVariants ] );
 
 	useEffect( () => {
+		// A session in the address is opened at once, not after the list arrives.
+		const asked = hashId();
+		if ( asked ) {
+			open( asked );
+		} else if ( hashDraft() ) {
+			setSiteId( hashDraft() );
+		}
 		void refresh().then( ( state ) => {
-			const found = state.sessions.find( ( s ) => s.id === hashId() );
-			if ( found ) {
-				open( found.id );
-			} else {
-				setSiteId( state.sites[ 0 ]?.id ?? '' );
+			if ( asked && ! state.sessions.some( ( s ) => s.id === asked ) ) {
+				home();
+			}
+			if ( ! asked && ! state.sites.some( ( s ) => s.id === hashDraft() ) ) {
+				setDraft( '' );
+				setSiteId( ( had ) => state.sites.some( ( s ) => s.id === had ) ? had : state.sites[ 0 ]?.id ?? '' );
 			}
 		} );
 		return () => close.current();
@@ -231,9 +258,40 @@ export function App() {
 		close.current();
 		close.current = () => {};
 		setSession( null );
+		setOpenId( '' );
+		setDraft( '' );
 		setRunning( false );
 		setSettingsTab( null );
 		history.replaceState( null, '', location.pathname );
+	};
+
+	/** The editor on a site, the chat asking what to do: a new conversation, not yet a session. */
+	const newChat = ( id: string ) => {
+		close.current();
+		close.current = () => {};
+		setSession( null );
+		setOpenId( '' );
+		setRunning( false );
+		setStreaming( '' );
+		setItems( [] );
+		setTurns( [] );
+		setInfo( null );
+		setRefs( [] );
+		setVariants( null );
+		setEdits( [] );
+		setCredits( [] );
+		setSettingsTab( null );
+		setSiteId( id );
+		setDraft( id );
+		history.replaceState( null, '', `#new=${ id }` );
+	};
+
+	/** Starting from Home or from a new conversation: the session opens at once, the list catches up. */
+	const start: StartFn = async ( on, input, text, files ) => {
+		const created = await api.createSession( { siteId: on.id, ...input } );
+		open( created.session.id );
+		void refresh();
+		await api.send( created.session.id, text, files ).catch( ( err ) => setNotice( ( err as Error ).message ) );
 	};
 
 	const showSettings = ( tab: SettingsTab ) => {
@@ -241,15 +299,16 @@ export function App() {
 		history.replaceState( null, '', 'providers' === tab ? '#settings' : `#settings/${ tab }` );
 	};
 
-	/** Choosing a site in a session opens its latest session, or Home with that site picked. */
+	/** Choosing a site in the editor opens its latest session, or a new conversation on it. */
 	const pickSite = ( id: string ) => {
 		setSiteId( id );
-		if ( session?.siteId === id ) {
+		if ( session?.siteId === id || draft === id ) {
 			return;
 		}
 		const latest = list.find( ( s ) => s.siteId === id );
-		latest ? open( latest.id ) : home();
+		latest ? open( latest.id ) : newChat( id );
 	};
+	const editing = Boolean( session || openId || draft );
 
 	return (
 		<div class="bd">
@@ -259,26 +318,25 @@ export function App() {
 					<button class="bd-btn is-quiet is-icon is-sm" aria-label="Dismiss" onClick={ () => setNotice( '' ) }><Icon name="close" small /></button>
 				</div>
 			) : <div /> }
-			{ settingsTab && ! session ? (
-				<SettingsScreen tab={ settingsTab } onTab={ showSettings } onBack={ home }
+			{ settingsTab ? (
+				<SettingsScreen tab={ settingsTab } onTab={ showSettings } onBack={ home } images={ images } onImages={ setImages }
 					onChange={ () => void api.state().then( ( s ) => setCli( s.cli ) ).catch( () => {} ) } />
-			) : ! session ? (
-				<Home sites={ sites } sessions={ list } sandbox={ sandbox } siteId={ siteId } images={ images } onImageSources={ () => setDialog( 'images' ) } cli={ cli } onSettings={ () => showSettings( 'providers' ) }
-					onPickSite={ setSiteId } onAddSite={ () => setDialog( 'site' ) } onRemoveSite={ ( s ) => void removeSite( s ) }
-					onOpen={ open }
-					onStart={ async ( on, input, text, files ) => {
-						const created = await api.createSession( { siteId: on.id, ...input } );
-						await refresh();
-						open( created.session.id );
-						await api.send( created.session.id, text, files ).catch( ( err ) => setNotice( ( err as Error ).message ) );
-					} } />
+			) : ! editing ? (
+				<Home sites={ sites } sessions={ list } sandbox={ sandbox } siteId={ siteId } cli={ cli } onSettings={ () => showSettings( 'providers' ) }
+					onPickSite={ setSiteId } onOpenSite={ newChat } onAddSite={ () => setDialog( 'site' ) } onRemoveSite={ ( s ) => void removeSite( s ) }
+					onOpen={ open } onStart={ start } />
 			) : (
 			<div class={ `bd-body${ collapsed ? ' is-wide' : '' }${ dragging ? ' is-dragging' : '' }` } style={ { '--side': `${ sideWidth }px` } }>
 				{ ! collapsed && (
 					<aside class="bd-panel bd-side" aria-label="Chat">
 						<Switcher sites={ sites } site={ site } sessions={ list } current={ session?.id ?? '' } sandbox={ sandbox }
 							onPickSite={ pickSite } onAddSite={ () => setDialog( 'site' ) } onRemoveSite={ ( s ) => void removeSite( s ) }
-							onOpen={ open } onNew={ home } onCollapse={ () => fold( true ) } />
+							onOpen={ open } onHome={ home } onNew={ () => site && newChat( site.id ) } onCollapse={ () => fold( true ) } />
+						{ ! session && draft && (
+							<Starter key={ draft } layout="chat" sites={ sites } siteId={ draft } sandbox={ sandbox }
+								onPickSite={ pickSite } onAddSite={ () => setDialog( 'site' ) } onStart={ start } />
+						) }
+						{ ! session && ! draft && <div class="bd-chat"><p class="bd-empty">Opening…</p></div> }
 						{ session && (
 							<Chat items={ items } streaming={ streaming } running={ running } startedAt={ startedAt }
 								refs={ refs } onRemoveRef={ ( id ) => setRefs( refs.filter( ( r ) => r.id !== id ) ) }
@@ -324,6 +382,12 @@ export function App() {
 								}
 							} } />
 					</aside>
+				) }
+				{ ! session && (
+					<section class="bd-panel bd-preview bd-preview-wait" aria-label="Preview">
+						{ collapsed && <div class="bd-bar"><button class="bd-btn is-quiet is-icon" aria-label="Show the chat" title="Show the chat" onClick={ () => fold( false ) }><Icon name="left_panel_open" /></button></div> }
+						<p class="bd-variant-note">{ draft ? 'The page shows here as soon as the agent starts on it.' : 'Opening…' }</p>
+					</section>
 				) }
 				{ session && (
 					<Preview info={ info } error={ previewError } nonce={ nonce } turns={ turns } busy={ running } title={ session.title }
@@ -372,7 +436,7 @@ export function App() {
 						} }
 						onDiscard={ () => void api.discardVariants( session.id ).catch( ( err ) => setNotice( ( err as Error ).message ) ) }
 						onPick={ ( ref ) => setRefs( ( prev ) => [ ...prev.filter( ( r ) => r.id !== ref.id ), ref ].slice( -8 ) ) }
-						onReload={ () => void loadPreview( session.id ) }
+						onReload={ () => void loadPreview( session.id, true ) }
 						onUndo={ ( turn ) => void api.undo( session.id, turn ).catch( ( err ) => setNotice( ( err as Error ).message ) ) } />
 				) }
 			</div>
@@ -383,7 +447,6 @@ export function App() {
 					void refresh().then( () => pickSite( added.id ) );
 				} } />
 			) }
-			{ 'images' === dialog && images && <ImageSourcesDialog images={ images } onChange={ setImages } onClose={ () => setDialog( '' ) } /> }
 			{ 'credits' === dialog && <CreditsDialog credits={ credits } onClose={ () => setDialog( '' ) } /> }
 			{ 'send' === dialog && session && (
 				<SendToSite title={ session.title } sites={ sites.filter( ( s ) => s.id !== session.siteId && 'connect' !== s.kind ) } onClose={ () => setDialog( '' ) } onSend={ async ( input ) => {

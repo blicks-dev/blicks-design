@@ -1,0 +1,218 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { PageRow, SandboxState, Site } from '../shared/types';
+import { api } from './api';
+import { prepare } from './attach';
+import { Icon } from './icons';
+import { titleFrom } from './title';
+
+const MOD = /Mac|iPhone|iPad/.test( navigator.platform ) ? '⌘' : 'Ctrl';
+
+/** Prompts to start from. Each fills the box; nothing is sent until asked. */
+const STARTERS: { label: string; text: string }[] = [
+	{ label: 'Landing page', text: 'A landing page for ' },
+	{ label: 'About page', text: 'An about page that tells the story of ' },
+	{ label: 'Pricing page', text: 'A pricing page with three plans for ' },
+	{ label: 'Contact page', text: 'A contact page with a short intro, a form and the opening hours for ' },
+];
+
+export type StartInput = { postId?: number; title: string; restBase?: string; restId?: string };
+export type StartFn = ( site: Site, input: StartInput, text: string, files: { name: string; data: string }[] ) => Promise<void>;
+
+const key = ( p: PageRow ) => p.restId ? `${ p.restBase }:${ p.restId }` : String( p.id );
+
+/** What each site has to build on, kept for the app's lifetime so switching back is instant. */
+const known = new Map<string, PageRow[]>();
+
+/**
+ * Starting a conversation: what to build, on which site, and on what. Sending creates the
+ * session and passes the message on in one go. Used on Home (`page`) and in the editor's chat
+ * column when a new conversation is opened there (`chat`).
+ */
+export function Starter( props: {
+	layout: 'page' | 'chat';
+	sites: Site[];
+	siteId: string;
+	sandbox: SandboxState | null;
+	onPickSite: ( id: string ) => void;
+	onAddSite: () => void;
+	onStart: StartFn;
+} ) {
+	const [ text, setText ] = useState( '' );
+	const [ files, setFiles ] = useState<File[]>( [] );
+	const site = props.sites.find( ( s ) => s.id === props.siteId ) ?? props.sites[ 0 ] ?? null;
+	const [ pages, setPages ] = useState<PageRow[] | null>( () => ( site && known.get( site.id ) ) ?? null );
+	const [ target, setTarget ] = useState( 'new' );
+	const [ busy, setBusy ] = useState( false );
+	const [ error, setError ] = useState( '' );
+	const box = useRef<HTMLTextAreaElement>( null );
+	const picker = useRef<HTMLInputElement>( null );
+
+	const waiting = !! site?.builtin && 'ready' !== props.sandbox?.status;
+
+	// What the site has to build on. Shown from memory at once, then brought up to date.
+	useEffect( () => {
+		setTarget( 'new' );
+		setPages( ( site && known.get( site.id ) ) ?? null );
+		if ( ! site || waiting ) {
+			return;
+		}
+		let live = true;
+		api.pages( site.id ).then( ( r ) => {
+			known.set( site.id, r.pages );
+			live && setPages( r.pages );
+		} ).catch( () => live && setPages( ( had ) => had ?? [] ) );
+		return () => {
+			live = false;
+		};
+	}, [ site?.id, waiting ] );
+
+	useEffect( () => box.current?.focus(), [ site?.id ] );
+
+	const of = ( restBase: string ) => pages?.filter( ( p ) => p.restBase === restBase ) ?? [];
+	const picked = pages?.find( ( p ) => key( p ) === target ) ?? null;
+	const sitewide = !! picked && 'pages' !== picked.restBase;
+
+	const start = async () => {
+		if ( ! site || ! text.trim() || busy ) {
+			return;
+		}
+		if ( waiting ) {
+			setError( 'error' === props.sandbox?.status ? props.sandbox.error : 'The sandbox is still starting. Try again in a moment.' );
+			return;
+		}
+		setBusy( true );
+		setError( '' );
+		try {
+			const input: StartInput = ! picked ? { title: titleFrom( text ) }
+				: picked.restId ? { title: picked.title, restBase: picked.restBase, restId: picked.restId }
+				: { postId: picked.id, title: picked.title };
+			await props.onStart( site, input, text.trim(), ( await Promise.all( files.map( prepare ) ) ).flat() );
+		} catch ( err ) {
+			setError( ( err as Error ).message );
+			setBusy( false );
+		}
+	};
+
+	const attach = ( added: File[] ) => setFiles( ( had ) => [ ...had, ...added ].slice( 0, 8 ) );
+	const chat = 'chat' === props.layout;
+
+	const composer = (
+		<div class={ `bd-composer${ chat ? '' : ' bd-home-box' }` }
+			onDragOver={ ( e ) => e.preventDefault() }
+			onDrop={ ( e ) => {
+				e.preventDefault();
+				attach( Array.from( e.dataTransfer?.files ?? [] ) );
+			} }>
+			{ files.length > 0 && (
+				<div class="bd-composer-files">
+					{ files.map( ( f, i ) => (
+						<button class="bd-badge is-quiet" title="Remove this file" onClick={ () => setFiles( files.filter( ( _, j ) => j !== i ) ) }>
+							{ f.name }<Icon name="close" />
+						</button>
+					) ) }
+				</div>
+			) }
+			<textarea ref={ box } value={ text } aria-label="What to build"
+				placeholder={ picked ? `What should change on ${ picked.title }?` : chat ? 'Describe the page, or paste a screenshot…' : 'A landing page for a small coffee roaster, warm and simple…' }
+				onInput={ ( e ) => setText( ( e.target as HTMLTextAreaElement ).value ) }
+				onPaste={ ( e ) => {
+					const pasted = Array.from( e.clipboardData?.files ?? [] );
+					if ( pasted.length ) {
+						e.preventDefault();
+						attach( pasted );
+					}
+				} }
+				onKeyDown={ ( e ) => {
+					if ( 'Enter' === e.key && ( e.metaKey || e.ctrlKey ) ) {
+						e.preventDefault();
+						void start();
+					}
+				} } />
+			{ error && <p class="bd-error">{ error }</p> }
+			<div class="bd-composer-row">
+				<input ref={ picker } type="file" accept="image/*,.html,.json,.css,.md,.txt" multiple hidden
+					onChange={ ( e ) => {
+						const input = e.target as HTMLInputElement;
+						attach( Array.from( input.files ?? [] ) );
+						input.value = '';
+					} } />
+				<button class="bd-btn is-quiet is-icon" aria-label="Attach a file" title="Attach a file. You can also paste or drop a screenshot." onClick={ () => picker.current?.click() }>
+					<Icon name="attach_file" />
+				</button>
+				<span class="bd-grow" />
+				<span class="bd-caption">{ busy ? 'Starting…' : `${ MOD } Enter to send` }</span>
+				<button class="bd-btn is-primary is-icon" aria-label="Start" title="Start" disabled={ ! text.trim() || ! site || busy } onClick={ () => void start() }>
+					<Icon name={ busy ? 'progress_activity' : 'arrow_upward' } spin={ busy } />
+				</button>
+			</div>
+		</div>
+	);
+
+	const where = (
+		<>
+			<div class="bd-home-where">
+				{ ! chat && (
+					<label class="bd-home-pick">
+						<Icon name="language" small />
+						<span class="bd-sr">Site</span>
+						<select class="bd-fld" value={ site?.id ?? '' } onChange={ ( e ) => {
+							const id = ( e.target as HTMLSelectElement ).value;
+							'+' === id ? props.onAddSite() : props.onPickSite( id );
+						} }>
+							{ props.sites.map( ( s ) => <option value={ s.id }>{ s.name }</option> ) }
+							<option value="+">Add a site…</option>
+						</select>
+					</label>
+				) }
+				<label class="bd-home-pick">
+					<Icon name="draft" small />
+					<span class="bd-sr">Build on</span>
+					<select class="bd-fld" value={ target } disabled={ null === pages } onChange={ ( e ) => setTarget( ( e.target as HTMLSelectElement ).value ) }>
+						<option value="new">{ null === pages ? ( waiting ? 'New page (sandbox starting)' : 'New page (loading…)' ) : 'New page' }</option>
+						{ of( 'pages' ).length > 0 && <optgroup label="Pages">{ of( 'pages' ).map( ( p ) => <option value={ key( p ) }>{ p.title } ({ p.status })</option> ) }</optgroup> }
+						{ of( 'template-parts' ).length > 0 && <optgroup label="Headers and footers">{ of( 'template-parts' ).map( ( p ) => <option value={ key( p ) }>{ p.title }</option> ) }</optgroup> }
+						{ of( 'templates' ).length > 0 && <optgroup label="Templates">{ of( 'templates' ).map( ( p ) => <option value={ key( p ) }>{ p.title }</option> ) }</optgroup> }
+					</select>
+				</label>
+			</div>
+			{ sitewide && <p class="bd-home-warn"><Icon name="warning" small />A { 'templates' === picked!.restBase ? 'template' : 'header or footer' } has no draft: each write shows on { site?.builtin ? 'the sandbox' : site?.name } at once. Every write can be undone.</p> }
+		</>
+	);
+
+	const starters = ! picked && (
+		<div class="bd-home-starters" role="group" aria-label="Start from">
+			{ STARTERS.map( ( s ) => (
+				<button class="bd-btn is-sm bd-home-starter" onClick={ () => {
+					setText( s.text );
+					requestAnimationFrame( () => {
+						box.current?.focus();
+						box.current?.setSelectionRange( s.text.length, s.text.length );
+					} );
+				} }>{ s.label }</button>
+			) ) }
+		</div>
+	);
+
+	if ( chat ) {
+		return (
+			<div class="bd-chat bd-new">
+				<div class="bd-msgs bd-new-body">
+					<div class="bd-new-intro">
+						<h2>What do you want to do?</h2>
+						<p>Describe a new page for { site?.name ?? 'this site' }, or pick one to change. It is built on a draft; nothing is public until you publish.</p>
+					</div>
+					{ where }
+					{ starters }
+				</div>
+				{ composer }
+			</div>
+		);
+	}
+	return (
+		<>
+			{ composer }
+			{ where }
+			{ starters }
+		</>
+	);
+}

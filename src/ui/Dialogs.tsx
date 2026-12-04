@@ -212,7 +212,8 @@ const SOURCES: { provider: KeyedProvider; name: string; keyUrl: string }[] = [
 ];
 
 /** Where photos come from: one free API key per service, kept in the Keychain. */
-export function ImageSourcesDialog( props: { images: ImageSources; onChange: ( images: ImageSources ) => void; onClose: () => void } ) {
+/** Where the agent gets photos, and the keys for the services that need one. Shown in Settings. */
+export function ImageSourcesPanel( props: { images: ImageSources; onChange: ( images: ImageSources ) => void } ) {
 	const [ keys, setKeys ] = useState<Record<string, string>>( {} );
 	const [ busy, setBusy ] = useState( '' );
 	const [ error, setError ] = useState( '' );
@@ -228,9 +229,7 @@ export function ImageSourcesDialog( props: { images: ImageSources; onChange: ( i
 		setBusy( '' );
 	};
 	return (
-		<Dialog title="Image sources" onClose={ props.onClose }>
 			<div class="bd-dialog-body">
-				<p>The agent finds free photos for a build, copies the ones it uses into the site's media library, and keeps each photographer's credit.</p>
 				<div class="bd-source">
 					<div class="bd-source-head">
 						<b>Openverse</b>
@@ -263,7 +262,6 @@ export function ImageSourcesDialog( props: { images: ImageSources; onChange: ( i
 				{ error && <p class="bd-error">{ error }</p> }
 				<p class="bd-note">A key is checked with one search, then kept in the macOS Keychain. It is sent only to the service it belongs to.</p>
 			</div>
-		</Dialog>
 	);
 }
 

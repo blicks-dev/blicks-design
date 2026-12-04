@@ -98,13 +98,31 @@ export function versionIn( text: string ): string {
 }
 
 let cached: { at: number; list: ProviderInfo[] } | null = null;
+let looking: Promise<ProviderInfo[]> | null = null;
 const paths = new Map<ProviderId, string>();
 
-/** Every CLI the app can drive: whether it is on this machine, where, and which version. */
-export async function detect( fresh = false ): Promise<ProviderInfo[]> {
-	if ( cached && ! fresh && Date.now() - cached.at < 60_000 ) {
-		return cached.list;
+/**
+ * Every CLI the app can drive: whether it is on this machine, where, and which version. Looking
+ * takes seconds (a login shell, then each CLI's `--version`), so what was found last is answered
+ * at once and looked up again behind it once it is a minute old. `fresh` waits for a new look.
+ */
+export function detect( fresh = false ): Promise<ProviderInfo[]> {
+	if ( cached && ! fresh ) {
+		if ( Date.now() - cached.at > 60_000 ) {
+			void look();
+		}
+		return Promise.resolve( cached.list );
 	}
+	return look();
+}
+
+function look(): Promise<ProviderInfo[]> {
+	return ( looking ??= lookNow().finally( () => {
+		looking = null;
+	} ) );
+}
+
+async function lookNow(): Promise<ProviderInfo[]> {
 	const found = await locate( PROVIDERS.map( ( p ) => p.bin ) );
 	const list = await Promise.all( PROVIDERS.map( async ( p ): Promise<ProviderInfo> => {
 		const path = found[ p.bin ] ?? '';

@@ -223,6 +223,8 @@ function apply( session: Session, prompt: string, state: { wrote: boolean; conte
 }
 
 const settings = new SettingsStore();
+// Finding the CLIs takes seconds; do it now so Settings opens at once.
+void detect().catch( () => undefined );
 
 /** The rules, and the site's catalog when there is one. */
 const rulesFor = ( site: Site, catalog: string | null | undefined ) => [

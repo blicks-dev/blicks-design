@@ -1,21 +1,23 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { AppSettings, ProviderId, ProviderInfo } from '../shared/types';
-import { api } from './api';
+import { api, type ImageSources } from './api';
+import { ImageSourcesPanel } from './Dialogs';
 import { Icon, Logo } from './icons';
 
 const INSTRUCTIONS_MAX = 8000;
-export type SettingsTab = 'providers' | 'instructions';
+export type SettingsTab = 'providers' | 'instructions' | 'images';
 
-const TABS: { id: SettingsTab; label: string; icon: 'terminal' | 'edit_square'; lead: string }[] = [
+const TABS: { id: SettingsTab; label: string; icon: 'terminal' | 'edit_square' | 'image'; lead: string }[] = [
 	{ id: 'providers', label: 'Models and providers', icon: 'terminal', lead: 'The coding CLI that builds your pages, and the model it uses. Each one uses its own sign-in and its own plan; the app only starts it.' },
 	{ id: 'instructions', label: 'Instructions', icon: 'edit_square', lead: 'Rules the agent follows in every chat, on every site: your tone of voice, spelling, things to always or never do.' },
+	{ id: 'images', label: 'Image sources', icon: 'image', lead: 'Where the agent finds free photos for a build. It copies the ones it uses into the site\'s media library and keeps each photographer\'s credit.' },
 ];
 
 /**
  * The app's settings, as a screen of its own: which coding CLI builds and with which model, and
  * the instructions that go with every message. Model and CLI choices save as they are made.
  */
-export function SettingsScreen( props: { tab: SettingsTab; onTab: ( tab: SettingsTab ) => void; onBack: () => void; onChange: ( settings: AppSettings ) => void } ) {
+export function SettingsScreen( props: { tab: SettingsTab; onTab: ( tab: SettingsTab ) => void; onBack: () => void; onChange: ( settings: AppSettings ) => void; images: ImageSources | null; onImages: ( images: ImageSources ) => void } ) {
 	const tab = props.tab;
 	const current = TABS.find( ( t ) => t.id === tab ) ?? TABS[ 0 ];
 	const [ settings, setSettings ] = useState<AppSettings | null>( null );
@@ -88,7 +90,7 @@ export function SettingsScreen( props: { tab: SettingsTab; onTab: ( tab: Setting
 				<p>{ current.lead }</p>
 			</header>
 
-			{ ! settings && ! error && <p class="bd-note">Looking for the CLIs on this Mac…</p> }
+			{ ! settings && ! error && 'images' !== tab && <p class="bd-note">Looking for the CLIs on this Mac…</p> }
 
 			{ settings && 'providers' === tab && (
 				<div class="bd-dialog-body" role="tabpanel">
@@ -154,6 +156,8 @@ export function SettingsScreen( props: { tab: SettingsTab; onTab: ( tab: Setting
 					</div>
 				</form>
 			) }
+
+			{ 'images' === tab && props.images && <ImageSourcesPanel images={ props.images } onChange={ props.onImages } /> }
 
 			{ error && <p class="bd-error">{ error }</p> }
 			</div>
