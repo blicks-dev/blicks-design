@@ -62,7 +62,8 @@ page gets real photos unless the author says otherwise.
 - **Credits are kept for you.** Each photo's photographer and source go into `credits.json` in
   your working folder. Do not write credits into the page unless asked. End your summary with how
   many photos you added.
-- **If a search finds nothing that fits,** try once more with plainer words, then leave that slot
+- **If a search finds nothing that fits,** try once more with two or three plain words ("cafe
+  interior", not "cozy small cafe interior at dusk"), then leave that slot
   empty and say so. Photos marked Openverse come from a smaller, public-domain collection; when
   the choice was thin, tell the author that a free Pexels or Pixabay key under "Image sources" on
   the app's Home screen gives a wider one.

@@ -1,4 +1,5 @@
 import { lookup } from 'node:dns/promises';
+import { loadImages } from './settle';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { join } from 'node:path';
@@ -111,6 +112,7 @@ export async function viewPage( input: ViewInput ): Promise<ViewResult> {
 			}
 			return null;
 		} );
+		await loadImages( page );
 		const height = await page.evaluate( () => document.documentElement.scrollHeight );
 		const shot = await page.screenshot( { type: 'jpeg', quality: 70, fullPage: true, clip: { x: 0, y: 0, width, height: Math.min( height, MAX_HEIGHT ) } } );
 		mkdirSync( input.shotsDir, { recursive: true } );

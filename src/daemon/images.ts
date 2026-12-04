@@ -206,8 +206,21 @@ async function searchOne( provider: ImageProvider, key: string, query: string, c
 		if ( orientation ) {
 			q.set( 'aspect_ratio', 'landscape' === orientation ? 'wide' : 'portrait' === orientation ? 'tall' : 'square' );
 		}
-		const data = await getJson( fetcher, `${ OPENVERSE }/images/?${ q }`, { 'User-Agent': AGENT }, 'Openverse' );
-		return ( Array.isArray( data?.results ) ? data.results : [] ).map( fromOpenverse ).filter( Boolean ) as Photo[];
+		const ask = async ( words: string ) => {
+			q.set( 'q', words );
+			const data = await getJson( fetcher, `${ OPENVERSE }/images/?${ q }`, { 'User-Agent': AGENT }, 'Openverse' );
+			return ( Array.isArray( data?.results ) ? data.results : [] ).map( fromOpenverse ).filter( Boolean ) as Photo[];
+		};
+		// Openverse wants every word to match, so a long description finds nothing. Try it as
+		// written, then without what follows a comma (the mood), then as its first three words.
+		const tries = [ ...new Set( [ query, query.split( ',' )[ 0 ], query.split( ',' )[ 0 ].trim().split( /\s+/ ).slice( 0, 3 ).join( ' ' ) ].map( ( t ) => t.trim() ).filter( Boolean ) ) ];
+		for ( const words of tries ) {
+			const photos = await ask( words );
+			if ( photos.length > 0 ) {
+				return photos;
+			}
+		}
+		return [];
 	}
 	// Pixabay takes its key in the address, and gives no fewer than three results.
 	const q = new URLSearchParams( { key, q: query.slice( 0, 100 ), image_type: 'photo', safesearch: 'true', per_page: String( Math.max( 3, count ) ) } );

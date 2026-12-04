@@ -103,6 +103,17 @@ describe( 'searchPhotos', () => {
 		expect( url.origin + url.pathname ).toBe( 'https://api.openverse.org/v1/images/' );
 		expect( Object.fromEntries( url.searchParams ) ).toEqual( { q: 'mountain lake', license: 'cc0,pdm', category: 'photograph', size: 'large', page_size: '4', aspect_ratio: 'tall' } );
 	} );
+	it( 'shortens a long description for Openverse until something matches', async () => {
+		const asked: string[] = [];
+		const fetcher = ( async ( url: string ) => {
+			const q = new URL( url ).searchParams.get( 'q' ) ?? '';
+			asked.push( q );
+			return jsonOf( { results: 'coffee roaster pouring' === q ? [ OPENVERSE ] : [] } );
+		} ) as typeof fetch;
+		const { photos } = await searchPhotos( {}, 'coffee roaster pouring roasted beans, warm light', 3, undefined, fetcher );
+		expect( asked ).toEqual( [ 'coffee roaster pouring roasted beans, warm light', 'coffee roaster pouring roasted beans', 'coffee roaster pouring' ] );
+		expect( photos ).toHaveLength( 1 );
+	} );
 	it( 'falls back to Openverse when the keyed services find nothing', async () => {
 		const fetcher = ( async ( url: string ) => url.includes( 'pexels' ) ? jsonOf( { photos: [] } ) : jsonOf( { results: [ OPENVERSE ] } ) ) as typeof fetch;
 		const { photos } = await searchPhotos( { pexels: 'k' }, 'rare thing', 2, undefined, fetcher );

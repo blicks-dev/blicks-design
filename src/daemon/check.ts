@@ -1,4 +1,5 @@
 import { chromium, type Browser } from 'playwright-core';
+import { loadImages } from './settle';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -49,6 +50,7 @@ export async function checkPage( input: CheckInput ): Promise<CheckResult> {
 			page.on( 'pageerror', ( e ) => errors.push( e.message.slice( 0, 160 ) ) );
 			try {
 				await page.goto( input.previewUrl, { waitUntil: 'networkidle', timeout: 30000 } ).catch( () => {} );
+				await loadImages( page );
 				const facts = await page.evaluate( () => {
 					const wide = window.innerWidth;
 					const over = [ ...document.querySelectorAll<HTMLElement>( 'main *, .entry-content *' ) ]
