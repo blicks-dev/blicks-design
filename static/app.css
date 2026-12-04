@@ -455,10 +455,38 @@ button.bd-badge:focus-visible { box-shadow: var(--shadow-focus); }
 .bd-turn-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bd-turn.is-undone .bd-turn-text > span:first-child { color: var(--ink-3); text-decoration: line-through; }
 
-.bd-blank { position: relative; display: grid; gap: 16px; place-content: center; justify-items: center; padding: 24px; text-align: center; }
-.bd-blank-open { position: absolute; top: 10px; left: 12px; }
-.bd-blank h2 { font: 600 18px/24px var(--sans); }
-.bd-blank p { max-width: 44ch; color: var(--ink-2); text-wrap: pretty; }
+/* ---------- Home: sites and recent work on the side, one prompt in the middle ---------- */
+
+.bd-home { display: grid; grid-template-columns: 248px minmax(0, 1fr); grid-row: 2; min-height: 0; }
+.bd-home-side { display: flex; flex-direction: column; gap: 4px; min-height: 0; padding: 8px; overflow: hidden; }
+.bd-home-brand { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px; font: 650 14px/20px var(--sans); }
+.bd-home-label { padding: 14px 10px 4px; }
+.bd-home-list { display: grid; align-content: start; gap: 1px; }
+.bd-home-list.is-grow { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.bd-home-add { grid-template-columns: auto minmax(0, 1fr); gap: 8px; color: var(--ink-2); }
+.bd-home-session > span:first-child { display: grid; }
+.bd-home-session small { overflow: hidden; color: var(--ink-3); font: 400 11px/15px var(--sans); text-overflow: ellipsis; white-space: nowrap; }
+.bd-home-empty { padding: 4px 10px; color: var(--ink-3); }
+
+.bd-home-main { display: grid; min-height: 0; margin: 8px 8px 8px 0; padding: 24px; border-radius: var(--r-xl); background: var(--paper); box-shadow: var(--shadow-frame); overflow-y: auto; }
+.bd-home-center { display: grid; gap: 14px; align-content: center; width: min(680px, 100%); margin: 0 auto; padding-bottom: 8vh; }
+.bd-home-center h1 { font: 600 30px/38px var(--sans); letter-spacing: -.01em; text-align: center; text-wrap: balance; }
+.bd-home-sub { margin-top: -6px; margin-bottom: 10px; color: var(--ink-2); font: 400 14px/20px var(--sans); text-align: center; text-wrap: balance; }
+.bd-home-box { margin: 0; padding: 6px; }
+.bd-home-box textarea { min-height: 96px; font-size: 15px; line-height: 22px; }
+
+.bd-home-where { display: flex; flex-wrap: wrap; gap: 8px; }
+.bd-home-pick { position: relative; display: inline-flex; align-items: center; min-width: 0; }
+.bd-home-pick > .bd-ms { position: absolute; left: 10px; color: var(--ink-3); pointer-events: none; }
+.bd-home-pick select.bd-fld { height: var(--field-h-sm); max-width: 280px; padding-left: 32px; border-radius: var(--r-pill); font-size: 12px; }
+.bd-home-warn { display: flex; align-items: flex-start; gap: 6px; color: var(--warn); font: 400 12px/18px var(--sans); }
+.bd-home-warn .bd-ms { flex: none; margin-top: 1px; }
+
+.bd-home-starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 6px; }
+.bd-btn.bd-home-starter { border-radius: var(--r-pill); background: transparent; box-shadow: inset 0 0 0 1px var(--field-2); color: var(--ink-2); }
+.bd-btn.bd-home-starter:hover { background: var(--field); color: var(--ink); }
+
+.bd-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ---------- Dialogs ---------- */
 
@@ -479,6 +507,11 @@ button.bd-badge:focus-visible { box-shadow: var(--shadow-focus); }
 	.bd-panel { min-height: 70vh; }
 	.bd-preview { margin: 8px; }
 	.bd-resize { display: none; }
+	.bd-home { grid-template-columns: minmax(0, 1fr); }
+	.bd-home-side { order: 2; max-height: 50vh; }
+	.bd-home-main { margin: 8px; padding: 32px 16px; }
+	.bd-home-center { padding-bottom: 0; }
+	.bd-home-center h1 { font-size: 24px; line-height: 30px; }
 }
 
 /* ---------- Motion: only when it is welcome ---------- */

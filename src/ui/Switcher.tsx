@@ -88,6 +88,7 @@ export function Switcher( props: {
 				</span>
 			) }
 			<span class="bd-grow" />
+			<button class="bd-btn is-quiet is-icon" aria-label="New build" title="New build" onClick={ props.onNew }><Icon name="edit_square" /></button>
 			<button class={ `bd-btn is-icon ${ 'sessions' === open ? 'is-on' : 'is-quiet' }` } data-pop-toggle aria-haspopup="dialog" aria-expanded={ 'sessions' === open }
 				aria-label="Sessions" title="Sessions" onClick={ () => toggle( 'sessions' ) }><Icon name="forum" /></button>
 			<button class="bd-btn is-quiet is-icon" aria-label="Hide the chat" title="Hide the chat" onClick={ props.onCollapse }><Icon name="left_panel_close" /></button>

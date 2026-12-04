@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { siteWide, type TextEdit, type ChatItem, type PageRef, type PageRow, type VariantSet, type PreviewInfo, type SandboxState, type Session, type SessionSummary, type Site, type Turn } from '../shared/types';
+import { siteWide, type TextEdit, type ChatItem, type PageRef, type VariantSet, type PreviewInfo, type SandboxState, type Session, type SessionSummary, type Site, type Turn } from '../shared/types';
 import { api } from './api';
 import { Chat } from './Chat';
 import { Icon } from './icons';
 import { Switcher } from './Switcher';
 import { clampWidth, DEFAULT_WIDTH, MIN_WIDTH } from './width';
 import { Preview } from './Preview';
-import { AddSite, ConfirmPublish, NewSession, SendToSite } from './Dialogs';
+import { AddSite, ConfirmPublish, SendToSite } from './Dialogs';
+import { Home } from './Home';
 
-const LAST = 'blicks-design:last-session';
+/** The open session lives in the address, so a reload keeps it and a fresh start shows Home. */
+const hashId = () => /^#s=([\w-]+)$/.exec( location.hash )?.[ 1 ] ?? '';
 const FOLDED = 'blicks-design:chat-folded';
 const WIDTH = 'blicks-design:chat-width';
 
@@ -25,8 +27,7 @@ export function App() {
 	const [ info, setInfo ] = useState<PreviewInfo | null>( null );
 	const [ previewError, setPreviewError ] = useState( '' );
 	const [ nonce, setNonce ] = useState( 0 );
-	const [ dialog, setDialog ] = useState<'' | 'site' | 'session' | 'publish' | 'send'>( '' );
-	const [ pages, setPages ] = useState<PageRow[] | null>( null );
+	const [ dialog, setDialog ] = useState<'' | 'site' | 'publish' | 'send'>( '' );
 	const [ notice, setNotice ] = useState( '' );
 	const [ sandbox, setSandbox ] = useState<SandboxState | null>( null );
 	const [ refs, setRefs ] = useState<PageRef[]>( [] );
@@ -166,14 +167,13 @@ export function App() {
 					break;
 			}
 		} );
-		localStorage.setItem( LAST, id );
+		history.replaceState( null, '', `#s=${ id }` );
 		void loadPreview( id );
 	}, [ loadPreview, refresh, showVariants ] );
 
 	useEffect( () => {
 		void refresh().then( ( state ) => {
-			const last = localStorage.getItem( LAST );
-			const found = state.sessions.find( ( s ) => s.id === last ) ?? state.sessions[ 0 ];
+			const found = state.sessions.find( ( s ) => s.id === hashId() );
 			if ( found ) {
 				open( found.id );
 			} else {
@@ -211,40 +211,23 @@ export function App() {
 	const site = sites.find( ( s ) => s.id === siteId ) ?? null;
 	const sessionSite = session ? sites.find( ( s ) => s.id === session.siteId ) : null;
 
-	/** Choosing a site shows its sessions and opens the latest one, or the empty state if it has none. */
+	/** Back to the first screen: no session open, the stream closed. */
+	const home = () => {
+		close.current();
+		close.current = () => {};
+		setSession( null );
+		setRunning( false );
+		history.replaceState( null, '', location.pathname );
+	};
+
+	/** Choosing a site in a session opens its latest session, or Home with that site picked. */
 	const pickSite = ( id: string ) => {
 		setSiteId( id );
 		if ( session?.siteId === id ) {
 			return;
 		}
 		const latest = list.find( ( s ) => s.siteId === id );
-		if ( latest ) {
-			open( latest.id );
-		} else {
-			close.current();
-			close.current = () => {};
-			setSession( null );
-			setRunning( false );
-		}
-	};
-
-	const newSession = ( on?: Site ) => {
-		const site = on ?? sites.find( ( s ) => s.id === siteId ) ?? null;
-		if ( ! site ) {
-			setDialog( 'site' );
-			return;
-		}
-		setSiteId( site.id );
-		if ( site.builtin && 'ready' !== sandbox?.status ) {
-			setNotice( 'error' === sandbox?.status ? sandbox.error : 'The sandbox is still starting.' );
-			return;
-		}
-		setPages( null );
-		setDialog( 'session' );
-		api.pages( site.id ).then( ( r ) => setPages( r.pages ) ).catch( ( err ) => {
-			setPages( [] );
-			setNotice( ( err as Error ).message );
-		} );
+		latest ? open( latest.id ) : home();
 	};
 
 	return (
@@ -255,13 +238,24 @@ export function App() {
 					<button class="bd-btn is-quiet is-icon is-sm" aria-label="Dismiss" onClick={ () => setNotice( '' ) }><Icon name="close" small /></button>
 				</div>
 			) : <div /> }
+			{ ! session ? (
+				<Home sites={ sites } sessions={ list } sandbox={ sandbox } siteId={ siteId }
+					onPickSite={ setSiteId } onAddSite={ () => setDialog( 'site' ) } onRemoveSite={ ( s ) => void removeSite( s ) }
+					onOpen={ open }
+					onStart={ async ( on, input, text, files ) => {
+						const created = await api.createSession( { siteId: on.id, ...input } );
+						await refresh();
+						open( created.session.id );
+						await api.send( created.session.id, text, files ).catch( ( err ) => setNotice( ( err as Error ).message ) );
+					} } />
+			) : (
 			<div class={ `bd-body${ collapsed ? ' is-wide' : '' }${ dragging ? ' is-dragging' : '' }` } style={ { '--side': `${ sideWidth }px` } }>
 				{ ! collapsed && (
 					<aside class="bd-panel bd-side" aria-label="Chat">
 						<Switcher sites={ sites } site={ site } sessions={ list } current={ session?.id ?? '' } sandbox={ sandbox }
 							onPickSite={ pickSite } onAddSite={ () => setDialog( 'site' ) } onRemoveSite={ ( s ) => void removeSite( s ) }
-							onOpen={ open } onNew={ () => newSession() } onCollapse={ () => fold( true ) } />
-						{ session ? (
+							onOpen={ open } onNew={ home } onCollapse={ () => fold( true ) } />
+						{ session && (
 							<Chat items={ items } streaming={ streaming } running={ running } startedAt={ startedAt }
 								refs={ refs } onRemoveRef={ ( id ) => setRefs( refs.filter( ( r ) => r.id !== id ) ) }
 								choosing={ null !== variants && ! running } single={ siteWide( session ) }
@@ -284,8 +278,6 @@ export function App() {
 									setRefs( [] );
 								} }
 								onStop={ () => void api.stop( session.id ) } />
-						) : (
-							<p class="bd-empty">{ site ? `No session is open on ${ site.name }.` : 'Add a site to start.' }</p>
 						) }
 						{ /* The pointer is captured while dragging, so the preview frame cannot swallow the moves. */ }
 						<div class="bd-resize" role="separator" tabIndex={ 0 } aria-orientation="vertical" aria-label="Resize the chat"
@@ -309,7 +301,7 @@ export function App() {
 							} } />
 					</aside>
 				) }
-				{ session ? (
+				{ session && (
 					<Preview info={ info } error={ previewError } nonce={ nonce } turns={ turns } busy={ running } title={ session.title }
 						lead={ collapsed && <button class="bd-btn is-quiet is-icon" aria-label="Show the chat" title="Show the chat" onClick={ () => fold( false ) }><Icon name="left_panel_open" /></button> }
 						actions={ <>
@@ -357,29 +349,13 @@ export function App() {
 						onPick={ ( ref ) => setRefs( ( prev ) => [ ...prev.filter( ( r ) => r.id !== ref.id ), ref ].slice( -8 ) ) }
 						onReload={ () => void loadPreview( session.id ) }
 						onUndo={ ( turn ) => void api.undo( session.id, turn ).catch( ( err ) => setNotice( ( err as Error ).message ) ) } />
-				) : (
-					<section class="bd-panel bd-preview bd-blank" aria-label="Preview">
-						{ collapsed && <button class="bd-btn is-quiet is-icon bd-blank-open" aria-label="Show the chat" title="Show the chat" onClick={ () => fold( false ) }><Icon name="left_panel_open" /></button> }
-						<h2>Build a page by describing it</h2>
-						{ site && ! site.builtin
-							? <p>Start a session on { site.name } and say what you want. The agent writes to a draft there; nothing is public until you publish it.</p>
-							: <p>Start a session and say what you want. The built-in sandbox is a private WordPress that runs inside this app, so nothing reaches a real site until you send it there.</p> }
-						<button class="bd-btn is-primary" onClick={ () => newSession() }><Icon name="add" />New session</button>
-					</section>
 				) }
 			</div>
+			) }
 			{ 'site' === dialog && (
 				<AddSite onClose={ () => setDialog( '' ) } onAdded={ ( added ) => {
 					setDialog( '' );
 					void refresh().then( () => pickSite( added.id ) );
-				} } />
-			) }
-			{ 'session' === dialog && site && (
-				<NewSession site={ site } pages={ pages } onClose={ () => setDialog( '' ) } onCreate={ async ( input ) => {
-					const created = await api.createSession( { siteId: site.id, ...input } );
-					setDialog( '' );
-					await refresh();
-					open( created.session.id );
 				} } />
 			) }
 			{ 'send' === dialog && session && (
