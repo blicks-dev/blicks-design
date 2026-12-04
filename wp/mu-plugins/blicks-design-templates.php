@@ -181,8 +181,15 @@ add_action(
 		if ( ! $swaps ) {
 			return;
 		}
+		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true );
+		}
 		nocache_headers();
 		header( 'X-Robots-Tag: noindex, nofollow' );
+		add_filter( 'redirect_canonical', '__return_false' );
+		// The app shows this in a frame, where the site's login cookie may ride along: show the page
+		// as a visitor sees it, as the page previews do.
+		add_filter( 'show_admin_bar', '__return_false' );
 		// Core reads a customised template part, and every template, through a WP_Query by slug.
 		add_filter(
 			'the_posts',
