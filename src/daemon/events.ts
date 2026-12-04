@@ -61,8 +61,12 @@ export function summarise( name: string, ok: boolean, text: string, json: unknow
 			return true === result.valid ? 'clean' : `${ errors } error${ 1 === errors ? '' : 's' }`;
 		}
 	}
-	if ( 'check-page' === name || 'view-page' === name ) {
+	if ( 'check-page' === name || 'view-page' === name || 'find-images' === name ) {
 		return text.split( '\n' )[ 0 ].slice( 0, 80 );
+	}
+	if ( 'use-image' === name ) {
+		const added = dig( json, 'credit' );
+		return added ? String( added.credit ).slice( 0, 80 ) : '';
 	}
 	if ( 'update-post-layout' === name || 'edit-blocks' === name || CONNECT_WRITES.has( name ) ) {
 		const result = connectWritten( name, json ) ?? dig( json, 'written' );

@@ -1,4 +1,7 @@
-import type { TextEdit, PageRef, PageRow, PreviewInfo, PushEvent, SandboxState, Session, SessionSummary, Site, VariantSet } from '../shared/types';
+import type { ImageCredit, ImageProvider, TextEdit, PageRef, PageRow, PreviewInfo, PushEvent, SandboxState, Session, SessionSummary, Site, VariantSet } from '../shared/types';
+
+/** Which stock-photo services have a key. Never the keys. */
+export type ImageSources = Record<ImageProvider, boolean>;
 
 const TOKEN = ( window as unknown as { __BD_TOKEN__: string } ).__BD_TOKEN__;
 
@@ -16,7 +19,10 @@ async function call<T>( method: string, path: string, body?: unknown ): Promise<
 }
 
 export const api = {
-	state: () => call<{ sites: Site[]; sessions: SessionSummary[]; sandbox: SandboxState }>( 'GET', '/state' ),
+	state: () => call<{ sites: Site[]; sessions: SessionSummary[]; sandbox: SandboxState; images: ImageSources }>( 'GET', '/state' ),
+	setImageKey: ( provider: ImageProvider, key: string ) => call<{ images: ImageSources }>( 'POST', `/images/${ provider }`, { key } ),
+	removeImageKey: ( provider: ImageProvider ) => call<{ images: ImageSources }>( 'DELETE', `/images/${ provider }` ),
+	credits: ( id: string ) => call<{ credits: ImageCredit[] }>( 'GET', `/sessions/${ id }/credits` ),
 	addSite: ( input: { name: string; url: string; username: string; password: string } ) => call<{ site: Site; user: string }>( 'POST', '/sites', input ),
 	connect: ( input: { url: string; name: string } ) => call<{ state: string; authorizeUrl: string }>( 'POST', '/connect', input ),
 	connectStatus: ( state: string ) => call<{ status: 'waiting' | 'done' | 'rejected' | 'error'; siteId?: string; error?: string }>( 'GET', `/connect/${ state }` ),

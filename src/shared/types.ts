@@ -84,4 +84,29 @@ export type PushEvent =
 
 export type PageRow = { id: number; title: string; status: string; restBase: string; restId?: string; slug?: string; area?: string };
 
+export type ImageProvider = 'pexels' | 'pixabay';
+
+/** One stock photo put on a site for a session: a line of the session's `credits.json`. */
+export type ImageCredit = {
+	/** `pexels:123` or `pixabay:456`. */
+	id: string;
+	provider: ImageProvider;
+	photographer: string;
+	photographerUrl: string;
+	/** The photo's page on the service. */
+	pageUrl: string;
+	license: string;
+	licenseUrl: string;
+	alt: string;
+	/** What was searched for when it was found. */
+	query: string;
+	width: number;
+	height: number;
+	/** Where it was uploaded: the site, its id in that site's media library, and its address there. */
+	siteUrl: string;
+	mediaId: number;
+	url: string;
+	at: string;
+};
+
 export type PreviewInfo = { previewUrl: string | null; editUrl: string; draftUrl: string };

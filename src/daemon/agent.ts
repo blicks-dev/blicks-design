@@ -1,4 +1,6 @@
 import { createSdkMcpServer, query, tool } from '@anthropic-ai/claude-agent-sdk';
+import { Credits, creditLine, imageKeys, photoById, PROVIDERS, searchPhotos, sideload, thumbnail, type Photo } from './images';
+import { apiFor } from './site-api';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { resolve, sep } from 'node:path';
@@ -51,7 +53,7 @@ export function decide( tool: string, input: Record<string, unknown>, workDir: s
 	if ( tool.startsWith( 'mcp__site__' ) ) {
 		return decideConnect( tool, input, target );
 	}
-	if ( 'mcp__app__check-page' === tool || 'mcp__app__view-page' === tool || 'mcp__app__edit-blocks' === tool ) {
+	if ( 'mcp__app__check-page' === tool || 'mcp__app__view-page' === tool || 'mcp__app__edit-blocks' === tool || 'mcp__app__find-images' === tool || 'mcp__app__use-image' === tool ) {
 		return { allow: true };
 	}
 	if ( tool.startsWith( 'mcp__blicks__' ) ) {
@@ -95,11 +97,18 @@ type Hands = Pick<TurnInput, 'check' | 'view'> & {
 	wrote: { any: boolean; layout: boolean };
 	/** The page's layout as the agent last read it this turn, until something writes to the page. */
 	seen: { asked: Set<string>; blocks: unknown[] | null; at: number };
+	/** Stock photos this turn: searches made, photos put on the site. */
+	photos: { finds: number; used: number };
 };
 
 const newHands = ( input: Pick<TurnInput, 'check' | 'view'> ): Hands => ( {
-	check: input.check, view: input.view, wrote: { any: false, layout: false }, seen: { asked: new Set(), blocks: null, at: 0 },
+	check: input.check, view: input.view, wrote: { any: false, layout: false }, seen: { asked: new Set(), blocks: null, at: 0 }, photos: { finds: 0, used: 0 },
 } );
+
+/** Photos a session's searches turned up, by id, so choosing one needs no second lookup. */
+const found = new Map<string, Map<string, { photo: Photo; query: string }>>();
+const FINDS_PER_TURN = 12;
+const PHOTOS_PER_TURN = 16;
 
 /** A layout read longer ago than this is asked for again rather than trusted. */
 const SEEN_MS = 120_000;
@@ -199,6 +208,74 @@ function appServer( base: Base, hands: () => Hands | null ) {
 				}
 			),
 			tool(
+				'find-images',
+				'Search free stock photos (Pexels and Pixabay) for a picture the page needs. Returns up to "count" photos, each with an id, its size, who took it, and a small picture of it to look at. Search for what should be in the picture, concretely ("barista pouring latte art, warm light"), not for the page ("coffee shop website"). Set "orientation" to the shape of the slot. Nothing is added to the site until you call use-image with the id you chose.',
+				{
+					query: z.string().min( 2 ).max( 100 ).describe( 'What should be in the picture.' ),
+					count: z.number().int().min( 1 ).max( 8 ).optional().describe( 'How many to return. 5 when left out.' ),
+					orientation: z.enum( [ 'landscape', 'portrait', 'square' ] ).optional().describe( 'The shape of the slot it is for.' ),
+				},
+				async ( args ) => {
+					const turn = hands();
+					if ( ! turn ) {
+						return said( IDLE, true );
+					}
+					if ( ++turn.photos.finds > FINDS_PER_TURN ) {
+						return said( `${ FINDS_PER_TURN } searches have been made this turn already; choose from those.`, true );
+					}
+					try {
+						const { photos, problems } = await searchPhotos( imageKeys.all(), args.query, args.count ?? 5, args.orientation );
+						if ( 0 === photos.length ) {
+							return said( `No photos for "${ args.query }". Try plainer or fewer words.${ problems.length ? ` (${ problems.join( ' ' ) })` : '' }` );
+						}
+						const known = found.get( session.id ) ?? new Map<string, { photo: Photo; query: string }>();
+						found.set( session.id, known );
+						photos.forEach( ( p ) => known.set( p.id, { photo: p, query: args.query } ) );
+						const thumbs = await Promise.all( photos.map( ( p ) => thumbnail( p ) ) );
+						return {
+							content: [
+								{ type: 'text' as const, text: `${ photos.length } photo${ 1 === photos.length ? '' : 's' } for "${ args.query }"${ problems.length ? ` (${ problems.join( ' ' ) })` : '' }\n` },
+								...photos.flatMap( ( p, i ) => [
+									{ type: 'text' as const, text: `${ p.id } — ${ p.width }×${ p.height }, by ${ p.photographer } on ${ PROVIDERS[ p.provider ].name }${ p.about ? `. ${ p.about }` : '' }` },
+									...( thumbs[ i ] ? [ { type: 'image' as const, data: thumbs[ i ]!.data, mimeType: thumbs[ i ]!.mime } ] : [] ),
+								] ),
+							],
+						};
+					} catch ( e ) {
+						return said( `The search could not run: ${ ( e as Error ).message }`, true );
+					}
+				}
+			),
+			tool(
+				'use-image',
+				'Put a photo from find-images into this site\'s media library and get its address there. Give the photo\'s "id" and "alt": one plain sentence saying what is in the picture, for someone who cannot see it. Returns the media id, the url to use in an image block, and the size. The credit is written to credits.json for the author. Use the returned url, never an address on pexels.com or pixabay.com.',
+				{
+					id: z.string().describe( 'A photo id from find-images, like "pexels:123".' ),
+					alt: z.string().min( 3 ).max( 200 ).describe( 'What is in the picture, in one plain sentence.' ),
+				},
+				async ( args ) => {
+					const turn = hands();
+					if ( ! turn ) {
+						return said( IDLE, true );
+					}
+					if ( ++turn.photos.used > PHOTOS_PER_TURN ) {
+						return said( `${ PHOTOS_PER_TURN } photos have been added this turn already. Build with those.`, true );
+					}
+					try {
+						const was = found.get( session.id )?.get( args.id );
+						const photo = was?.photo ?? await photoById( imageKeys.all(), args.id );
+						const { credit, reused } = await sideload( {
+							photo, alt: args.alt, query: was?.query ?? '', siteUrl: site.url,
+							credits: new Credits( base.workDir ),
+							upload: ( file ) => apiFor( site, base.password ).uploadImage( file ),
+						} );
+						return said( JSON.stringify( { added: true, reused, mediaId: credit.mediaId, url: credit.url, width: credit.width, height: credit.height, alt: credit.alt, credit: creditLine( credit ) } ) );
+					} catch ( e ) {
+						return said( `The photo could not be added: ${ ( e as Error ).message }`, true );
+					}
+				}
+			),
+			tool(
 				'edit-blocks',
 				'Change part of the session\'s page without writing the whole layout out again. Send only the changes; the app applies them to the page as it is saved now and writes it through blicks-update-post-layout, so the result reads the same (written, revisionId, blockCount, or errors) and nothing is saved if any edit or the validation fails. Each edit names a block by its uniqueId from blicks-get-post-layout. Ops: "set" {id, attributes?, blicks?} changes only the keys you give (an attribute or a whole style control; null removes it); "replace" {id, block} swaps one block for a new one, children included; "remove" {id}; "insert" {ref?, where, blocks} adds new blocks "before" or "after" the block ref, or at the "start" or "end" inside ref (the page itself when ref is left out); "move" {id, ref?, where} the same way. Edits apply in order. Use this for a change to an existing page; use blicks-update-post-layout for a new page or when most of it changes.',
 				{
@@ -237,7 +314,7 @@ function appServer( base: Base, hands: () => Hands | null ) {
 			),
 	];
 	// edit-blocks works on Blicks layouts. On a Connect site the agent writes block markup itself.
-	return createSdkMcpServer( { name: 'app', tools: 'connect' === site.kind ? tools.slice( 0, 2 ) : tools } );
+	return createSdkMcpServer( { name: 'app', tools: 'connect' === site.kind ? tools.slice( 0, 4 ) : tools } );
 }
 
 /** The site's own MCP server for the agent: Blicks', or Blicks Connect's. */

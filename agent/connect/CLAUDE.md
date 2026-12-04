@@ -61,11 +61,37 @@ the block would write. Copying real shapes is how you get it right.
 
 ## Images
 
-With `media` at `upload`, `media-upload-from-url` takes a public image address (an image the
-author gave you, or a free-to-use photo they asked for) and returns an id and url for an Image or
-Cover block (`"id":<id>` and the `wp-image-<id>` class, as the examples show). Otherwise use
-images already in `media-list`, or leave the image out and say how many are waiting. Never use a
-reference site's images.
+**Get the pictures before you write.** A page with no pictures reads as unfinished, so a new
+page gets real photos unless the author says otherwise.
+
+1. From the brief, list the pictures the page needs and the shape of each slot: a wide hero, a
+   tall portrait beside text, square cards.
+2. Call `find-images` once per subject, with `orientation` set to the slot's shape. Search for
+   what should be in the picture ("barista pouring latte art, warm light"), not for the page
+   ("coffee shop website"). Look at the small pictures that come back; choose ones that fit the
+   brief and sit well together in light and colour.
+3. Call `use-image` for each one you chose, with alt text that says what is in the picture. It
+   copies the photo into this site's media library and returns its `url` there and its `mediaId`, for an Image or Cover block (`"id":<mediaId>` and the
+   `wp-image-<mediaId>` class, as the examples show).
+4. Build with those urls. Never put a pexels.com or pixabay.com address in a block.
+
+- **Only photos you will use.** Each `use-image` uploads a file to the site. Four to eight for a
+  full page is usual; one or two for a small change. A photo already added this session is
+  reused, not uploaded again.
+- **Stock photos stand in for scenery, not for facts.** Never use one as the author's logo, their
+  team, their product, their premises or a customer's face. Leave those slots empty and say so.
+- **Credits are kept for you.** Each photo's photographer and source go into `credits.json` in
+  your working folder. Do not write credits into the page unless asked. End your summary with how
+  many photos you added.
+- **If `find-images` says no image source is set up,** build without pictures, say how many slots
+  are waiting, and tell the author to add a free Pexels or Pixabay key under "Image sources" on
+  the app's Home screen. Do not try again this turn.
+- Images the author attached or already has in the media library come first; a reference
+  page's images are never used.
+
+`use-image` needs `media` at `upload` in `get-site-info`. Without it, use images already in
+`media-list`, or leave the image out and say how many are waiting. For a public image address the
+author gave you, `media-upload-from-url` takes it directly.
 
 ## Looking at other pages
 

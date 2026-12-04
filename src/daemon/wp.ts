@@ -16,6 +16,8 @@ export interface SiteApi {
 	editorLink( postId: number ): Promise<string | null>;
 	loginUrl( to: string ): Promise<string | null>;
 	preview( postId: number ): Promise<PreviewInfo>;
+	/** Put a picture in the media library. `sourceUrl` is where it came from, for a site that fetches it itself. */
+	uploadImage( input: { bytes: Buffer; mime: string; filename: string; alt: string; title: string; caption: string; sourceUrl: string } ): Promise<{ id: number; url: string }>;
 }
 
 /** REST calls the daemon makes itself on a Blicks site — everything that is not the agent's job. */
@@ -150,6 +152,21 @@ export class Wp implements SiteApi {
 	async restore( restBase: string, postId: number | string, revisionId: number ): Promise<void> {
 		const rev = await this.req( `/wp/v2/${ restBase }/${ postId }/revisions/${ revisionId }?context=edit&_fields=content` );
 		await this.req( `/wp/v2/${ restBase }/${ postId }`, { method: 'POST', body: JSON.stringify( { content: rev.content.raw } ) } );
+	}
+
+	/** The bytes go up as they are; the words about the picture follow in a second call. */
+	async uploadImage( input: { bytes: Buffer; mime: string; filename: string; alt: string; title: string; caption: string } ): Promise<{ id: number; url: string }> {
+		const made = await this.req( '/wp/v2/media', {
+			method: 'POST',
+			body: new Uint8Array( input.bytes ),
+			headers: { 'content-type': input.mime, 'content-disposition': `attachment; filename="${ input.filename.replace( /[^\w.-]/g, '-' ) }"` },
+		} );
+		const id = Number( made?.id ) || 0;
+		if ( ! id || ! made?.source_url ) {
+			throw new Error( 'The site took the picture but did not say where it put it.' );
+		}
+		await this.req( `/wp/v2/media/${ id }`, { method: 'POST', body: JSON.stringify( { alt_text: input.alt, title: input.title, caption: input.caption } ) } ).catch( () => null );
+		return { id, url: String( made.source_url ) };
 	}
 
 	async publish( restBase: string, postId: number ): Promise<string> {

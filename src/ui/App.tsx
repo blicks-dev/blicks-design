@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { siteWide, type TextEdit, type ChatItem, type PageRef, type VariantSet, type PreviewInfo, type SandboxState, type Session, type SessionSummary, type Site, type Turn } from '../shared/types';
-import { api } from './api';
+import { siteWide, type TextEdit, type ChatItem, type ImageCredit, type PageRef, type VariantSet, type PreviewInfo, type SandboxState, type Session, type SessionSummary, type Site, type Turn } from '../shared/types';
+import { api, type ImageSources } from './api';
 import { Chat } from './Chat';
 import { Icon } from './icons';
 import { Switcher } from './Switcher';
 import { clampWidth, DEFAULT_WIDTH, MIN_WIDTH } from './width';
 import { Preview } from './Preview';
-import { AddSite, ConfirmPublish, SendToSite } from './Dialogs';
+import { AddSite, ConfirmPublish, CreditsDialog, ImageSourcesDialog, SendToSite } from './Dialogs';
 import { Home } from './Home';
 
 /** The open session lives in the address, so a reload keeps it and a fresh start shows Home. */
@@ -27,7 +27,9 @@ export function App() {
 	const [ info, setInfo ] = useState<PreviewInfo | null>( null );
 	const [ previewError, setPreviewError ] = useState( '' );
 	const [ nonce, setNonce ] = useState( 0 );
-	const [ dialog, setDialog ] = useState<'' | 'site' | 'publish' | 'send'>( '' );
+	const [ dialog, setDialog ] = useState<'' | 'site' | 'publish' | 'send' | 'images' | 'credits'>( '' );
+	const [ images, setImages ] = useState<ImageSources | null>( null );
+	const [ credits, setCredits ] = useState<ImageCredit[]>( [] );
 	const [ notice, setNotice ] = useState( '' );
 	const [ sandbox, setSandbox ] = useState<SandboxState | null>( null );
 	const [ refs, setRefs ] = useState<PageRef[]>( [] );
@@ -85,12 +87,15 @@ export function App() {
 		setSites( state.sites );
 		setList( state.sessions );
 		setSandbox( state.sandbox );
+		setImages( state.images );
 		return state;
 	}, [] );
 
 	/** A fresh signed URL, then a reload. The token is short-lived, so it is re-minted every time. */
 	const loadPreview = useCallback( async ( id: string ) => {
 		try {
+			// The photos on the page change when the page does.
+			void api.credits( id ).then( ( r ) => setCredits( r.credits ) ).catch( () => {} );
 			setInfo( await api.preview( id ) );
 			setPreviewError( '' );
 			setNonce( ( n ) => n + 1 );
@@ -117,6 +122,7 @@ export function App() {
 		setRefs( [] );
 		setVariants( null );
 		setEdits( [] );
+		setCredits( [] );
 		close.current = api.listen( id, ( event ) => {
 			switch ( event.t ) {
 				case 'hello':
@@ -243,7 +249,7 @@ export function App() {
 				</div>
 			) : <div /> }
 			{ ! session ? (
-				<Home sites={ sites } sessions={ list } sandbox={ sandbox } siteId={ siteId }
+				<Home sites={ sites } sessions={ list } sandbox={ sandbox } siteId={ siteId } images={ images } onImageSources={ () => setDialog( 'images' ) }
 					onPickSite={ setSiteId } onAddSite={ () => setDialog( 'site' ) } onRemoveSite={ ( s ) => void removeSite( s ) }
 					onOpen={ open }
 					onStart={ async ( on, input, text, files ) => {
@@ -321,6 +327,7 @@ export function App() {
 									setNotice( ( err as Error ).message );
 								} );
 							} }><Icon name="edit_square" /></button>
+							{ credits.length > 0 && <button class="bd-btn is-quiet is-icon" aria-label={ `Photo credits: ${ credits.length }` } title={ `Photo credits (${ credits.length })` } onClick={ () => setDialog( 'credits' ) }><Icon name="image" /></button> }
 							{ siteWide( session )
 								? <span class="bd-badge is-warn" title="A header, footer or template has no draft: each write is on the site at once.">Live</span>
 								: <>
@@ -362,6 +369,8 @@ export function App() {
 					void refresh().then( () => pickSite( added.id ) );
 				} } />
 			) }
+			{ 'images' === dialog && images && <ImageSourcesDialog images={ images } onChange={ setImages } onClose={ () => setDialog( '' ) } /> }
+			{ 'credits' === dialog && <CreditsDialog credits={ credits } onClose={ () => setDialog( '' ) } /> }
 			{ 'send' === dialog && session && (
 				<SendToSite title={ session.title } sites={ sites.filter( ( s ) => s.id !== session.siteId && 'connect' !== s.kind ) } onClose={ () => setDialog( '' ) } onSend={ async ( input ) => {
 					const sent = await api.sendTo( session.id, input );

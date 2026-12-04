@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { PageRow, SandboxState, SessionSummary, Site } from '../shared/types';
-import { api } from './api';
+import { api, type ImageSources } from './api';
 import { prepare } from './attach';
 import { Icon, Logo } from './icons';
 import { age } from './Switcher';
@@ -28,6 +28,8 @@ export function Home( props: {
 	sites: Site[];
 	sessions: SessionSummary[];
 	sandbox: SandboxState | null;
+	images: ImageSources | null;
+	onImageSources: () => void;
 	siteId: string;
 	onPickSite: ( id: string ) => void;
 	onAddSite: () => void;
@@ -124,6 +126,13 @@ export function Home( props: {
 					) ) }
 					{ 0 === recent.length && <p class="bd-note bd-home-empty">Nothing yet. What you build shows here.</p> }
 				</div>
+
+				<button class="bd-node bd-home-foot" onClick={ props.onImageSources } title="Where the agent gets photos for a build">
+					<span class="bd-home-foot-name"><Icon name="image" small />Image sources</span>
+					{ props.images && ( props.images.pexels || props.images.pixabay
+						? <span class="bd-age">{ [ props.images.pexels && 'Pexels', props.images.pixabay && 'Pixabay' ].filter( Boolean ).join( ' + ' ) }</span>
+						: <span class="bd-badge is-warn">Not set</span> ) }
+				</button>
 			</nav>
 
 			<main class="bd-home-main">

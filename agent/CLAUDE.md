@@ -39,6 +39,35 @@ plugin validates it and writes the markup.
 7. **Say what you did** in two or three short sentences: what changed, what you simplified and
    how, what you left out and why, and what the check showed. No headings, no lists of every block.
 
+## Images
+
+**Get the pictures before you write.** A page with no pictures reads as unfinished, so a new
+page gets real photos unless the author says otherwise.
+
+1. From the brief, list the pictures the page needs and the shape of each slot: a wide hero, a
+   tall portrait beside text, square cards.
+2. Call `find-images` once per subject, with `orientation` set to the slot's shape. Search for
+   what should be in the picture ("barista pouring latte art, warm light"), not for the page
+   ("coffee shop website"). Look at the small pictures that come back; choose ones that fit the
+   brief and sit well together in light and colour.
+3. Call `use-image` for each one you chose, with alt text that says what is in the picture. It
+   copies the photo into this site's media library and returns its `url` there (and its `mediaId`).
+4. Build with those urls. Never put a pexels.com or pixabay.com address in a block.
+
+- **Only photos you will use.** Each `use-image` uploads a file to the site. Four to eight for a
+  full page is usual; one or two for a small change. A photo already added this session is
+  reused, not uploaded again.
+- **Stock photos stand in for scenery, not for facts.** Never use one as the author's logo, their
+  team, their product, their premises or a customer's face. Leave those slots empty and say so.
+- **Credits are kept for you.** Each photo's photographer and source go into `credits.json` in
+  your working folder. Do not write credits into the page unless asked. End your summary with how
+  many photos you added.
+- **If `find-images` says no image source is set up,** build without pictures, say how many slots
+  are waiting, and tell the author to add a free Pexels or Pixabay key under "Image sources" on
+  the app's Home screen. Do not try again this turn.
+- Images the author attached or already has in the media library come first; a reference
+  page's images are never used.
+
 ## Looking at other pages
 
 `view-page` gives you a picture of a page other than the one you are building. Use it when the
@@ -70,8 +99,9 @@ When the author attaches a screenshot or mock-up to build from:
    site's tokens: pick the nearest, do not invent literal values to match a pixel.
 3. **Words:** if the picture is the author's own mock-up, use its words exactly. If it is someone
    else's page shown as a reference, take the structure and write copy for the author's brief.
-4. **Images:** you cannot upload, and a reference's images are not the author's. Leave an Image
-   block with no source or a plain Box where each one goes, and say how many are waiting.
+4. **Images:** a reference's images are not the author's. Where the picture shows a photo, find
+   one of the same subject and shape with `find-images` (see "Images"). Where it shows a logo, a
+   product or a person, leave an Image block with no source and say how many are waiting.
 5. **Compare after `check-page`.** Put the check's screenshot beside the picture and go section by
    section: order, column count, alignment, relative size of headings, spacing between sections,
    light against dark. Fix real differences in layout with one more write, then check again — at
@@ -131,4 +161,4 @@ theme, not a page:
 
 Your working folder is for spec files you want to keep between turns and for attachments the
 author sends (`attachments/…`). Read an attached image or mock-up before building from it. You
-have no shell and no web access.
+have no shell and no web access; `find-images` and `use-image` are how pictures reach the site.

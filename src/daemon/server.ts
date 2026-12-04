@@ -1,4 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { Credits, imageKeys, searchPhotos } from './images';
+import type { ImageProvider } from '../shared/types';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -473,7 +475,33 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 	let m: RegExpMatchArray | null;
 
 	if ( 'GET' === method && '/state' === path ) {
-		return json( res, 200, { sites: [ sandbox.site(), ...sites.list() ], sessions: sessions.list(), sandbox: sandbox.state() } );
+		return json( res, 200, { sites: [ sandbox.site(), ...sites.list() ], sessions: sessions.list(), sandbox: sandbox.state(), images: imageKeys.state() } );
+	}
+	if ( ( m = path.match( /^\/images\/(pexels|pixabay)$/ ) ) ) {
+		const provider = m[ 1 ] as ImageProvider;
+		if ( 'DELETE' === method ) {
+			imageKeys.remove( provider );
+			return json( res, 200, { images: imageKeys.state() } );
+		}
+		if ( 'POST' === method ) {
+			const key = String( ( await body( req ) ).key ?? '' ).trim();
+			if ( ! /^[\w-]{16,128}$/.test( key ) ) {
+				throw new HttpError( 400, 'That does not look like an API key.' );
+			}
+			// One real search before it is kept: a wrong key is found out now, not mid-build.
+			await searchPhotos( { [ provider ]: key }, 'mountain', 3 ).catch( ( e ) => {
+				throw new HttpError( 400, ( e as Error ).message );
+			} );
+			imageKeys.set( provider, key );
+			return json( res, 200, { images: imageKeys.state() } );
+		}
+	}
+	if ( 'GET' === method && ( m = path.match( /^\/sessions\/([\w-]+)\/credits$/ ) ) ) {
+		const session = sessions.get( m[ 1 ] );
+		if ( ! session ) {
+			throw new HttpError( 404, 'No such session.' );
+		}
+		return json( res, 200, { credits: new Credits( sessions.workDir( session.id ) ).list() } );
 	}
 	if ( 'POST' === method && '/sites' === path ) {
 		const b = await body( req );

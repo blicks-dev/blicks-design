@@ -187,6 +187,16 @@ export class ConnectSite implements SiteApi {
 		}
 	}
 
+	/** Blicks Connect fetches the picture itself, from its public address. Needs media at upload. */
+	async uploadImage( input: { alt: string; title: string; sourceUrl: string } ): Promise<{ id: number; url: string }> {
+		const made = await this.call( 'media-upload-from-url', { url: input.sourceUrl, alt: input.alt, title: input.title } );
+		const id = Number( made.id ) || 0;
+		if ( ! id || ! made.url ) {
+			throw new Error( 'The site took the picture but did not say where it put it.' );
+		}
+		return { id, url: String( made.url ) };
+	}
+
 	async loginUrl(): Promise<string | null> {
 		return null;
 	}

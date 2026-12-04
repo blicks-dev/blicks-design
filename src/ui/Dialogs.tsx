@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import type { Site } from '../shared/types';
-import { api } from './api';
+import type { ImageCredit, ImageProvider, Site } from '../shared/types';
+import { api, type ImageSources } from './api';
 import { Icon } from './icons';
 
 export function Dialog( props: { title: string; onClose: () => void; children: ComponentChildren } ) {
@@ -201,6 +201,99 @@ export function ConfirmPublish( props: { title: string; site: string; onClose: (
 						setBusy( false );
 					}
 				} }>{ busy ? 'Publishing…' : 'Publish' }</button>
+			</div>
+		</Dialog>
+	);
+}
+
+const SOURCES: { provider: ImageProvider; name: string; keyUrl: string }[] = [
+	{ provider: 'pexels', name: 'Pexels', keyUrl: 'https://www.pexels.com/api/' },
+	{ provider: 'pixabay', name: 'Pixabay', keyUrl: 'https://pixabay.com/api/docs/' },
+];
+
+/** Where photos come from: one free API key per service, kept in the Keychain. */
+export function ImageSourcesDialog( props: { images: ImageSources; onChange: ( images: ImageSources ) => void; onClose: () => void } ) {
+	const [ keys, setKeys ] = useState<Record<string, string>>( {} );
+	const [ busy, setBusy ] = useState( '' );
+	const [ error, setError ] = useState( '' );
+	const run = async ( provider: ImageProvider, what: () => Promise<{ images: ImageSources }> ) => {
+		setBusy( provider );
+		setError( '' );
+		try {
+			props.onChange( ( await what() ).images );
+			setKeys( { ...keys, [ provider ]: '' } );
+		} catch ( err ) {
+			setError( ( err as Error ).message );
+		}
+		setBusy( '' );
+	};
+	return (
+		<Dialog title="Image sources" onClose={ props.onClose }>
+			<div class="bd-dialog-body">
+				<p>The agent finds free photos for a build, copies the ones it uses into the site's media library, and keeps each photographer's credit. One key is enough; with both it searches both.</p>
+				{ SOURCES.map( ( s ) => (
+					<form class="bd-source" onSubmit={ ( e ) => {
+						e.preventDefault();
+						void run( s.provider, () => api.setImageKey( s.provider, keys[ s.provider ] ?? '' ) );
+					} }>
+						<div class="bd-source-head">
+							<b>{ s.name }</b>
+							{ props.images[ s.provider ] ? <span class="bd-badge is-ok"><Icon name="check" />Connected</span> : <span class="bd-badge is-quiet">Not set</span> }
+							<span class="bd-grow" />
+							<a class="bd-btn is-link" href={ s.keyUrl } target="_blank" rel="noreferrer">Get a free key<Icon name="open_in_new" small /></a>
+						</div>
+						<div class="bd-source-row">
+							<input class="bd-fld" type="password" autocomplete="off" spellcheck={ false } aria-label={ `${ s.name } API key` }
+								placeholder={ props.images[ s.provider ] ? 'Paste a new key to replace it' : 'Paste the API key' }
+								value={ keys[ s.provider ] ?? '' } onInput={ ( e ) => setKeys( { ...keys, [ s.provider ]: ( e.target as HTMLInputElement ).value } ) } />
+							<button type="submit" class="bd-btn is-primary" disabled={ ! ( keys[ s.provider ] ?? '' ).trim() || '' !== busy }>{ busy === s.provider ? 'Checking…' : 'Save' }</button>
+							{ props.images[ s.provider ] && <button type="button" class="bd-btn is-quiet is-icon" aria-label={ `Remove the ${ s.name } key` } title="Remove this key" disabled={ '' !== busy }
+								onClick={ () => void run( s.provider, () => api.removeImageKey( s.provider ) ) }><Icon name="delete" /></button> }
+						</div>
+					</form>
+				) ) }
+				{ error && <p class="bd-error">{ error }</p> }
+				<p class="bd-note">A key is checked with one search, then kept in the macOS Keychain. It is sent only to the service it belongs to.</p>
+			</div>
+		</Dialog>
+	);
+}
+
+const SERVICE: Record<ImageProvider, string> = { pexels: 'Pexels', pixabay: 'Pixabay' };
+
+/** A session's credits as plain text, one photo a line. */
+export function creditsText( credits: ImageCredit[] ): string {
+	return credits.map( ( c ) => `Photo by ${ c.photographer } on ${ SERVICE[ c.provider ] } — ${ c.pageUrl }` ).join( '\n' );
+}
+
+/** The photos this session put on the site, and whose they are. */
+export function CreditsDialog( props: { credits: ImageCredit[]; onClose: () => void } ) {
+	const [ copied, setCopied ] = useState( false );
+	return (
+		<Dialog title={ `Photo credits (${ props.credits.length })` } onClose={ props.onClose }>
+			<div class="bd-dialog-body">
+				<div class="bd-credits">
+					{ props.credits.map( ( c ) => (
+						<div class="bd-credit">
+							<img src={ c.url } alt="" loading="lazy" />
+							<div>
+								<b>{ c.alt || 'Photo' }</b>
+								<span>
+									{ c.photographerUrl ? <a href={ c.photographerUrl } target="_blank" rel="noreferrer">{ c.photographer }</a> : c.photographer }
+									{ ' on ' }<a href={ c.pageUrl } target="_blank" rel="noreferrer">{ SERVICE[ c.provider ] }</a>
+									{ ' · ' }<a href={ c.licenseUrl } target="_blank" rel="noreferrer">{ c.license }</a>
+								</span>
+							</div>
+						</div>
+					) ) }
+				</div>
+				<p class="bd-note">Both licences allow free use without credit. Giving it anyway is kind, and this list is saved as credits.json with the session.</p>
+				<div class="bd-actions">
+					<button class="bd-btn" onClick={ () => void navigator.clipboard.writeText( creditsText( props.credits ) ).then( () => setCopied( true ) ) }>
+						<Icon name={ copied ? 'check' : 'link' } />{ copied ? 'Copied' : 'Copy as text' }
+					</button>
+					<button class="bd-btn is-primary" onClick={ props.onClose }>Done</button>
+				</div>
 			</div>
 		</Dialog>
 	);
