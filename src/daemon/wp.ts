@@ -1,4 +1,4 @@
-import type { PageRow, PreviewInfo, Site } from '../shared/types';
+import type { LockState, PageRow, PreviewInfo, Site } from '../shared/types';
 import { basicAuth } from './sites';
 
 /** What the daemon does on a site itself, whichever plugin it is driven through. */
@@ -16,6 +16,11 @@ export interface SiteApi {
 	editorLink( postId: number ): Promise<string | null>;
 	loginUrl( to: string ): Promise<string | null>;
 	preview( postId: number ): Promise<PreviewInfo>;
+	/**
+	 * Mark the post as being worked on (`take`, which also refreshes), lift the mark, or only read
+	 * it. Null when the site has nothing to lock with.
+	 */
+	lock( postId: number, action: 'take' | 'release' | 'status' ): Promise<LockState | null>;
 	/** Put a picture in the media library. `sourceUrl` is where it came from, for a site that fetches it itself. */
 	uploadImage( input: { bytes: Buffer; mime: string; filename: string; alt: string; title: string; caption: string; sourceUrl: string } ): Promise<{ id: number; url: string }>;
 }
@@ -207,6 +212,20 @@ export class Wp implements SiteApi {
 	async loginUrl( to: string ): Promise<string | null> {
 		try {
 			return ( await this.req( `/blicks-design/v1/login?to=${ encodeURIComponent( to ) }` ) ).url ?? null;
+		} catch ( e ) {
+			if ( 404 === ( e as { status?: number } ).status ) {
+				return null;
+			}
+			throw e;
+		}
+	}
+
+	/** Through the lock helper in `wp/mu-plugins/` (the sandbox has it). */
+	async lock( postId: number, action: 'take' | 'release' | 'status' ): Promise<LockState | null> {
+		try {
+			return await this.req( `/blicks-design/v1/lock/${ postId }`, 'take' === action
+				? { method: 'POST', body: JSON.stringify( { by: 'Blicks Design' } ) }
+				: { method: 'release' === action ? 'DELETE' : 'GET' } );
 		} catch ( e ) {
 			if ( 404 === ( e as { status?: number } ).status ) {
 				return null;

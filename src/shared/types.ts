@@ -80,7 +80,12 @@ export type PushEvent =
 	| { t: 'status'; running: boolean }
 	| { t: 'turns'; turns: Turn[] }
 	| { t: 'variants'; variants: VariantSet | null }
-	| { t: 'reload' };
+	| { t: 'reload' }
+	/** Something the author should know now, shown above the page. */
+	| { t: 'notice'; text: string };
+
+/** A post's lock, as the site reports it. `editor`: someone has it open in WordPress's editor. */
+export type LockState = { held: boolean; until: string | null; editor: { user: string; self: boolean; seconds: number } | null };
 
 export type PageRow = { id: number; title: string; status: string; restBase: string; restId?: string; slug?: string; area?: string };
 

@@ -199,6 +199,9 @@ export function App() {
 				case 'reload':
 					void loadPreview( id );
 					break;
+				case 'notice':
+					setNotice( event.text );
+					break;
 			}
 		} );
 		history.replaceState( null, '', `#s=${ id }` );

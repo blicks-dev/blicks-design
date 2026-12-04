@@ -1,4 +1,4 @@
-import type { PageRow, PreviewInfo, Site } from '../shared/types';
+import type { LockState, PageRow, PreviewInfo, Site } from '../shared/types';
 import { Mcp } from './catalog';
 import { basicAuth } from './sites';
 import { Wp, type SiteApi } from './wp';
@@ -195,6 +195,15 @@ export class ConnectSite implements SiteApi {
 			throw new Error( 'The site took the picture but did not say where it put it.' );
 		}
 		return { id, url: String( made.url ) };
+	}
+
+	/** Through `content-lock`. Null on a Connect that predates it, or for posts outside its reach. */
+	async lock( postId: number, action: 'take' | 'release' | 'status' ): Promise<LockState | null> {
+		try {
+			return await this.call( 'content-lock', { id: postId, action } );
+		} catch {
+			return null;
+		}
 	}
 
 	async loginUrl(): Promise<string | null> {

@@ -85,3 +85,43 @@ describe( 'rulesFor', () => {
 		expect( rulesFor( 'Codex CLI', 'THE RULES' ) ).toMatch( /through Codex CLI[\s\S]+MCP server `blicks`[\s\S]+THE RULES$/ );
 	} );
 } );
+
+import { editorNotice, holdLock } from '../src/daemon/lock';
+
+describe( 'holdLock', () => {
+	it( 'takes, then releases only after the take answered', async () => {
+		const calls: string[] = [];
+		const api = { lock: async ( id: number, action: string ) => {
+			calls.push( `${ action }:${ id }` );
+			return { held: 'take' === action, until: null, editor: null };
+		} };
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		const lock = holdLock( api as any, 7 );
+		await lock.release();
+		await lock.release();
+		expect( calls ).toEqual( [ 'take:7', 'release:7' ] );
+	} );
+	it( 'never throws, and skips release on a site with no lock', async () => {
+		const calls: string[] = [];
+		const api = { lock: async ( _id: number, action: string ) => {
+			calls.push( action );
+			return null;
+		} };
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		const lock = holdLock( api as any, 7 );
+		expect( await lock.first ).toBeNull();
+		await lock.release();
+		expect( calls ).toEqual( [ 'take' ] );
+	} );
+} );
+
+describe( 'editorNotice', () => {
+	it( 'says nothing when nobody is in the editor', () => {
+		expect( editorNotice( { held: true, until: null, editor: null } ) ).toBe( '' );
+		expect( editorNotice( null ) ).toBe( '' );
+	} );
+	it( 'names another person, or speaks to the author', () => {
+		expect( editorNotice( { held: true, until: null, editor: { user: 'Sam', self: false, seconds: 3 } } ) ).toMatch( /^Sam has this page open/ );
+		expect( editorNotice( { held: true, until: null, editor: { user: 'Me', self: true, seconds: 3 } } ) ).toMatch( /^This page is open in the WordPress editor/ );
+	} );
+} );

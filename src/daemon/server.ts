@@ -18,6 +18,7 @@ import { Connector } from './connect';
 import { coolDown, liveTurn, runTurn, warmUp, type TurnInput } from './agent';
 import { runCliTurn } from './cli-agent';
 import { gateway } from './gateway';
+import { editorNotice, holdLock } from './lock';
 import { binOf, detect, specOf } from './providers';
 import { relaunchWithTrust, trustSystemCas } from './trust';
 import { Sandbox, SANDBOX_ID } from './sandbox';
@@ -315,6 +316,14 @@ async function startTurn( session: Session, text: string, files: { name: string;
 	entry.abort = abort;
 	entry.since = Date.now();
 	push( session.id, { t: 'status', running: true } );
+	// Anyone opening the page in WordPress meanwhile is told, and their saving waits for the agent.
+	const lock = holdLock( apiFor( site, password ), session.postId );
+	void lock.first.then( ( state ) => {
+		const text = editorNotice( state );
+		if ( text ) {
+			push( session.id, { t: 'notice', text } );
+		}
+	} );
 	const state: { wrote: boolean; context?: number } = { wrote: false };
 	const began = Date.now();
 	// Usually instant: fetched once per launch (and warmed for the sandbox as soon as it is up).
@@ -345,6 +354,7 @@ async function startTurn( session: Session, text: string, files: { name: string;
 		session, site, password, prompt, check, view, rules: rulesFor( site, catalog ), workDir, abort,
 		onEvent: ( event ) => apply( session, text, state, event ),
 	}, true ) ).finally( () => {
+		void lock.release();
 		if ( state.wrote ) {
 			session.turns[ session.turns.length - 1 ].seconds = Math.round( ( Date.now() - began ) / 1000 );
 			sessions.save( session );
