@@ -357,14 +357,16 @@ export function App() {
 					<Icon name="arrow_back" small /><span>{ parent.title }</span>
 				</button>
 			) }
+			<div class="bd-subs-scroll">
 			{ children.map( ( c ) => (
 				<button class={ `bd-sub-chip${ c.running ? ' is-running' : '' }` } title={ `${ c.running ? 'Working on' : 'Open' } the sub-task “${ c.title }”` } onClick={ () => open( c.id ) }>
 					{ c.running ? <Icon name="progress_activity" small spin /> : <Icon name="subdirectory_arrow_right" small /> }
 					<span>{ c.title }</span><span class="bd-age">{ c.running ? 'working' : age( c.updatedAt ) }</span>
 				</button>
 			) ) }
-			<button class="bd-btn is-quiet is-sm bd-sub-add" title="Work on the header, footer, a template or another page, in a sub-task that knows what was decided here"
-				onClick={ () => newChat( session.siteId, session.id ) }><Icon name="add" small />Sub-task</button>
+			<button class="bd-sub-add" aria-label="New sub-task" title="New sub-task: the header, footer, a template or another page, in a chat that knows what was decided here"
+				onClick={ () => newChat( session.siteId, session.id ) }><Icon name="add_task" small /></button>
+			</div>
 		</div>
 	);
 
