@@ -84,11 +84,13 @@ export type PushEvent =
 
 export type PageRow = { id: number; title: string; status: string; restBase: string; restId?: string; slug?: string; area?: string };
 
-export type ImageProvider = 'pexels' | 'pixabay';
+/** The services that need an API key, and Openverse, which needs none. */
+export type KeyedProvider = 'pexels' | 'pixabay';
+export type ImageProvider = KeyedProvider | 'openverse';
 
 /** One stock photo put on a site for a session: a line of the session's `credits.json`. */
 export type ImageCredit = {
-	/** `pexels:123` or `pixabay:456`. */
+	/** `pexels:123`, `pixabay:456` or `openverse:<uuid>`. */
 	id: string;
 	provider: ImageProvider;
 	photographer: string;

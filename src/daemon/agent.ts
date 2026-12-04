@@ -209,7 +209,7 @@ function appServer( base: Base, hands: () => Hands | null ) {
 			),
 			tool(
 				'find-images',
-				'Search free stock photos (Pexels and Pixabay) for a picture the page needs. Returns up to "count" photos, each with an id, its size, who took it, and a small picture of it to look at. Search for what should be in the picture, concretely ("barista pouring latte art, warm light"), not for the page ("coffee shop website"). Set "orientation" to the shape of the slot. Nothing is added to the site until you call use-image with the id you chose.',
+				'Search free stock photos for a picture the page needs. Returns up to "count" photos, each with an id, its size, who took it, and a small picture of it to look at. Search for what should be in the picture, concretely ("barista pouring latte art, warm light"), not for the page ("coffee shop website"). Set "orientation" to the shape of the slot. Nothing is added to the site until you call use-image with the id you chose.',
 				{
 					query: z.string().min( 2 ).max( 100 ).describe( 'What should be in the picture.' ),
 					count: z.number().int().min( 1 ).max( 8 ).optional().describe( 'How many to return. 5 when left out.' ),
@@ -248,7 +248,7 @@ function appServer( base: Base, hands: () => Hands | null ) {
 			),
 			tool(
 				'use-image',
-				'Put a photo from find-images into this site\'s media library and get its address there. Give the photo\'s "id" and "alt": one plain sentence saying what is in the picture, for someone who cannot see it. Returns the media id, the url to use in an image block, and the size. The credit is written to credits.json for the author. Use the returned url, never an address on pexels.com or pixabay.com.',
+				'Put a photo from find-images into this site\'s media library and get its address there. Give the photo\'s "id" and "alt": one plain sentence saying what is in the picture, for someone who cannot see it. Returns the media id, the url to use in an image block, and the size. The credit is written to credits.json for the author. Use the returned url, never the stock service\'s own address.',
 				{
 					id: z.string().describe( 'A photo id from find-images, like "pexels:123".' ),
 					alt: z.string().min( 3 ).max( 200 ).describe( 'What is in the picture, in one plain sentence.' ),

@@ -1,11 +1,14 @@
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
-import type { ImageCredit, ImageProvider } from '../shared/types';
+import type { ImageCredit, ImageProvider, KeyedProvider } from '../shared/types';
 import { readJson, writeJson } from './sessions';
 
 /**
- * Stock photos for a build: search Pexels and Pixabay, copy a chosen photo into the site's own
- * media library, and keep a record of whose it is.
+ * Stock photos for a build: search for them, copy a chosen photo into the site's own media
+ * library, and keep a record of whose it is.
+ *
+ * With no API key the photos come from Openverse, public-domain ones only, which needs no key and
+ * no credit. A Pexels or Pixabay key gives a better choice, and is then used instead.
  *
  * A photo is never linked from the stock site. It is downloaded once and uploaded to the site,
  * which is what both services ask for and what keeps a page working if a photo is later removed.
@@ -28,21 +31,28 @@ export type Photo = {
 	pageUrl: string;
 	thumb: string;
 	full: string;
+	/** The photo's own licence, when the service has more than one. */
+	license?: string;
+	licenseUrl?: string;
 };
 
 export const PROVIDERS: Record<ImageProvider, { name: string; license: string; licenseUrl: string; keyUrl: string }> = {
 	pexels: { name: 'Pexels', license: 'Pexels License', licenseUrl: 'https://www.pexels.com/license/', keyUrl: 'https://www.pexels.com/api/' },
 	pixabay: { name: 'Pixabay', license: 'Pixabay Content License', licenseUrl: 'https://pixabay.com/service/license-summary/', keyUrl: 'https://pixabay.com/api/docs/' },
+	openverse: { name: 'Openverse', license: 'CC0 1.0', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/', keyUrl: '' },
 };
 
+/** Sent to Openverse, which asks anonymous callers to name themselves. Says nothing about the user. */
+const AGENT = 'design-tool/0.1';
+
 const SERVICE = 'Blicks Design';
-const account = ( provider: ImageProvider ) => `images:${ provider }`;
+const account = ( provider: KeyedProvider ) => `images:${ provider }`;
 
 /** The two API keys. In the macOS Keychain, like site passwords; read once, then remembered. */
 export class ImageKeys {
-	private known = new Map<ImageProvider, string | null>();
+	private known = new Map<KeyedProvider, string | null>();
 
-	get( provider: ImageProvider ): string | null {
+	get( provider: KeyedProvider ): string | null {
 		if ( ! this.known.has( provider ) ) {
 			let key: string | null = null;
 			try {
@@ -55,12 +65,12 @@ export class ImageKeys {
 		return this.known.get( provider ) ?? null;
 	}
 
-	set( provider: ImageProvider, key: string ): void {
+	set( provider: KeyedProvider, key: string ): void {
 		execFileSync( 'security', [ 'add-generic-password', '-U', '-s', SERVICE, '-a', account( provider ), '-w', key ] );
 		this.known.set( provider, key );
 	}
 
-	remove( provider: ImageProvider ): void {
+	remove( provider: KeyedProvider ): void {
 		try {
 			execFileSync( 'security', [ 'delete-generic-password', '-s', SERVICE, '-a', account( provider ) ], { stdio: 'ignore' } );
 		} catch {
@@ -70,12 +80,12 @@ export class ImageKeys {
 	}
 
 	/** Which services are set up. Never the keys themselves. */
-	state(): Record<ImageProvider, boolean> {
+	state(): Record<KeyedProvider, boolean> {
 		return { pexels: null !== this.get( 'pexels' ), pixabay: null !== this.get( 'pixabay' ) };
 	}
 
-	all(): Partial<Record<ImageProvider, string>> {
-		const keys: Partial<Record<ImageProvider, string>> = {};
+	all(): Keys {
+		const keys: Keys = {};
 		for ( const provider of [ 'pexels', 'pixabay' ] as const ) {
 			const key = this.get( provider );
 			if ( key ) {
@@ -85,6 +95,8 @@ export class ImageKeys {
 		return keys;
 	}
 }
+
+export type Keys = Partial<Record<KeyedProvider, string>>;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Raw = any;
@@ -125,6 +137,27 @@ export function fromPixabay( h: Raw ): Photo | null {
 	};
 }
 
+const OPENVERSE_LICENSES: Record<string, string> = { cc0: 'CC0', pdm: 'Public Domain Mark' };
+
+/** An Openverse image. Its preview and its full file both come from Openverse's own host. */
+export function fromOpenverse( r: Raw ): Photo | null {
+	const id = text( r?.id );
+	if ( ! /^[0-9a-f-]{36}$/.test( id ) || ! OPENVERSE_LICENSES[ text( r?.license ) ] ) {
+		return null;
+	}
+	const thumb = `${ OPENVERSE }/images/${ id }/thumb/`;
+	return {
+		id: `openverse:${ id }`, provider: 'openverse',
+		width: Number( r.width ) || 0, height: Number( r.height ) || 0,
+		about: text( r.title ),
+		photographer: text( r.creator ) || 'Unknown', photographerUrl: text( r.creator_url ),
+		pageUrl: text( r.foreign_landing_url ) || `https://openverse.org/image/${ id }`,
+		thumb, full: `${ thumb }?full_size=true`,
+		license: `${ OPENVERSE_LICENSES[ r.license ] }${ r.license_version ? ` ${ r.license_version }` : '' }`,
+		licenseUrl: text( r.license_url ) || PROVIDERS.openverse.licenseUrl,
+	};
+}
+
 /** Results from several services, taken in turn so neither crowds the other out. */
 export function interleave<T>( lists: T[][], count: number ): T[] {
 	const out: T[] = [];
@@ -156,6 +189,7 @@ async function getJson( fetcher: Fetch, url: string, headers: Record<string, str
 
 const PEXELS = 'https://api.pexels.com/v1';
 const PIXABAY = 'https://pixabay.com/api/';
+const OPENVERSE = 'https://api.openverse.org/v1';
 
 async function searchOne( provider: ImageProvider, key: string, query: string, count: number, orientation: Orientation | undefined, fetcher: Fetch ): Promise<Photo[]> {
 	if ( 'pexels' === provider ) {
@@ -165,6 +199,15 @@ async function searchOne( provider: ImageProvider, key: string, query: string, c
 		}
 		const data = await getJson( fetcher, `${ PEXELS }/search?${ q }`, { Authorization: key }, 'Pexels' );
 		return ( Array.isArray( data?.photos ) ? data.photos : [] ).map( fromPexels ).filter( Boolean ) as Photo[];
+	}
+	if ( 'openverse' === provider ) {
+		// Public domain only: nothing here needs a credit on the page.
+		const q = new URLSearchParams( { q: query, license: 'cc0,pdm', category: 'photograph', size: 'large', page_size: String( count ) } );
+		if ( orientation ) {
+			q.set( 'aspect_ratio', 'landscape' === orientation ? 'wide' : 'portrait' === orientation ? 'tall' : 'square' );
+		}
+		const data = await getJson( fetcher, `${ OPENVERSE }/images/?${ q }`, { 'User-Agent': AGENT }, 'Openverse' );
+		return ( Array.isArray( data?.results ) ? data.results : [] ).map( fromOpenverse ).filter( Boolean ) as Photo[];
 	}
 	// Pixabay takes its key in the address, and gives no fewer than three results.
 	const q = new URLSearchParams( { key, q: query.slice( 0, 100 ), image_type: 'photo', safesearch: 'true', per_page: String( Math.max( 3, count ) ) } );
@@ -177,48 +220,61 @@ async function searchOne( provider: ImageProvider, key: string, query: string, c
 	return ( ( Array.isArray( data?.hits ) ? data.hits : [] ).map( fromPixabay ).filter( Boolean ) as Photo[] ).slice( 0, count );
 }
 
-/** Photos for a subject, from every service that has a key. Fails only when all of them do. */
-export async function searchPhotos( keys: Partial<Record<ImageProvider, string>>, query: string, count: number, orientation?: Orientation, fetcher: Fetch = fetch ): Promise<{ photos: Photo[]; problems: string[] }> {
-	const providers = ( Object.keys( keys ) as ImageProvider[] ).filter( ( p ) => keys[ p ] );
-	if ( 0 === providers.length ) {
-		throw new Error( NO_KEYS );
-	}
-	const settled = await Promise.allSettled( providers.map( ( p ) => searchOne( p, keys[ p ]!, query, count, orientation, fetcher ) ) );
-	const lists = settled.flatMap( ( s ) => 'fulfilled' === s.status ? [ s.value ] : [] );
-	const problems = settled.flatMap( ( s ) => 'rejected' === s.status ? [ ( s.reason as Error ).message ] : [] );
-	if ( 0 === lists.length ) {
-		throw new Error( problems.join( ' ' ) );
-	}
-	return { photos: interleave( lists, count ), problems };
+/** One real search with a key, and no falling back: a wrong key must fail here. */
+export async function checkKey( provider: KeyedProvider, key: string, fetcher: Fetch = fetch ): Promise<void> {
+	await searchOne( provider, key, 'mountain', 3, undefined, fetcher );
 }
 
-export const NO_KEYS = 'No image source is set up. The author adds a free Pexels or Pixabay API key under "Image sources" on the app\'s Home screen.';
+/**
+ * Photos for a subject. From Pexels and Pixabay when there is a key for either; from Openverse
+ * when there is none, or when those found nothing or failed.
+ */
+export async function searchPhotos( keys: Keys, query: string, count: number, orientation?: Orientation, fetcher: Fetch = fetch ): Promise<{ photos: Photo[]; problems: string[] }> {
+	const keyed = ( Object.keys( keys ) as KeyedProvider[] ).filter( ( p ) => keys[ p ] );
+	const settled = await Promise.allSettled( keyed.map( ( p ) => searchOne( p, keys[ p ]!, query, count, orientation, fetcher ) ) );
+	const lists = settled.flatMap( ( s ) => 'fulfilled' === s.status ? [ s.value ] : [] );
+	const problems = settled.flatMap( ( s ) => 'rejected' === s.status ? [ ( s.reason as Error ).message ] : [] );
+	const photos = interleave( lists, count );
+	if ( photos.length > 0 ) {
+		return { photos, problems };
+	}
+	try {
+		return { photos: await searchOne( 'openverse', '', query, count, orientation, fetcher ), problems };
+	} catch ( e ) {
+		throw new Error( [ ...problems, ( e as Error ).message ].join( ' ' ) );
+	}
+}
 
 /** One photo by its id, for a photo chosen after the search that found it is forgotten. */
-export async function photoById( keys: Partial<Record<ImageProvider, string>>, id: string, fetcher: Fetch = fetch ): Promise<Photo> {
-	const m = /^(pexels|pixabay):(\d+)$/.exec( id );
+export async function photoById( keys: Keys, id: string, fetcher: Fetch = fetch ): Promise<Photo> {
+	const m = /^(pexels|pixabay):(\d+)$|^(openverse):([0-9a-f-]{36})$/.exec( id );
 	if ( ! m ) {
 		throw new Error( 'That is not a photo id from find-images.' );
 	}
-	const provider = m[ 1 ] as ImageProvider;
-	const key = keys[ provider ];
-	if ( ! key ) {
-		throw new Error( `${ PROVIDERS[ provider ].name } is not set up.` );
+	let photo: Photo | null;
+	if ( 'openverse' === m[ 3 ] ) {
+		photo = fromOpenverse( await getJson( fetcher, `${ OPENVERSE }/images/${ m[ 4 ] }/`, { 'User-Agent': AGENT }, 'Openverse' ) );
+	} else {
+		const provider = m[ 1 ] as KeyedProvider;
+		const key = keys[ provider ];
+		if ( ! key ) {
+			throw new Error( `${ PROVIDERS[ provider ].name } is not set up.` );
+		}
+		photo = 'pexels' === provider
+			? fromPexels( await getJson( fetcher, `${ PEXELS }/photos/${ m[ 2 ] }`, { Authorization: key }, 'Pexels' ) )
+			: fromPixabay( ( await getJson( fetcher, `${ PIXABAY }?${ new URLSearchParams( { key, id: m[ 2 ] } ) }`, {}, 'Pixabay' ) )?.hits?.[ 0 ] );
 	}
-	const photo = 'pexels' === provider
-		? fromPexels( await getJson( fetcher, `${ PEXELS }/photos/${ m[ 2 ] }`, { Authorization: key }, 'Pexels' ) )
-		: fromPixabay( ( await getJson( fetcher, `${ PIXABAY }?${ new URLSearchParams( { key, id: m[ 2 ] } ) }`, {}, 'Pixabay' ) )?.hits?.[ 0 ] );
 	if ( ! photo ) {
 		throw new Error( 'That photo is no longer there.' );
 	}
 	return photo;
 }
 
-/** Only ever fetch pictures from the two services' own hosts, over https. */
+/** Only ever fetch pictures from the services' own hosts, over https. */
 export function trustedImageUrl( given: string ): boolean {
 	try {
 		const url = new URL( given );
-		return 'https:' === url.protocol && /(^|\.)(pexels\.com|pixabay\.com)$/.test( url.hostname );
+		return 'https:' === url.protocol && ( /(^|\.)(pexels\.com|pixabay\.com)$/.test( url.hostname ) || 'api.openverse.org' === url.hostname );
 	} catch {
 		return false;
 	}
@@ -229,9 +285,9 @@ const MAX_BYTES = 15 * 1024 * 1024;
 
 export async function download( url: string, fetcher: Fetch = fetch ): Promise<{ bytes: Buffer; mime: string; ext: string }> {
 	if ( ! trustedImageUrl( url ) ) {
-		throw new Error( 'That picture is not on Pexels or Pixabay.' );
+		throw new Error( 'That picture is not on Pexels, Pixabay or Openverse.' );
 	}
-	const res = await fetcher( url, { signal: AbortSignal.timeout( 30_000 ) } );
+	const res = await fetcher( url, { headers: { 'User-Agent': AGENT }, signal: AbortSignal.timeout( 30_000 ) } );
 	const mime = ( res.headers.get( 'content-type' ) ?? '' ).split( ';' )[ 0 ].trim().toLowerCase();
 	if ( ! res.ok || ! MIMES[ mime ] ) {
 		throw new Error( res.ok ? `That is not a picture the site can take (${ mime || 'no type' }).` : `The picture could not be downloaded (${ res.status }).` );
@@ -259,7 +315,9 @@ export function fileName( photo: Photo, alt: string, ext: string ): string {
 	return `${ slug || 'photo' }-${ photo.id.replace( ':', '-' ) }.${ ext }`;
 }
 
-export const creditLine = ( c: Pick<ImageCredit, 'photographer' | 'provider'> ) => `Photo by ${ c.photographer } on ${ PROVIDERS[ c.provider ].name }`;
+export const creditLine = ( c: Pick<ImageCredit, 'photographer' | 'provider'> ) => 'openverse' === c.provider
+	? `Photo ${ 'Unknown' === c.photographer ? '' : `by ${ c.photographer } ` }via Openverse`
+	: `Photo by ${ c.photographer } on ${ PROVIDERS[ c.provider ].name }`;
 
 /** The session's `credits.json`: every stock photo put on the site for it, newest last. */
 export class Credits {
@@ -306,7 +364,7 @@ export async function sideload( input: { photo: Photo; alt: string; query: strin
 	const credit: ImageCredit = {
 		...base,
 		photographerUrl: photo.photographerUrl, pageUrl: photo.pageUrl,
-		license: about.license, licenseUrl: about.licenseUrl,
+		license: photo.license ?? about.license, licenseUrl: photo.licenseUrl ?? about.licenseUrl,
 		alt, query: input.query, width: photo.width, height: photo.height,
 		siteUrl: input.siteUrl, mediaId: saved.id, url: saved.url, at: new Date().toISOString(),
 	};

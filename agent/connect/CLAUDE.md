@@ -73,7 +73,7 @@ page gets real photos unless the author says otherwise.
 3. Call `use-image` for each one you chose, with alt text that says what is in the picture. It
    copies the photo into this site's media library and returns its `url` there and its `mediaId`, for an Image or Cover block (`"id":<mediaId>` and the
    `wp-image-<mediaId>` class, as the examples show).
-4. Build with those urls. Never put a pexels.com or pixabay.com address in a block.
+4. Build with those urls. Never put a stock service's own address in a block.
 
 - **Only photos you will use.** Each `use-image` uploads a file to the site. Four to eight for a
   full page is usual; one or two for a small change. A photo already added this session is
@@ -83,9 +83,10 @@ page gets real photos unless the author says otherwise.
 - **Credits are kept for you.** Each photo's photographer and source go into `credits.json` in
   your working folder. Do not write credits into the page unless asked. End your summary with how
   many photos you added.
-- **If `find-images` says no image source is set up,** build without pictures, say how many slots
-  are waiting, and tell the author to add a free Pexels or Pixabay key under "Image sources" on
-  the app's Home screen. Do not try again this turn.
+- **If a search finds nothing that fits,** try once more with plainer words, then leave that slot
+  empty and say so. Photos marked Openverse come from a smaller, public-domain collection; when
+  the choice was thin, tell the author that a free Pexels or Pixabay key under "Image sources" on
+  the app's Home screen gives a wider one.
 - Images the author attached or already has in the media library come first; a reference
   page's images are never used.
 

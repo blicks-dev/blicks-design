@@ -129,9 +129,7 @@ export function Home( props: {
 
 				<button class="bd-node bd-home-foot" onClick={ props.onImageSources } title="Where the agent gets photos for a build">
 					<span class="bd-home-foot-name"><Icon name="image" small />Image sources</span>
-					{ props.images && ( props.images.pexels || props.images.pixabay
-						? <span class="bd-age">{ [ props.images.pexels && 'Pexels', props.images.pixabay && 'Pixabay' ].filter( Boolean ).join( ' + ' ) }</span>
-						: <span class="bd-badge is-warn">Not set</span> ) }
+					{ props.images && <span class="bd-age">{ [ props.images.pexels && 'Pexels', props.images.pixabay && 'Pixabay' ].filter( Boolean ).join( ' + ' ) || 'Openverse' }</span> }
 				</button>
 			</nav>
 

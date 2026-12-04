@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { Credits, imageKeys, searchPhotos } from './images';
-import type { ImageProvider } from '../shared/types';
+import { checkKey, Credits, imageKeys } from './images';
+import type { KeyedProvider } from '../shared/types';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -478,7 +478,7 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 		return json( res, 200, { sites: [ sandbox.site(), ...sites.list() ], sessions: sessions.list(), sandbox: sandbox.state(), images: imageKeys.state() } );
 	}
 	if ( ( m = path.match( /^\/images\/(pexels|pixabay)$/ ) ) ) {
-		const provider = m[ 1 ] as ImageProvider;
+		const provider = m[ 1 ] as KeyedProvider;
 		if ( 'DELETE' === method ) {
 			imageKeys.remove( provider );
 			return json( res, 200, { images: imageKeys.state() } );
@@ -489,7 +489,7 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 				throw new HttpError( 400, 'That does not look like an API key.' );
 			}
 			// One real search before it is kept: a wrong key is found out now, not mid-build.
-			await searchPhotos( { [ provider ]: key }, 'mountain', 3 ).catch( ( e ) => {
+			await checkKey( provider, key ).catch( ( e ) => {
 				throw new HttpError( 400, ( e as Error ).message );
 			} );
 			imageKeys.set( provider, key );

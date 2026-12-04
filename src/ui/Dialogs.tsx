@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import type { ImageCredit, ImageProvider, Site } from '../shared/types';
+import type { ImageCredit, ImageProvider, KeyedProvider, Site } from '../shared/types';
 import { api, type ImageSources } from './api';
 import { Icon } from './icons';
 
@@ -206,7 +206,7 @@ export function ConfirmPublish( props: { title: string; site: string; onClose: (
 	);
 }
 
-const SOURCES: { provider: ImageProvider; name: string; keyUrl: string }[] = [
+const SOURCES: { provider: KeyedProvider; name: string; keyUrl: string }[] = [
 	{ provider: 'pexels', name: 'Pexels', keyUrl: 'https://www.pexels.com/api/' },
 	{ provider: 'pixabay', name: 'Pixabay', keyUrl: 'https://pixabay.com/api/docs/' },
 ];
@@ -216,7 +216,7 @@ export function ImageSourcesDialog( props: { images: ImageSources; onChange: ( i
 	const [ keys, setKeys ] = useState<Record<string, string>>( {} );
 	const [ busy, setBusy ] = useState( '' );
 	const [ error, setError ] = useState( '' );
-	const run = async ( provider: ImageProvider, what: () => Promise<{ images: ImageSources }> ) => {
+	const run = async ( provider: KeyedProvider, what: () => Promise<{ images: ImageSources }> ) => {
 		setBusy( provider );
 		setError( '' );
 		try {
@@ -230,7 +230,15 @@ export function ImageSourcesDialog( props: { images: ImageSources; onChange: ( i
 	return (
 		<Dialog title="Image sources" onClose={ props.onClose }>
 			<div class="bd-dialog-body">
-				<p>The agent finds free photos for a build, copies the ones it uses into the site's media library, and keeps each photographer's credit. One key is enough; with both it searches both.</p>
+				<p>The agent finds free photos for a build, copies the ones it uses into the site's media library, and keeps each photographer's credit.</p>
+				<div class="bd-source">
+					<div class="bd-source-head">
+						<b>Openverse</b>
+						<span class="bd-badge is-ok"><Icon name="check" />{ props.images.pexels || props.images.pixabay ? 'Fallback' : 'In use' }</span>
+					</div>
+					<p class="bd-note">No key needed. Public-domain photos only, so none needs a credit. The choice is smaller than the two below.</p>
+				</div>
+				<p>A free key for either service below gives a wider choice, and is then used first.</p>
 				{ SOURCES.map( ( s ) => (
 					<form class="bd-source" onSubmit={ ( e ) => {
 						e.preventDefault();
@@ -259,11 +267,11 @@ export function ImageSourcesDialog( props: { images: ImageSources; onChange: ( i
 	);
 }
 
-const SERVICE: Record<ImageProvider, string> = { pexels: 'Pexels', pixabay: 'Pixabay' };
+const SERVICE: Record<ImageProvider, string> = { pexels: 'Pexels', pixabay: 'Pixabay', openverse: 'Openverse' };
 
 /** A session's credits as plain text, one photo a line. */
 export function creditsText( credits: ImageCredit[] ): string {
-	return credits.map( ( c ) => `Photo by ${ c.photographer } on ${ SERVICE[ c.provider ] } — ${ c.pageUrl }` ).join( '\n' );
+	return credits.map( ( c ) => `Photo by ${ c.photographer } ${ 'openverse' === c.provider ? 'via' : 'on' } ${ SERVICE[ c.provider ] } (${ c.license }) — ${ c.pageUrl }` ).join( '\n' );
 }
 
 /** The photos this session put on the site, and whose they are. */
@@ -280,14 +288,14 @@ export function CreditsDialog( props: { credits: ImageCredit[]; onClose: () => v
 								<b>{ c.alt || 'Photo' }</b>
 								<span>
 									{ c.photographerUrl ? <a href={ c.photographerUrl } target="_blank" rel="noreferrer">{ c.photographer }</a> : c.photographer }
-									{ ' on ' }<a href={ c.pageUrl } target="_blank" rel="noreferrer">{ SERVICE[ c.provider ] }</a>
+									{ 'openverse' === c.provider ? ' via ' : ' on ' }<a href={ c.pageUrl } target="_blank" rel="noreferrer">{ SERVICE[ c.provider ] }</a>
 									{ ' · ' }<a href={ c.licenseUrl } target="_blank" rel="noreferrer">{ c.license }</a>
 								</span>
 							</div>
 						</div>
 					) ) }
 				</div>
-				<p class="bd-note">Both licences allow free use without credit. Giving it anyway is kind, and this list is saved as credits.json with the session.</p>
+				<p class="bd-note">Every licence here allows free use without credit. Giving it anyway is kind, and this list is saved as credits.json with the session.</p>
 				<div class="bd-actions">
 					<button class="bd-btn" onClick={ () => void navigator.clipboard.writeText( creditsText( props.credits ) ).then( () => setCopied( true ) ) }>
 						<Icon name={ copied ? 'check' : 'link' } />{ copied ? 'Copied' : 'Copy as text' }
