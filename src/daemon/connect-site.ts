@@ -105,6 +105,20 @@ export class ConnectSite implements SiteApi {
 		return made.id;
 	}
 
+	/**
+	 * Puts a variant's copy on the page: its saved block markup, written whole. `content-update`
+	 * checks the markup and saves a revision of the page first, so the turn can be undone.
+	 */
+	async applyCopy( fromPostId: number, toPostId: number ): Promise<{ revisionId: number; blockCount: number }> {
+		const from = await this.call( 'content-get', { id: fromPostId } );
+		const content = String( from.content ?? '' );
+		if ( '' === content.trim() ) {
+			throw new Error( 'That variant is empty.' );
+		}
+		const written = await this.call( 'content-update', { id: toPostId, content } );
+		return { revisionId: Number( written.revisionId ) || 0, blockCount: Number( written.blocks ) || 0 };
+	}
+
 	/** Blicks Connect offers no trash: a variant's copy stays behind as a draft. */
 	async trash(): Promise<void> {
 		throw new Error( 'Blicks Connect cannot move posts to the trash; the copy is left as a draft.' );

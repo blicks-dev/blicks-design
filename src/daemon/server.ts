@@ -8,6 +8,7 @@ import { SessionStore } from './sessions';
 import { SiteStore } from './sites';
 import { Wp, type SiteApi } from './wp';
 import { apiFor } from './site-api';
+import { ConnectSite } from './connect-site';
 import { discover } from './connect';
 import { sendPage } from './send';
 import { Connector } from './connect';
@@ -673,7 +674,10 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			if ( ! site ) {
 				throw new HttpError( 404, 'That site is no longer saved.' );
 			}
-			const wrote = await applyVariant( site, passwordOf( site.id ), option.postId, session.postId );
+			// A Connect password works only on Connect's endpoint, so the copy goes through its abilities.
+			const wrote = 'connect' === site.kind
+				? await new ConnectSite( site, passwordOf( site.id ) ).applyCopy( option.postId, session.postId )
+				: await applyVariant( site, passwordOf( site.id ), option.postId, session.postId );
 			session.turns.push( { n: session.turns.length + 1, prompt: `${ set.prompt } (variant ${ option.n } of ${ set.options.length })`, at: new Date().toISOString(), ...wrote } );
 			session.items.push( { kind: 'assistant', text: `Variant ${ option.n } is on the page now. The others are gone; undo is in the turns menu.` } );
 			push( session.id, { t: 'item', index: session.items.length - 1, item: session.items[ session.items.length - 1 ] } );
