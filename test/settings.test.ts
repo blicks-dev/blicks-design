@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest';
+import { cleanSettings, standing } from '../src/daemon/settings';
+import { versionIn } from '../src/daemon/providers';
+import { codexSaid, planFor, rulesFor } from '../src/daemon/cli-agent';
+
+const base = { provider: 'claude' as const, models: {}, instructions: '' };
+
+describe( 'cleanSettings', () => {
+	it( 'keeps a known CLI and refuses an unknown one', () => {
+		expect( cleanSettings( { provider: 'codex' }, base ).provider ).toBe( 'codex' );
+		expect( cleanSettings( { provider: 'rm -rf' }, base ).provider ).toBe( 'claude' );
+	} );
+	it( 'takes a model name but never a flag or a command', () => {
+		expect( cleanSettings( { models: { claude: ' opus ' } }, base ).models.claude ).toBe( 'opus' );
+		expect( cleanSettings( { models: { opencode: 'anthropic/claude-sonnet-5-5' } }, base ).models.opencode ).toBe( 'anthropic/claude-sonnet-5-5' );
+		expect( cleanSettings( { models: { codex: '--dangerous' } }, base ).models.codex ).toBeUndefined();
+		expect( cleanSettings( { models: { codex: 'a; rm -rf ~' } }, base ).models.codex ).toBeUndefined();
+	} );
+	it( 'clears a model with an empty name and leaves the others', () => {
+		const had = { ...base, models: { claude: 'opus', gemini: 'flash' } };
+		expect( cleanSettings( { models: { claude: '' } }, had ).models ).toEqual( { gemini: 'flash' } );
+	} );
+	it( 'changes only what is given', () => {
+		const had = { ...base, instructions: 'British English.' };
+		expect( cleanSettings( { provider: 'gemini' }, had ).instructions ).toBe( 'British English.' );
+	} );
+	it( 'caps the instructions', () => {
+		expect( cleanSettings( { instructions: 'x'.repeat( 9000 ) }, base ).instructions ).toHaveLength( 8000 );
+	} );
+} );
+
+describe( 'standing', () => {
+	it( 'is nothing when there are no instructions', () => {
+		expect( standing( '  \n' ) ).toBe( '' );
+	} );
+	it( 'puts the instructions under their own heading', () => {
+		expect( standing( 'No exclamation marks.' ) ).toMatch( /^<standing-instructions>[\s\S]+No exclamation marks\.\n<\/standing-instructions>$/ );
+	} );
+} );
+
+describe( 'versionIn', () => {
+	it( 'finds the version in what a CLI prints', () => {
+		expect( versionIn( '2.1.311 (Claude Code)' ) ).toBe( '2.1.311' );
+		expect( versionIn( 'codex-cli 0.98.0-alpha.3\n' ) ).toBe( '0.98.0-alpha.3' );
+		expect( versionIn( 'nothing here' ) ).toBe( '' );
+	} );
+} );
+
+describe( 'planFor', () => {
+	const opts = { rules: 'RULES', prompt: 'Build "it" $HOME', url: 'http://127.0.0.1:4319/mcp/abc', model: 'm-1' };
+	it( 'gives Codex the prompt on standard input and the server as a config override', () => {
+		const plan = planFor( 'codex', opts );
+		expect( plan.stdin ).toBe( opts.prompt );
+		expect( plan.args ).toContain( 'mcp_servers.blicks.url="http://127.0.0.1:4319/mcp/abc"' );
+		expect( plan.args.slice( -3 ) ).toEqual( [ '-m', 'm-1', '-' ] );
+		expect( plan.files[ 'AGENTS.md' ] ).toBe( 'RULES' );
+	} );
+	it( 'gives Gemini a trusted server and no shell', () => {
+		const plan = planFor( 'gemini', opts );
+		const settings = JSON.parse( plan.files[ '.gemini/settings.json' ] );
+		expect( settings.mcpServers.blicks ).toMatchObject( { httpUrl: opts.url, trust: true } );
+		expect( settings.excludeTools ).toContain( 'run_shell_command' );
+		expect( plan.args ).not.toContain( 'yolo' );
+		expect( plan.args[ 1 ] ).toBe( opts.prompt );
+	} );
+	it( 'gives opencode a remote server and denies shell and web', () => {
+		const plan = planFor( 'opencode', { ...opts, model: undefined } );
+		const config = JSON.parse( plan.files[ 'opencode.jsonc' ] );
+		expect( config.mcp.servers.blicks ).toEqual( { type: 'remote', url: opts.url, oauth: false } );
+		expect( config.permissions.filter( ( r: { effect: string } ) => 'deny' === r.effect ).map( ( r: { action: string } ) => r.action ) ).toEqual( [ 'shell', 'webfetch' ] );
+		expect( plan.args ).toEqual( [ 'run', opts.prompt ] );
+	} );
+} );
+
+describe( 'codexSaid', () => {
+	it( 'reads the agent\'s message and nothing else', () => {
+		expect( codexSaid( '{"type":"item.completed","item":{"type":"agent_message","text":"Done."}}' ) ).toBe( 'Done.' );
+		expect( codexSaid( '{"type":"item.completed","item":{"type":"mcp_tool_call"}}' ) ).toBe( '' );
+		expect( codexSaid( 'not json' ) ).toBe( '' );
+	} );
+} );
+
+describe( 'rulesFor', () => {
+	it( 'says where the tools come from, then gives the rules', () => {
+		expect( rulesFor( 'Codex CLI', 'THE RULES' ) ).toMatch( /through Codex CLI[\s\S]+MCP server `blicks`[\s\S]+THE RULES$/ );
+	} );
+} );

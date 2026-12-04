@@ -112,3 +112,28 @@ export type ImageCredit = {
 };
 
 export type PreviewInfo = { previewUrl: string | null; editUrl: string; draftUrl: string };
+
+/** The coding CLIs the app can run a build with. */
+export type ProviderId = 'claude' | 'codex' | 'gemini' | 'opencode';
+
+export type AppSettings = {
+	/** Which CLI builds. */
+	provider: ProviderId;
+	/** The model each CLI is asked for. None means the CLI's own default. */
+	models: Partial<Record<ProviderId, string>>;
+	/** The author's standing instructions, given to the agent in every conversation. */
+	instructions: string;
+};
+
+export type ProviderInfo = {
+	id: ProviderId;
+	name: string;
+	by: string;
+	state: 'ready' | 'experimental';
+	installed: boolean;
+	version: string;
+	path: string;
+	install: string;
+	url: string;
+	models: string[];
+};

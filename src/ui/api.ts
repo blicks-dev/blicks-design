@@ -1,4 +1,4 @@
-import type { ImageCredit, KeyedProvider, TextEdit, PageRef, PageRow, PreviewInfo, PushEvent, SandboxState, Session, SessionSummary, Site, VariantSet } from '../shared/types';
+import type { AppSettings, ProviderInfo, ImageCredit, KeyedProvider, TextEdit, PageRef, PageRow, PreviewInfo, PushEvent, SandboxState, Session, SessionSummary, Site, VariantSet } from '../shared/types';
 
 /** Which of the keyed stock-photo services have a key. Never the keys. */
 export type ImageSources = Record<KeyedProvider, boolean>;
@@ -19,7 +19,9 @@ async function call<T>( method: string, path: string, body?: unknown ): Promise<
 }
 
 export const api = {
-	state: () => call<{ sites: Site[]; sessions: SessionSummary[]; sandbox: SandboxState; images: ImageSources }>( 'GET', '/state' ),
+	state: () => call<{ sites: Site[]; sessions: SessionSummary[]; sandbox: SandboxState; images: ImageSources; cli: string }>( 'GET', '/state' ),
+	settings: ( fresh = false ) => call<{ settings: AppSettings; providers: ProviderInfo[] }>( 'GET', `/settings${ fresh ? '?look=fresh' : '' }` ),
+	saveSettings: ( change: Partial<AppSettings> ) => call<{ settings: AppSettings; providers: ProviderInfo[] }>( 'POST', '/settings', change ),
 	setImageKey: ( provider: KeyedProvider, key: string ) => call<{ images: ImageSources }>( 'POST', `/images/${ provider }`, { key } ),
 	removeImageKey: ( provider: KeyedProvider ) => call<{ images: ImageSources }>( 'DELETE', `/images/${ provider }` ),
 	credits: ( id: string ) => call<{ credits: ImageCredit[] }>( 'GET', `/sessions/${ id }/credits` ),

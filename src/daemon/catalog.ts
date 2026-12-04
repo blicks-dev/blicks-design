@@ -142,6 +142,16 @@ export class Mcp {
 		return ( result.tools ?? [] ).map( ( t: Json ) => String( t.name ) );
 	}
 
+	/** Every tool as the server describes it, schema and all. */
+	async list(): Promise<Json[]> {
+		return ( await this.rpc( 'tools/list', {} ) ).tools ?? [];
+	}
+
+	/** A tool call's result exactly as the server gave it, errors included. */
+	raw( name: string, args: Json = {} ): Promise<Json> {
+		return this.rpc( 'tools/call', { name, arguments: args } );
+	}
+
 	async call( name: string, args: Json = {} ): Promise<Json> {
 		const result = await this.rpc( 'tools/call', { name, arguments: args } );
 		const text = ( result.content ?? [] ).map( ( b: Json ) => b.text ?? '' ).join( '' );

@@ -511,6 +511,22 @@ button.bd-badge:focus-visible { box-shadow: var(--shadow-focus); }
 
 .bd-scrim { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 16px; background: var(--scrim); }
 .bd-dialog { display: grid; gap: 16px; width: min(440px, 100%); max-height: 100%; padding: 20px 24px 24px; border-radius: var(--r-2xl); background: var(--paper); box-shadow: var(--shadow-pop); overflow-y: auto; }
+.bd-settings-page { display: grid; gap: 14px; align-content: start; width: min(720px, 100%); margin: 0 auto; padding: 16px 0 48px; }
+.bd-settings-head { display: grid; gap: 6px; margin-bottom: 6px; }
+.bd-settings-narrow { display: none; }
+.bd-settings-head h1 { font: 600 24px/32px var(--sans); letter-spacing: -.01em; }
+.bd-settings-head p { color: var(--ink-2); font: 400 14px/20px var(--sans); max-width: 62ch; }
+.bd-settings-page .bd-dialog-body, .bd-settings-page form { display: grid; gap: 12px; }
+.bd-settings-page p.bd-error { color: var(--danger); }
+.bd-home-side [role="tab"][aria-selected="true"] { color: var(--ink); }
+.bd-set-lead { display: flex; align-items: center; gap: 12px; }
+.bd-set-lead p { flex: 1 1 auto; }
+.bd-set-lead .bd-btn { flex: none; }
+.bd-cli.is-on { box-shadow: inset 0 0 0 1.5px var(--success); }
+.bd-cli .bd-note code, .bd-cli p code { padding: 1px 5px; border-radius: var(--r-xs); background: var(--paper); overflow-wrap: anywhere; user-select: all; }
+.bd-cli-model { align-items: center; gap: 10px; color: var(--ink-2); font: 500 12px/18px var(--sans); }
+.bd-set-text { min-height: 260px; height: 50vh; padding: 10px 12px; resize: vertical; font: 400 13px/20px var(--sans); }
+.bd-set-foot { align-items: center; gap: 10px; }
 .bd-dialog-head { display: flex; align-items: flex-start; gap: 8px; margin-right: -10px; }
 .bd-dialog h2 { flex: 1 1 auto; padding-top: 5px; font: 600 16px/22px var(--sans); overflow-wrap: anywhere; }
 .bd-dialog form, .bd-dialog-body { display: grid; gap: 14px; }
@@ -521,6 +537,9 @@ button.bd-badge:focus-visible { box-shadow: var(--shadow-focus); }
 /* ---------- Narrow windows: the two panes stack ---------- */
 
 @media (max-width: 760px) {
+	.bd-settings .bd-home-side { display: none; }
+	.bd-settings-narrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+	.bd-settings-narrow select.bd-fld { width: auto; height: var(--field-h-sm); font-size: 12px; }
 	.bd { height: auto; min-height: 100%; }
 	.bd-body { grid-template-columns: minmax(0, 1fr); }
 	.bd-panel { min-height: 70vh; }

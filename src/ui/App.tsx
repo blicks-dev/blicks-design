@@ -8,9 +8,11 @@ import { clampWidth, DEFAULT_WIDTH, MIN_WIDTH } from './width';
 import { Preview } from './Preview';
 import { AddSite, ConfirmPublish, CreditsDialog, ImageSourcesDialog, SendToSite } from './Dialogs';
 import { Home } from './Home';
+import { SettingsScreen, type SettingsTab } from './Settings';
 
 /** The open session lives in the address, so a reload keeps it and a fresh start shows Home. */
 const hashId = () => /^#s=([\w-]+)$/.exec( location.hash )?.[ 1 ] ?? '';
+const hashSettings = (): SettingsTab | null => ( /^#settings(?:\/(providers|instructions))?$/.exec( location.hash ) ? ( /instructions$/.test( location.hash ) ? 'instructions' : 'providers' ) : null );
 const FOLDED = 'blicks-design:chat-folded';
 const WIDTH = 'blicks-design:chat-width';
 
@@ -29,6 +31,8 @@ export function App() {
 	const [ nonce, setNonce ] = useState( 0 );
 	const [ dialog, setDialog ] = useState<'' | 'site' | 'publish' | 'send' | 'images' | 'credits'>( '' );
 	const [ images, setImages ] = useState<ImageSources | null>( null );
+	const [ cli, setCli ] = useState( '' );
+	const [ settingsTab, setSettingsTab ] = useState<SettingsTab | null>( hashSettings );
 	const [ credits, setCredits ] = useState<ImageCredit[]>( [] );
 	const [ notice, setNotice ] = useState( '' );
 	const [ sandbox, setSandbox ] = useState<SandboxState | null>( null );
@@ -88,6 +92,7 @@ export function App() {
 		setList( state.sessions );
 		setSandbox( state.sandbox );
 		setImages( state.images );
+		setCli( state.cli );
 		return state;
 	}, [] );
 
@@ -227,7 +232,13 @@ export function App() {
 		close.current = () => {};
 		setSession( null );
 		setRunning( false );
+		setSettingsTab( null );
 		history.replaceState( null, '', location.pathname );
+	};
+
+	const showSettings = ( tab: SettingsTab ) => {
+		setSettingsTab( tab );
+		history.replaceState( null, '', 'providers' === tab ? '#settings' : `#settings/${ tab }` );
 	};
 
 	/** Choosing a site in a session opens its latest session, or Home with that site picked. */
@@ -248,8 +259,11 @@ export function App() {
 					<button class="bd-btn is-quiet is-icon is-sm" aria-label="Dismiss" onClick={ () => setNotice( '' ) }><Icon name="close" small /></button>
 				</div>
 			) : <div /> }
-			{ ! session ? (
-				<Home sites={ sites } sessions={ list } sandbox={ sandbox } siteId={ siteId } images={ images } onImageSources={ () => setDialog( 'images' ) }
+			{ settingsTab && ! session ? (
+				<SettingsScreen tab={ settingsTab } onTab={ showSettings } onBack={ home }
+					onChange={ () => void api.state().then( ( s ) => setCli( s.cli ) ).catch( () => {} ) } />
+			) : ! session ? (
+				<Home sites={ sites } sessions={ list } sandbox={ sandbox } siteId={ siteId } images={ images } onImageSources={ () => setDialog( 'images' ) } cli={ cli } onSettings={ () => showSettings( 'providers' ) }
 					onPickSite={ setSiteId } onAddSite={ () => setDialog( 'site' ) } onRemoveSite={ ( s ) => void removeSite( s ) }
 					onOpen={ open }
 					onStart={ async ( on, input, text, files ) => {

@@ -30,6 +30,8 @@ export function Home( props: {
 	sandbox: SandboxState | null;
 	images: ImageSources | null;
 	onImageSources: () => void;
+	cli: string;
+	onSettings: () => void;
 	siteId: string;
 	onPickSite: ( id: string ) => void;
 	onAddSite: () => void;
@@ -130,6 +132,10 @@ export function Home( props: {
 				<button class="bd-node bd-home-foot" onClick={ props.onImageSources } title="Where the agent gets photos for a build">
 					<span class="bd-home-foot-name"><Icon name="image" small />Image sources</span>
 					{ props.images && <span class="bd-age">{ [ props.images.pexels && 'Pexels', props.images.pixabay && 'Pixabay' ].filter( Boolean ).join( ' + ' ) || 'Openverse' }</span> }
+				</button>
+				<button class="bd-node bd-home-foot" onClick={ props.onSettings } title="The CLI and model that build, and your instructions for every chat">
+					<span class="bd-home-foot-name"><Icon name="settings" small />Settings</span>
+					<span class="bd-age">{ props.cli }</span>
 				</button>
 			</nav>
 

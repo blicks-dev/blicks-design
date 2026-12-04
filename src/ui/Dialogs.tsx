@@ -9,7 +9,7 @@ export function Dialog( props: { title: string; onClose: () => void; children: C
 
 	// Escape closes it, and the first field takes the keyboard so a dialog is never a dead end.
 	useEffect( () => {
-		const first = box.current?.querySelector<HTMLElement>( 'input:not([disabled]), select, form button[type="submit"]' );
+		const first = box.current?.querySelector<HTMLElement>( 'input:not([disabled]), select, textarea, form button[type="submit"]' );
 		first?.focus();
 		const onKey = ( e: KeyboardEvent ) => 'Escape' === e.key && props.onClose();
 		window.addEventListener( 'keydown', onKey );

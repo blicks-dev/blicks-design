@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { SettingsStore, standing } from './settings';
 import { checkKey, Credits, imageKeys } from './images';
 import type { KeyedProvider } from '../shared/types';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -14,7 +15,10 @@ import { ConnectSite } from './connect-site';
 import { discover } from './connect';
 import { sendPage } from './send';
 import { Connector } from './connect';
-import { coolDown, liveTurn, runTurn, warmUp } from './agent';
+import { coolDown, liveTurn, runTurn, warmUp, type TurnInput } from './agent';
+import { runCliTurn } from './cli-agent';
+import { gateway } from './gateway';
+import { binOf, detect, specOf } from './providers';
 import { relaunchWithTrust, trustSystemCas } from './trust';
 import { Sandbox, SANDBOX_ID } from './sandbox';
 import { catalogFor, Mcp } from './catalog';
@@ -218,24 +222,51 @@ function apply( session: Session, prompt: string, state: { wrote: boolean; conte
 	sessions.save( session );
 }
 
-const rulesFor = ( site: Site, catalog: string | null | undefined ) => {
-	const base = 'connect' === site.kind ? RULES_CONNECT : RULES;
-	return catalog ? `${ base }\n\n---\n\n${ catalog }` : base;
-};
+const settings = new SettingsStore();
+
+/** The rules, and the site's catalog when there is one. */
+const rulesFor = ( site: Site, catalog: string | null | undefined ) => [
+	'connect' === site.kind ? RULES_CONNECT : RULES,
+	catalog ?? '',
+].filter( Boolean ).join( '\n\n---\n\n' );
+
+/** The model Claude Code is asked for, when Claude Code is what builds. */
+const claudeModel = () => 'claude' === settings.get().provider ? settings.get().models.claude : undefined;
 
 /**
  * Starts the session's model process ahead of the first message, so the seconds it takes to load
  * are spent while the author is still reading the page. Best effort: a turn starts one anyway.
  */
+/**
+ * Runs a turn with whichever CLI the settings name. `kept` is Claude Code's process that stays up
+ * between messages; a variant, and every other CLI, starts one for the turn.
+ */
+async function turnWith( input: Omit<TurnInput, 'model'>, kept: boolean ): Promise<void> {
+	const { provider, models } = settings.get();
+	if ( 'claude' === provider ) {
+		return ( kept ? liveTurn : runTurn )( { ...input, model: models.claude } );
+	}
+	const spec = specOf( provider );
+	const bin = await binOf( provider );
+	if ( ! bin ) {
+		input.onEvent( { t: 'done', ok: false, error: `${ spec.name } is not installed. Install it (${ spec.install }) or pick another CLI in Settings.` } );
+		return;
+	}
+	return runCliTurn( { ...input, model: models[ provider ], provider, name: spec.name, bin, port: PORT } );
+}
+
 function prewarm( session: Session ): void {
 	try {
+		if ( 'claude' !== settings.get().provider ) {
+			return; // Other CLIs start with the message; there is nothing to keep warm.
+		}
 		const site = siteOf( session.siteId );
 		if ( ! site || room( session.id ).abort ) {
 			return;
 		}
 		const password = passwordOf( site.id );
 		void catalogFor( site, password )
-			.then( ( catalog ) => void warmUp( { session, site, password, rules: rulesFor( site, catalog ), workDir: sessions.workDir( session.id ) } ) )
+			.then( ( catalog ) => void warmUp( { session, site, password, rules: rulesFor( site, catalog ), workDir: sessions.workDir( session.id ), model: claudeModel() } ) )
 			.catch( () => undefined );
 	} catch {
 		// No site, no password, sandbox not up yet: the first message will say so.
@@ -265,6 +296,9 @@ async function startTurn( session: Session, text: string, files: { name: string;
 	session.fresh = false;
 	const prompt = [
 		opening,
+		// With every message, not in the rules: after the rules and the catalog, a model on a resumed
+		// conversation was seen to miss them there.
+		standing( settings.get().instructions ),
 		text,
 		refsNote( refs ),
 		attachments.length ? `Attached (read each with the Read tool before building): ${ attachments.join( ', ' ) }` : '',
@@ -305,10 +339,10 @@ async function startTurn( session: Session, text: string, files: { name: string;
 		}
 		return viewPage( { url, phone, siteUrl: site.url, shotsDir: join( workDir, 'shots' ), label: `turn-${ session.turns.length }-view-${ ++views }` } );
 	};
-	void catalogFor( site, password ).then( ( catalog ) => liveTurn( {
+	void catalogFor( site, password ).then( ( catalog ) => turnWith( {
 		session, site, password, prompt, check, view, rules: rulesFor( site, catalog ), workDir, abort,
 		onEvent: ( event ) => apply( session, text, state, event ),
-	} ) ).finally( () => {
+	}, true ) ).finally( () => {
 		if ( state.wrote ) {
 			session.turns[ session.turns.length - 1 ].seconds = Math.round( ( Date.now() - began ) / 1000 );
 			sessions.save( session );
@@ -412,14 +446,14 @@ async function startVariants( session: Session, text: string, count: number, ref
 	session.variants = set;
 	tell();
 
-	const request = [ text, refsNote( refs ) ].filter( Boolean ).join( '\n\n' );
+	const request = [ standing( settings.get().instructions ), text, refsNote( refs ) ].filter( Boolean ).join( '\n\n' );
 	const build = async ( option: VariantOption, rules: string ) => {
 		let wrote = false;
 		let failure = '';
 		let checks = 0;
 		let views = 0;
 		const label = `variant-${ option.n }-${ Date.now() }`;
-		await runTurn( {
+		await turnWith( {
 			session: { ...session, postId: option.postId, title: `${ session.title } — variant ${ option.n }` },
 			site, password, rules, workDir, abort, fork: true,
 			prompt: variantPrompt( request, option.n, count ),
@@ -445,7 +479,7 @@ async function startVariants( session: Session, text: string, count: number, ref
 					failure = event.error ?? 'The run failed.';
 				}
 			},
-		} );
+		}, false );
 		option.status = wrote && ! failure ? 'ok' : 'err';
 		if ( 'err' === option.status ) {
 			option.note = failure || 'It finished without writing anything.';
@@ -474,8 +508,19 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 	const method = req.method ?? 'GET';
 	let m: RegExpMatchArray | null;
 
+	if ( '/settings' === path ) {
+		if ( 'POST' === method ) {
+			const had = settings.get();
+			const now = settings.update( await body( req ) );
+			if ( had.provider !== now.provider || had.models.claude !== now.models.claude ) {
+				// A waiting model process was started with the old choice. Ones at work are left to finish.
+				coolDown( undefined, true );
+			}
+		}
+		return json( res, 200, { settings: settings.get(), providers: await detect( 'fresh' === url.searchParams.get( 'look' ) ) } );
+	}
 	if ( 'GET' === method && '/state' === path ) {
-		return json( res, 200, { sites: [ sandbox.site(), ...sites.list() ], sessions: sessions.list(), sandbox: sandbox.state(), images: imageKeys.state() } );
+		return json( res, 200, { sites: [ sandbox.site(), ...sites.list() ], sessions: sessions.list(), sandbox: sandbox.state(), images: imageKeys.state(), cli: specOf( settings.get().provider ).name } );
 	}
 	if ( ( m = path.match( /^\/images\/(pexels|pixabay)$/ ) ) ) {
 		const provider = m[ 1 ] as KeyedProvider;
@@ -814,6 +859,23 @@ const server = createServer( ( req, res ) => {
 	// A request for any other host name is a DNS-rebinding attempt or a mistake; refuse both.
 	if ( ! HOSTS.has( String( req.headers.host ) ) ) {
 		res.writeHead( 403 ).end();
+		return;
+	}
+	const door = /^\/mcp\/([0-9a-f]{48})$/.exec( url.pathname );
+	if ( door ) {
+		// A coding CLI the app started, calling the tools of the turn it was started for.
+		( 'POST' === req.method ? body( req ) : Promise.resolve( {} ) )
+			.then( ( sent ) => gateway( door[ 1 ], req.method ?? 'GET', sent ) )
+			.then( ( out ) => {
+				if ( ! out ) {
+					res.writeHead( 404 ).end();
+				} else if ( undefined === out.body ) {
+					res.writeHead( out.status ).end();
+				} else {
+					json( res, out.status, out.body );
+				}
+			} )
+			.catch( () => res.headersSent || res.writeHead( 400 ).end() );
 		return;
 	}
 	if ( url.pathname.startsWith( '/api/' ) ) {

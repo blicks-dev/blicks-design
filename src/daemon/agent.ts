@@ -79,6 +79,8 @@ export type TurnInput = {
 	prompt: string;
 	rules: string;
 	workDir: string;
+	/** The model to ask the CLI for. None is the CLI's own default. */
+	model?: string;
 	abort: AbortController;
 	/** Looks at the session's page as it is now. */
 	check: () => Promise<CheckResult>;
@@ -90,10 +92,10 @@ export type TurnInput = {
 };
 
 /** What stays the same for as long as a session's model process lives. */
-type Base = Pick<TurnInput, 'session' | 'site' | 'password' | 'rules' | 'workDir'>;
+export type Base = Pick<TurnInput, 'session' | 'site' | 'password' | 'rules' | 'workDir' | 'model'>;
 
 /** What one turn brings with it: its eyes on the page, and what it has written so far. */
-type Hands = Pick<TurnInput, 'check' | 'view'> & {
+export type Hands = Pick<TurnInput, 'check' | 'view'> & {
 	wrote: { any: boolean; layout: boolean };
 	/** The page's layout as the agent last read it this turn, until something writes to the page. */
 	seen: { asked: Set<string>; blocks: unknown[] | null; at: number };
@@ -101,7 +103,7 @@ type Hands = Pick<TurnInput, 'check' | 'view'> & {
 	photos: { finds: number; used: number };
 };
 
-const newHands = ( input: Pick<TurnInput, 'check' | 'view'> ): Hands => ( {
+export const newHands = ( input: Pick<TurnInput, 'check' | 'view'> ): Hands => ( {
 	check: input.check, view: input.view, wrote: { any: false, layout: false }, seen: { asked: new Set(), blocks: null, at: 0 }, photos: { finds: 0, used: 0 },
 } );
 
@@ -118,7 +120,7 @@ const SEEN_MS = 120_000;
  * `edit-blocks` then starts from that instead of reading the same page again a second later.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function noteLayout( raw: any, turn: Hands, postId: number ): void {
+export function noteLayout( raw: any, turn: Hands, postId: number ): void {
 	if ( raw.parent_tool_use_id || ! Array.isArray( raw.message?.content ) ) {
 		return;
 	}
@@ -135,7 +137,7 @@ function noteLayout( raw: any, turn: Hands, postId: number ): void {
 	}
 }
 
-function contextOf( { session, site, rules, workDir }: Base ): string {
+export function contextOf( { session, site, rules, workDir }: Base ): string {
 	return [
 		rules,
 		'## This session',
@@ -154,7 +156,7 @@ const IDLE = 'No message from the author is being worked on.';
  * The app's own tools, served in-process. They are made once per model process, which can outlive
  * a turn, so each call asks `hands()` for the turn it belongs to.
  */
-function appServer( base: Base, hands: () => Hands | null ) {
+export function appTools( base: Base, hands: () => Hands | null ) {
 	const { session, site } = base;
 	const tools = [
 			tool(
@@ -314,8 +316,42 @@ function appServer( base: Base, hands: () => Hands | null ) {
 			),
 	];
 	// edit-blocks works on Blicks layouts. On a Connect site the agent writes block markup itself.
-	return createSdkMcpServer( { name: 'app', tools: 'connect' === site.kind ? tools.slice( 0, 4 ) : tools } );
+	return 'connect' === site.kind ? tools.slice( 0, 4 ) : tools;
 }
+
+function appServer( base: Base, hands: () => Hands | null ) {
+	return createSdkMcpServer( { name: 'app', tools: appTools( base, hands ) } );
+}
+
+/** The names a site's tools carry inside the app, whichever CLI is calling them. */
+export const sitePrefix = ( site: Site ) => 'connect' === site.kind ? 'mcp__site__' : 'mcp__blicks__';
+
+/** Site tools the agent is never shown. */
+export const withheld = ( site: Site ) => 'connect' === site.kind ? CONNECT_WITHHELD : WITHHELD;
+
+/**
+ * Whether a tool call may run, for the turn it belongs to. Also notes a whole-page write, so the
+ * check that follows knows there is a layout to look at.
+ */
+export function permit( base: Base, turn: Hands | null, name: string, toolInput: Record<string, unknown> ): { allow: boolean; why?: string } {
+	const verdict = decide( name, toolInput, base.workDir, { postId: base.session.postId, restId: siteWide( base.session ) ? base.session.restId : undefined } );
+	if ( ! turn ) {
+		return { allow: false, why: IDLE };
+	}
+	if ( verdict.allow && ( name.endsWith( 'blicks-update-post-layout' ) || name.endsWith( 'blicks-connect-content-update' ) || name.endsWith( 'blicks-connect-design-update-part' ) ) ) {
+		// A whole-page write: assume it moved things, whether or not it goes through.
+		turn.wrote.any = true;
+		turn.wrote.layout = true;
+		turn.seen.blocks = null;
+	}
+	return verdict;
+}
+
+/** Where a site's MCP server is and how the app signs in to it. */
+export const siteMcp = ( site: Site, password: string ) => ( {
+	url: 'connect' === site.kind ? connectEndpoint( site.url ) : `${ site.url }/wp-json/blicks/mcp`,
+	auth: basicAuth( site.username, password ),
+} );
 
 /** The site's own MCP server for the agent: Blicks', or Blicks Connect's. */
 function siteServer( site: Site, password: string ): Record<string, { type: 'http'; url: string; headers: Record<string, string> }> {
@@ -331,6 +367,7 @@ function optionsOf( base: Base, hands: () => Hands | null, resume: string | unde
 	return {
 		cwd: workDir,
 		resume,
+		...( base.model ? { model: base.model } : {} ),
 		includePartialMessages: true,
 		// None of the user's own Claude Code settings, hooks, plugins or MCP servers.
 		settingSources: [],
@@ -342,17 +379,7 @@ function optionsOf( base: Base, hands: () => Hands | null, resume: string | unde
 		tools: [ ...FILE_TOOLS ],
 		disallowedTools: 'connect' === site.kind ? CONNECT_WITHHELD : WITHHELD,
 		canUseTool: async ( name: string, toolInput: Record<string, unknown> ) => {
-			const verdict = decide( name, toolInput, workDir, { postId: base.session.postId, restId: siteWide( base.session ) ? base.session.restId : undefined } );
-			const turn = hands();
-			if ( ! turn ) {
-				return { behavior: 'deny' as const, message: IDLE };
-			}
-			if ( verdict.allow && ( name.endsWith( 'blicks-update-post-layout' ) || name.endsWith( 'blicks-connect-content-update' ) || name.endsWith( 'blicks-connect-design-update-part' ) ) ) {
-				// A whole-page write: assume it moved things, whether or not it goes through.
-				turn.wrote.any = true;
-				turn.wrote.layout = true;
-				turn.seen.blocks = null;
-			}
+			const verdict = permit( base, hands(), name, toolInput );
 			return verdict.allow
 				? { behavior: 'allow' as const, updatedInput: toolInput }
 				: { behavior: 'deny' as const, message: verdict.why ?? 'Not allowed.' };
@@ -598,7 +625,7 @@ const WARM_MAX = 2;
 const WARM_IDLE_MS = 10 * 60_000;
 
 const keyOf = ( base: Base ) => createHash( 'sha1' )
-	.update( [ contextOf( base ), base.site.username, base.password ].join( '\n' ) )
+	.update( [ contextOf( base ), base.site.username, base.password, base.model ?? '' ].join( '\n' ) )
 	.digest( 'hex' );
 
 /**
@@ -638,9 +665,9 @@ export async function liveTurn( input: TurnInput ): Promise<void> {
 }
 
 /** Lets go of one session's model process, or of every one. */
-export function coolDown( sessionId?: string ): void {
+export function coolDown( sessionId?: string, idleOnly = false ): void {
 	for ( const [ id, agent ] of [ ...warm.entries() ] ) {
-		if ( undefined === sessionId || id === sessionId ) {
+		if ( ( undefined === sessionId || id === sessionId ) && ! ( idleOnly && agent.busy ) ) {
 			agent.close();
 		}
 	}
