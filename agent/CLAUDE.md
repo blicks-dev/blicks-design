@@ -139,6 +139,10 @@ theme, not a page:
 
 - **Only the session's post.** Never write to another post. You cannot create pages or publish;
   the author does both in the app.
+- **Changes to another post become a sub-task.** When the author asks for something outside this
+  session's post (the header or footer from a page, another page, a new page), do not refuse and
+  do not try: call `offer-subtask` with that post and the task, carrying over the style decided
+  here, then say in one line that a card is waiting. Finish this post's part yourself.
 - **Change what was asked.** On an edit, keep every other block exactly as `blicks-get-post-layout`
   returned it.
 - **Never change the design system** (`blicks-save-animation` included) unless the author asks.

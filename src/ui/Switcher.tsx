@@ -18,6 +18,25 @@ export function age( iso: string, now = Date.now() ): string {
 	return minutes < 1440 ? `${ Math.round( minutes / 60 ) }h` : `${ Math.round( minutes / 1440 ) }d`;
 }
 
+/**
+ * Sessions with each chat's sub-tasks right under it, newest first at every level. A sub-task
+ * whose parent is not in the list stands on its own.
+ */
+export function nest( list: SessionSummary[] ): { s: SessionSummary; depth: number }[] {
+	const ids = new Set( list.map( ( s ) => s.id ) );
+	const out: { s: SessionSummary; depth: number }[] = [];
+	const walk = ( s: SessionSummary, depth: number ) => {
+		out.push( { s, depth } );
+		for ( const child of list.filter( ( c ) => c.parentId === s.id ) ) {
+			walk( child, depth + 1 );
+		}
+	};
+	for ( const s of list.filter( ( x ) => ! x.parentId || ! ids.has( x.parentId ) ) ) {
+		walk( s, 0 );
+	}
+	return out;
+}
+
 /** A menu that hangs under the header. Escape, or a click anywhere else, closes it. */
 export function Pop( props: { label: string; side?: 'right'; onClose: () => void; children: ComponentChildren } ) {
 	const box = useRef<HTMLDivElement>( null );
@@ -68,8 +87,9 @@ export function Switcher( props: {
 	const match = ( s: SessionSummary ) => s.title.toLowerCase().includes( query.trim().toLowerCase() );
 	const mine = props.sessions.filter( ( s ) => s.siteId === props.site?.id && match( s ) );
 	const orphans = props.sessions.filter( ( s ) => ! known.has( s.siteId ) && match( s ) );
-	const row = ( s: SessionSummary ) => (
-		<button class="bd-node" aria-current={ s.id === props.current ? 'true' : undefined } onClick={ () => { setOpen( '' ); props.onOpen( s.id ); } }>
+	const row = ( { s, depth }: { s: SessionSummary; depth: number } ) => (
+		<button class={ `bd-node${ depth ? ' is-sub' : '' }` } style={ depth ? { '--depth': depth } : undefined } aria-current={ s.id === props.current ? 'true' : undefined } onClick={ () => { setOpen( '' ); props.onOpen( s.id ); } }>
+			{ depth > 0 && <Icon name="subdirectory_arrow_right" small /> }
 			<span>{ s.title }</span>
 			<span class="bd-age">{ age( s.updatedAt ) }</span>
 		</button>
@@ -123,10 +143,10 @@ export function Switcher( props: {
 						<button class="bd-btn is-quiet is-icon" aria-label="New session" title="New session" onClick={ () => { setOpen( '' ); props.onNew(); } }><Icon name="add" /></button>
 					</div>
 					<div class="bd-pop-list">
-						{ mine.map( row ) }
+						{ ( query.trim() ? mine.map( ( s ) => ( { s, depth: 0 } ) ) : nest( mine ) ).map( row ) }
 						{ 0 === mine.length && <p class="bd-note bd-pop-empty">{ query.trim() ? 'No session matches.' : 'No sessions on this site yet.' }</p> }
 						{ orphans.length > 0 && <h3 class="bd-micro bd-pop-label">Removed sites</h3> }
-						{ orphans.map( row ) }
+						{ nest( orphans ).map( row ) }
 					</div>
 				</Pop>
 			) }

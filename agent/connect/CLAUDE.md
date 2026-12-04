@@ -128,6 +128,10 @@ change one with `menus-update` only when the author asks for the menu itself to 
 
 - **Only the session's post.** The app refuses a write to any other. You cannot create pages,
   publish, restore revisions or change global styles; the author does those in the app.
+- **Changes to another post become a sub-task.** When the author asks for something outside this
+  session's post (the header or footer from a page, another page, a new page), do not refuse and
+  do not try: call `offer-subtask` with that post and the task, carrying over the style decided
+  here, then say in one line that a card is waiting. Finish this post's part yourself.
 - **Change what was asked.** On an edit, every other block stays exactly as it was.
 - **Phones are part of the build.** Columns stack on phones by default; keep that unless asked.
 - **Real words.** The author's copy, or copy that fits the brief. No lorem ipsum.

@@ -17,7 +17,12 @@ export type ChatItem =
 	| { kind: 'user'; text: string; attachments?: string[]; refs?: PageRef[]; variants?: number }
 	| { kind: 'assistant'; text: string }
 	| { kind: 'tool'; id: string; name: string; status: 'run' | 'ok' | 'err'; summary: string; detail?: string }
-	| { kind: 'error'; text: string };
+	| { kind: 'error'; text: string }
+	/** The agent's offer of a sub-task: a change outside this chat's post, done in a chat of its own. */
+	| { kind: 'subtask'; task: string; target: SubTarget; sessionId?: string };
+
+/** What a sub-task works on: a page by id, a new page (no id), or a header, footer or template. */
+export type SubTarget = { title: string; restBase: string; postId?: number; restId?: string };
 
 /** One agent turn that wrote the page. `revisionId` holds the content as it was before the write. */
 export type Turn = {
@@ -54,6 +59,10 @@ export type Session = {
 	/** A hash of the original's content when the copy was made or last published, to catch edits made meanwhile. */
 	base?: string;
 	title: string;
+	/** The chat this one was started from, as a sub-task. */
+	parentId?: string;
+	/** What the parent chat hands over: told to the agent with the first message only. */
+	brief?: string;
 	sdkSessionId?: string;
 	/** Set when the last conversation was closed for size: the next message opens a new one with a recap. */
 	fresh?: boolean;
@@ -64,7 +73,7 @@ export type Session = {
 	updatedAt: string;
 };
 
-export type SessionSummary = Pick<Session, 'id' | 'siteId' | 'postId' | 'restBase' | 'title' | 'updatedAt'> & { turns: number };
+export type SessionSummary = Pick<Session, 'id' | 'siteId' | 'postId' | 'restBase' | 'title' | 'updatedAt' | 'parentId'> & { turns: number };
 
 /** A header, footer or template rather than a page. WordPress gives it no draft. */
 export const siteWide = ( at: { restBase: string } ): boolean => 'template-parts' === at.restBase || 'templates' === at.restBase;

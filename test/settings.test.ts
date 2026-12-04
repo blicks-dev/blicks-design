@@ -145,3 +145,22 @@ describe( 'drafts of headers, footers and templates', () => {
 		expect( decide( 'mcp__site__blicks-connect-content-update', { id: 37 }, '/w', draft ).allow ).toBe( false );
 	} );
 } );
+
+import { handover } from '../src/daemon/recap';
+import type { Session } from '../src/shared/types';
+
+describe( 'sub-tasks', () => {
+	it( 'hands a sub-task what the parent chat asked and did', () => {
+		const parent = { id: 'p', siteId: 's', postId: 12, restBase: 'pages', title: 'Coffee landing', items: [
+			{ kind: 'user', text: 'Dark theme, warm orange accents' },
+			{ kind: 'tool', id: 't', name: 'edit-blocks', status: 'ok', summary: '' },
+			{ kind: 'assistant', text: 'Made it dark with orange buttons.' },
+		], turns: [], createdAt: '', updatedAt: '' } as Session;
+		const brief = handover( parent );
+		expect( brief ).toContain( '"Coffee landing"' );
+		expect( brief ).toContain( 'Author: Dark theme, warm orange accents' );
+		expect( brief ).toContain( 'You, there: Made it dark' );
+		expect( brief ).not.toContain( 'edit-blocks' );
+		expect( brief.endsWith( 'The sub-task:' ) ).toBe( true );
+	} );
+} );

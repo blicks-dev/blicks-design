@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { ChatItem, PageRef } from '../shared/types';
+import type { ComponentChildren } from 'preact';
+import type { ChatItem, PageRef, SubTarget } from '../shared/types';
 import { prepare } from './attach';
 import { isSlice, uniqueName } from './slices';
 import { Icon } from './icons';
@@ -10,7 +11,47 @@ const MOD = /Mac|iPhone|iPad/.test( navigator.platform ) ? '⌘' : 'Ctrl';
 /** "heading · Launch pages your team…" */
 const refLabel = ( r: PageRef ) => [ r.block || 'block', r.text.length > 28 ? `${ r.text.slice( 0, 28 ) }…` : r.text ].filter( Boolean ).join( ' · ' );
 
-function Item( { item }: { item: ChatItem } ) {
+/** "Header or footer", "Template", "Page", "New page". */
+const targetKind = ( t: SubTarget ) => 'template-parts' === t.restBase ? 'Header or footer' : 'templates' === t.restBase ? 'Template' : t.postId ? 'Page' : 'New page';
+
+type SubActions = { onStartSub: ( index: number ) => Promise<void>; onOpen: ( id: string ) => void };
+
+/** The agent's offer of a sub-task: started here, then a link to it. */
+function SubCard( { item, index, act }: { item: Extract<ChatItem, { kind: 'subtask' }>; index: number; act: { current: SubActions } } ) {
+	const [ busy, setBusy ] = useState( false );
+	const [ error, setError ] = useState( '' );
+	const [ more, setMore ] = useState( false );
+	const long = item.task.length > 240;
+	return (
+		<div class="bd-sub-card">
+			<div class="bd-sub-head">
+				<Icon name="subdirectory_arrow_right" small />
+				<span class="bd-micro">Sub-task · { targetKind( item.target ) }</span>
+			</div>
+			<strong>{ item.target.title }</strong>
+			<p class={ long && ! more ? 'is-clamped' : undefined }>{ item.task }</p>
+			{ long && <button class="bd-link" onClick={ () => setMore( ! more ) }>{ more ? 'Less' : 'More' }</button> }
+			{ error && <p class="bd-error">{ error }</p> }
+			{ item.sessionId
+				? <button class="bd-btn is-sm" onClick={ () => act.current.onOpen( item.sessionId! ) }>Open sub-task<Icon name="chevron_right" small /></button>
+				: <button class="bd-btn is-primary is-sm" disabled={ busy } onClick={ async () => {
+					setBusy( true );
+					setError( '' );
+					try {
+						await act.current.onStartSub( index );
+					} catch ( err ) {
+						setError( ( err as Error ).message );
+						setBusy( false );
+					}
+				} }>{ busy ? 'Starting…' : 'Start sub-task' }</button> }
+		</div>
+	);
+}
+
+function Item( { item, index, act }: { item: ChatItem; index: number; act: { current: SubActions } } ) {
+	if ( 'subtask' === item.kind ) {
+		return <SubCard item={ item } index={ index } act={ act } />;
+	}
 	if ( 'tool' === item.kind ) {
 		return (
 			<div class={ `bd-chip is-${ item.status }` } title={ item.detail }>
@@ -54,7 +95,15 @@ export function Chat( props: {
 	/** A header, footer or template: no private copies, so no variants. */
 	single?: boolean;
 	onStop: () => void;
+	/** Starts the sub-task the agent offered at this index; opens a started one. */
+	onStartSub: ( index: number ) => Promise<void>;
+	onOpen: ( id: string ) => void;
+	/** Above the messages: the chat this one is a sub-task of, and its own sub-tasks. */
+	head?: ComponentChildren;
 } ) {
+	// The cards call through this, so the memoised list need not be rebuilt when the handlers change.
+	const act = useRef<SubActions>( props );
+	act.current = props;
 	const [ text, setText ] = useState( '' );
 	const [ files, setFiles ] = useState<File[]>( [] );
 	const [ error, setError ] = useState( '' );
@@ -72,7 +121,7 @@ export function Chat( props: {
 	} );
 	// Built once per change to the list: a streamed word or the timer's tick then leaves every
 	// message, and its Markdown, alone.
-	const list = useMemo( () => props.items.map( ( item, i ) => <Item key={ i } item={ item } /> ), [ props.items ] );
+	const list = useMemo( () => props.items.map( ( item, i ) => <Item key={ i } item={ item } index={ i } act={ act } /> ), [ props.items ] );
 	const end = useRef<HTMLDivElement>( null );
 	const picker = useRef<HTMLInputElement>( null );
 
@@ -118,6 +167,7 @@ export function Chat( props: {
 				setOver( false );
 				attach( Array.from( e.dataTransfer?.files ?? [] ) );
 			} }>
+			{ props.head }
 			<div class="bd-msgs">
 				{ 0 === props.items.length && ! props.streaming && (
 					<p class="bd-empty">Describe the page you want, or paste or drop a screenshot or mock-up to build from.</p>

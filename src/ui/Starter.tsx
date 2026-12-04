@@ -36,6 +36,8 @@ export function Starter( props: {
 	onPickSite: ( id: string ) => void;
 	onAddSite: () => void;
 	onStart: StartFn;
+	/** Starting a sub-task of this chat. */
+	parentTitle?: string;
 } ) {
 	const [ text, setText ] = useState( '' );
 	const [ files, setFiles ] = useState<File[]>( [] );
@@ -197,10 +199,18 @@ export function Starter( props: {
 		return (
 			<div class="bd-chat bd-new">
 				<div class="bd-msgs bd-new-body">
-					<div class="bd-new-intro">
-						<h2>What do you want to do?</h2>
-						<p>Describe a new page for { site?.name ?? 'this site' }, or pick one to change. It is built on a draft; nothing is public until you publish.</p>
-					</div>
+					{ props.parentTitle ? (
+						<div class="bd-new-intro">
+							<span class="bd-micro bd-new-kicker"><Icon name="subdirectory_arrow_right" small />Sub-task of “{ props.parentTitle }”</span>
+							<h2>What should the sub-task do?</h2>
+							<p>Pick what it works on: a header, footer, template, another page or a new one. It has its own draft and Publish, and starts knowing what was decided in “{ props.parentTitle }”.</p>
+						</div>
+					) : (
+						<div class="bd-new-intro">
+							<h2>What do you want to do?</h2>
+							<p>Describe a new page for { site?.name ?? 'this site' }, or pick one to change. It is built on a draft; nothing is public until you publish.</p>
+						</div>
+					) }
 					{ where }
 					{ starters }
 				</div>

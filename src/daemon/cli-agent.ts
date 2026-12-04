@@ -86,7 +86,7 @@ export function rulesFor( name: string, context: string ): string {
 	return [
 		`# Working inside Blicks Design, through ${ name }`,
 		'',
-		`Every tool the rules below name (blicks-*, check-page, view-page, find-images, use-image, edit-blocks, or a Blicks Connect tool) comes from the MCP server \`${ SERVER }\`. Your tool list may show them with a prefix; they are the same tools. Where the rules say Read, Write, Edit, Glob or Grep, use your own file tools, inside this folder only. Do not run shell commands and do not browse the web: look at pages with view-page.`,
+		`Every tool the rules below name (blicks-*, check-page, view-page, find-images, use-image, edit-blocks, offer-subtask, or a Blicks Connect tool) comes from the MCP server \`${ SERVER }\`. Your tool list may show them with a prefix; they are the same tools. Where the rules say Read, Write, Edit, Glob or Grep, use your own file tools, inside this folder only. Do not run shell commands and do not browse the web: look at pages with view-page.`,
 		'',
 		context,
 	].join( '\n' );

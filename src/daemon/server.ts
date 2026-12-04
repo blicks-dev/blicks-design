@@ -28,9 +28,9 @@ import { checkPage, closeBrowser } from './check';
 import { viewPage } from './view';
 import { applyVariant, variantCount, variantPrompt, variantsSummary } from './variants';
 import { cleanRefs, refsNote } from './refs';
-import { FRESH_OVER, recap } from './recap';
+import { FRESH_OVER, handover, recap } from './recap';
 import { readTexts, rephrase, saveEdits, tidy } from './quick';
-import { onDraft, siteWide, type TextEdit, type PageRef, type PreviewInfo, type Site, type VariantOption, type VariantSet } from '../shared/types';
+import { onDraft, siteWide, type SubTarget, type TextEdit, type PageRef, type PreviewInfo, type Site, type VariantOption, type VariantSet } from '../shared/types';
 
 const HERE = dirname( fileURLToPath( import.meta.url ) );
 const PORT = Number( process.env.BLICKS_DESIGN_PORT ) || 4319;
@@ -286,6 +286,74 @@ function prewarm( session: Session ): void {
 	}
 }
 
+/**
+ * What an agent's sub-task offer points at, checked against the site: a new page, one of its pages
+ * by id, or one of its headers, footers and templates. Never the chat's own post.
+ */
+async function subTarget( wp: SiteApi, session: Session, input: { target: string; title?: string } ): Promise<SubTarget> {
+	const asked = input.target.trim();
+	if ( 'new' === asked.toLowerCase() ) {
+		return { restBase: 'pages', title: input.title?.trim() || 'New page' };
+	}
+	if ( /^\d+$/.test( asked ) ) {
+		if ( ! siteWide( session ) && Number( asked ) === session.postId ) {
+			throw new Error( 'that is this chat\'s own page: change it here.' );
+		}
+		const page = ( await wp.pages() ).find( ( p ) => p.id === Number( asked ) );
+		if ( ! page ) {
+			throw new Error( `the site has no page with ID ${ asked } that this account can edit.` );
+		}
+		return { restBase: 'pages', postId: page.id, title: page.title };
+	}
+	if ( asked === session.restId ) {
+		throw new Error( 'that is this chat\'s own post: change it here.' );
+	}
+	const part = ( await wp.siteWide() ).find( ( p ) => p.restId === asked );
+	if ( ! part ) {
+		throw new Error( `no header, footer or template "${ asked }" on this site. List them first.` );
+	}
+	return { restBase: part.restBase, restId: part.restId, title: part.title };
+}
+
+/** A new session on a page (new or existing), or on a draft of a header, footer or template. */
+async function createSession( input: { siteId: string; restBase: string; restId?: string; postId?: number; title?: string; parentId?: string } ): Promise<Session> {
+	const { siteId, restBase } = input;
+	const { wp } = wpFor( siteId );
+	const parent = input.parentId ? sessions.get( input.parentId ) : null;
+	if ( input.parentId && ( ! parent || parent.siteId !== siteId ) ) {
+		throw new HttpError( 400, 'A sub-task works on the same site as the chat it comes from.' );
+	}
+	const family = parent ? { parentId: parent.id, brief: handover( parent ) } : {};
+	if ( siteWide( { restBase } ) ) {
+		const restId = String( input.restId ?? '' );
+		if ( ! /^[\w.-]+\/\/[\w.-]+$/.test( restId ) ) {
+			throw new HttpError( 400, 'Pick a header, footer or template.' );
+		}
+		if ( ! await templatesOpen( siteId, restBase ) ) {
+			throw new HttpError( 400, 'This site\'s Blicks keeps headers, footers and templates closed to agents. To open them, copy wp/mu-plugins/blicks-design-templates.php from this app into the site\'s wp-content/mu-plugins/, then try again.' );
+		}
+		const part = await wp.adopt( restBase, restId );
+		const live = { siteId, postId: part.id, restBase, restId, slug: part.slug, title: part.title, ...family };
+		try {
+			// The agent works on a copy; the original changes only when the author publishes.
+			const [ draft, content ] = await Promise.all( [
+				wp.draftPart( restBase, restId, `${ part.title } (draft, Blicks Design)` ),
+				wp.partContent( restBase, restId ),
+			] );
+			return sessions.create( { ...live, postId: draft, liveId: part.id, base: hashOf( content ) } );
+		} catch ( e ) {
+			if ( ! ( e instanceof NoDrafts ) ) {
+				throw e;
+			}
+			return sessions.create( live );
+		}
+	}
+	const page = input.postId
+		? { id: Number( input.postId ), title: String( input.title ?? 'Untitled' ), restBase: 'pages' }
+		: await wp.createDraft( String( input.title ?? '' ).trim() || 'Untitled page' );
+	return sessions.create( { siteId, postId: page.id, restBase: page.restBase, title: page.title, ...family } );
+}
+
 async function startTurn( session: Session, text: string, files: { name: string; data: string }[], refs: PageRef[] = [] ): Promise<void> {
 	const entry = room( session.id );
 	if ( entry.abort ) {
@@ -305,7 +373,9 @@ async function startTurn( session: Session, text: string, files: { name: string;
 		attachments.push( `attachments/${ name }` );
 	}
 	// A conversation closed for size starts again here, told what was asked and done before.
-	const opening = session.fresh && ! session.sdkSessionId ? recap( session.items ) : '';
+	// A sub-task's first message carries what its parent chat decided.
+	const opening = session.fresh && ! session.sdkSessionId ? recap( session.items )
+		: session.brief && ! session.sdkSessionId && 0 === session.items.length ? session.brief : '';
 	session.fresh = false;
 	const prompt = [
 		opening,
@@ -360,8 +430,15 @@ async function startTurn( session: Session, text: string, files: { name: string;
 		}
 		return viewPage( { url, phone, siteUrl: site.url, shotsDir: join( workDir, 'shots' ), label: `turn-${ session.turns.length }-view-${ ++views }` } );
 	};
+	const offer = async ( input: { target: string; title?: string; task: string } ): Promise<SubTarget> => {
+		const target = await subTarget( apiFor( site, password ), session, input );
+		session.items.push( { kind: 'subtask', task: input.task.trim(), target } );
+		push( session.id, { t: 'item', index: session.items.length - 1, item: session.items[ session.items.length - 1 ] } );
+		sessions.save( session );
+		return target;
+	};
 	void catalogFor( site, password ).then( ( catalog ) => turnWith( {
-		session, site, password, prompt, check, view, rules: rulesFor( site, catalog ), workDir, abort,
+		session, site, password, prompt, check, view, offer, rules: rulesFor( site, catalog ), workDir, abort,
 		onEvent: ( event ) => apply( session, text, state, event ),
 	}, true ) ).finally( () => {
 		void lock.release();
@@ -478,6 +555,9 @@ async function startVariants( session: Session, text: string, count: number, ref
 		await turnWith( {
 			session: { ...session, postId: option.postId, title: `${ session.title } — variant ${ option.n }` },
 			site, password, rules, workDir, abort, fork: true,
+			offer: async () => {
+				throw new Error( 'a variant cannot offer sub-tasks. Build this take only.' );
+			},
 			prompt: variantPrompt( request, option.n, count ),
 			check: async () => {
 				const [ preview, login ] = await Promise.all( [ wp.preview( option.postId ), wp.editorLink( option.postId ) ] );
@@ -613,37 +693,14 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 	}
 	if ( 'POST' === method && '/sessions' === path ) {
 		const b = await body( req );
-		const siteId = String( b.siteId ?? '' );
-		const { wp } = wpFor( siteId );
-		const restBase = String( b.restBase ?? 'pages' );
-		if ( siteWide( { restBase } ) ) {
-			const restId = String( b.restId ?? '' );
-			if ( ! /^[\w.-]+\/\/[\w.-]+$/.test( restId ) ) {
-				throw new HttpError( 400, 'Pick a header, footer or template.' );
-			}
-			if ( ! await templatesOpen( siteId, restBase ) ) {
-				throw new HttpError( 400, 'This site\'s Blicks keeps headers, footers and templates closed to agents. To open them, copy wp/mu-plugins/blicks-design-templates.php from this app into the site\'s wp-content/mu-plugins/, then try again.' );
-			}
-			const part = await wp.adopt( restBase, restId );
-			const live = { siteId, postId: part.id, restBase, restId, slug: part.slug, title: part.title };
-			try {
-				// The agent works on a copy; the original changes only when the author publishes.
-				const [ draft, content ] = await Promise.all( [
-					wp.draftPart( restBase, restId, `${ part.title } (draft, Blicks Design)` ),
-					wp.partContent( restBase, restId ),
-				] );
-				return json( res, 200, { session: sessions.create( { ...live, postId: draft, liveId: part.id, base: hashOf( content ) } ) } );
-			} catch ( e ) {
-				if ( ! ( e instanceof NoDrafts ) ) {
-					throw e;
-				}
-				return json( res, 200, { session: sessions.create( live ) } );
-			}
-		}
-		const page = b.postId
-			? { id: Number( b.postId ), title: String( b.title ?? 'Untitled' ), restBase: 'pages' }
-			: await wp.createDraft( String( b.title ?? '' ).trim() || 'Untitled page' );
-		return json( res, 200, { session: sessions.create( { siteId, postId: page.id, restBase: page.restBase, title: page.title } ) } );
+		return json( res, 200, { session: await createSession( {
+			siteId: String( b.siteId ?? '' ),
+			restBase: String( b.restBase ?? 'pages' ),
+			restId: undefined === b.restId ? undefined : String( b.restId ),
+			postId: b.postId ? Number( b.postId ) : undefined,
+			title: undefined === b.title ? undefined : String( b.title ),
+			parentId: b.parentId ? String( b.parentId ) : undefined,
+		} ) } );
 	}
 	if ( ( m = path.match( /^\/sessions\/([\w-]+)(?:\/([\w-]+))?$/ ) ) ) {
 		const session = need( m[ 1 ] );
@@ -804,6 +861,24 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			}
 			dropVariants( session );
 			return json( res, 200, { ok: true } );
+		}
+		if ( 'POST' === method && 'subtask' === action ) {
+			// The author starts a sub-task the agent offered: its chat opens and gets the task as its first message.
+			const index = Number( ( await body( req ) ).index );
+			const item = session.items[ index ];
+			if ( ! item || 'subtask' !== item.kind ) {
+				throw new HttpError( 400, 'That is not a sub-task offer.' );
+			}
+			const had = item.sessionId ? sessions.get( item.sessionId ) : null;
+			if ( had ) {
+				return json( res, 200, { session: had } );
+			}
+			const child = await createSession( { siteId: session.siteId, ...item.target, parentId: session.id } );
+			item.sessionId = child.id;
+			sessions.save( session );
+			push( session.id, { t: 'item', index, item } );
+			await startTurn( child, item.task, [] );
+			return json( res, 200, { session: child } );
 		}
 		if ( 'POST' === method && 'stop' === action ) {
 			room( session.id ).abort?.abort();

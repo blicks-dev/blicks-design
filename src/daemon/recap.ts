@@ -1,4 +1,4 @@
-import type { ChatItem } from '../shared/types';
+import { siteWide, type ChatItem, type Session } from '../shared/types';
 
 /**
  * How much one model call may re-read before the conversation is closed and a fresh one started.
@@ -34,4 +34,18 @@ export function recap( items: ChatItem[] ): string {
 		files.length ? `Files the author attached earlier are still in the working folder: ${ files.slice( -12 ).join( ', ' ) }. Read one only if this message needs it.` : '',
 		'The author\'s new message:',
 	].filter( Boolean ).join( '\n\n' );
+}
+
+/**
+ * What a sub-task's first message carries from the chat it was started from: what was asked and
+ * done there, so the style stays the same across the page and the header, say.
+ */
+export function handover( parent: Session ): string {
+	const said = parent.items.filter( ( i ) => ( 'user' === i.kind || 'assistant' === i.kind ) && i.text.trim() ).slice( -8 );
+	const what = siteWide( parent ) ? ( 'templates' === parent.restBase ? 'a template' : 'a header or footer' ) : 'a page';
+	return [
+		`This chat is a sub-task of another chat on the same site, about ${ what }: "${ parent.title }" (post ${ parent.postId }). You do not have that conversation; what follows is what carries over. Keep to what was decided there (colours, fonts, spacing, tone) so the two match. Read your own post before changing it.`,
+		...said.map( ( i ) => `${ 'user' === i.kind ? 'Author' : 'You, there' }: ${ cut( ( i as { text: string } ).text ) }` ),
+		'The sub-task:',
+	].join( '\n\n' );
 }

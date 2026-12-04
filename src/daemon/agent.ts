@@ -4,7 +4,7 @@ import { apiFor } from './site-api';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { resolve, sep } from 'node:path';
-import { onDraft, siteWide, writesLive, type AgentEvent, type Session, type Site } from '../shared/types';
+import { onDraft, siteWide, writesLive, type SubTarget, type AgentEvent, type Session, type Site } from '../shared/types';
 import { dig, EventMapper, readResult } from './events';
 import { basicAuth } from './sites';
 import type { CheckResult } from './check';
@@ -53,7 +53,7 @@ export function decide( tool: string, input: Record<string, unknown>, workDir: s
 	if ( tool.startsWith( 'mcp__site__' ) ) {
 		return decideConnect( tool, input, target );
 	}
-	if ( 'mcp__app__check-page' === tool || 'mcp__app__view-page' === tool || 'mcp__app__edit-blocks' === tool || 'mcp__app__find-images' === tool || 'mcp__app__use-image' === tool ) {
+	if ( 'mcp__app__check-page' === tool || 'mcp__app__view-page' === tool || 'mcp__app__edit-blocks' === tool || 'mcp__app__find-images' === tool || 'mcp__app__use-image' === tool || 'mcp__app__offer-subtask' === tool ) {
 		return { allow: true };
 	}
 	if ( tool.startsWith( 'mcp__blicks__' ) ) {
@@ -88,6 +88,8 @@ export type TurnInput = {
 	view: ( url: string, phone: boolean ) => Promise<ViewResult>;
 	/** Carry on from the session's conversation without adding to it: a variant's side branch. */
 	fork?: boolean;
+	/** Puts a card in the chat offering a sub-task on another post. Throws when the target is not one. */
+	offer: ( input: { target: string; title?: string; task: string } ) => Promise<SubTarget>;
 	onEvent: ( event: AgentEvent ) => void;
 };
 
@@ -95,7 +97,7 @@ export type TurnInput = {
 export type Base = Pick<TurnInput, 'session' | 'site' | 'password' | 'rules' | 'workDir' | 'model'>;
 
 /** What one turn brings with it: its eyes on the page, and what it has written so far. */
-export type Hands = Pick<TurnInput, 'check' | 'view'> & {
+export type Hands = Pick<TurnInput, 'check' | 'view' | 'offer'> & {
 	wrote: { any: boolean; layout: boolean };
 	/** The page's layout as the agent last read it this turn, until something writes to the page. */
 	seen: { asked: Set<string>; blocks: unknown[] | null; at: number };
@@ -103,8 +105,8 @@ export type Hands = Pick<TurnInput, 'check' | 'view'> & {
 	photos: { finds: number; used: number };
 };
 
-export const newHands = ( input: Pick<TurnInput, 'check' | 'view'> ): Hands => ( {
-	check: input.check, view: input.view, wrote: { any: false, layout: false }, seen: { asked: new Set(), blocks: null, at: 0 }, photos: { finds: 0, used: 0 },
+export const newHands = ( input: Pick<TurnInput, 'check' | 'view' | 'offer'> ): Hands => ( {
+	check: input.check, view: input.view, offer: input.offer, wrote: { any: false, layout: false }, seen: { asked: new Set(), blocks: null, at: 0 }, photos: { finds: 0, used: 0 },
 } );
 
 /** Photos a session's searches turned up, by id, so choosing one needs no second lookup. */
@@ -247,6 +249,27 @@ export function appTools( base: Base, hands: () => Hands | null ) {
 						};
 					} catch ( e ) {
 						return said( `The search could not run: ${ ( e as Error ).message }`, true );
+					}
+				}
+			),
+			tool(
+				'offer-subtask',
+				'Offer the author a sub-task: a change to another post than this session\'s (the header, the footer, a template, another page, or a new page), done in a chat of its own with its own draft and Publish: nothing it does is live until the author publishes it, a header or footer included. You cannot write anywhere but this session\'s post, so use this whenever the author asks for such a change. The author sees a card and starts it; the sub-task is told what was decided here. Give "target": "new" for a new page, a page\'s post ID, or the id of a header, footer or template such as "twentytwentyfive//header" (from blicks-list-posts with postType wp_template_part or wp_template, or design-list-parts on Blicks Connect). Give "task": what to do there, in the author\'s words plus the style decisions that must carry over. Offer one card per post, then tell the author in one line.',
+				{
+					target: z.string().min( 1 ).describe( '"new", a page post ID, or a theme part id like "twentytwentyfive//header".' ),
+					title: z.string().max( 120 ).optional().describe( 'For a new page: its title.' ),
+					task: z.string().min( 10 ).max( 2000 ).describe( 'What the sub-task should do.' ),
+				},
+				async ( args ) => {
+					const turn = hands();
+					if ( ! turn ) {
+						return said( IDLE, true );
+					}
+					try {
+						const target = await turn.offer( args );
+						return said( `The author now sees a card to start a sub-task on ${ target.title }. Tell them so in one line. Do not make that change here.` );
+					} catch ( e ) {
+						return said( `No sub-task offered: ${ ( e as Error ).message }`, true );
 					}
 				}
 			),

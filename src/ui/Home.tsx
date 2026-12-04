@@ -1,7 +1,7 @@
 import type { SandboxState, SessionSummary, Site } from '../shared/types';
 import { Icon, Logo } from './icons';
 import { Starter, type StartFn } from './Starter';
-import { age } from './Switcher';
+import { age, nest } from './Switcher';
 
 export type { StartInput } from './Starter';
 
@@ -24,7 +24,8 @@ export function Home( props: {
 	onStart: StartFn;
 } ) {
 	const names = new Map( props.sites.map( ( s ) => [ s.id, s.name ] ) );
-	const recent = props.sessions.slice( 0, 12 ); // The daemon sends them newest first.
+	// The daemon sends them newest first. Sub-tasks sit under their chat.
+	const recent = nest( props.sessions ).slice( 0, 16 );
 	const counts = new Map<string, number>();
 	for ( const s of props.sessions ) {
 		counts.set( s.siteId, ( counts.get( s.siteId ) ?? 0 ) + 1 );
@@ -57,9 +58,10 @@ export function Home( props: {
 
 				<h3 class="bd-micro bd-home-label">Recent chats</h3>
 				<div class="bd-home-list is-grow">
-					{ recent.map( ( s ) => (
-						<button class="bd-node bd-home-session" title={ s.title } onClick={ () => props.onOpen( s.id ) }>
-							<span>{ s.title }<small>{ names.get( s.siteId ) ?? 'Removed site' }</small></span>
+					{ recent.map( ( { s, depth } ) => (
+						<button class={ `bd-node bd-home-session${ depth ? ' is-sub' : '' }` } style={ depth ? { '--depth': depth } : undefined } title={ s.title } onClick={ () => props.onOpen( s.id ) }>
+							{ depth > 0 && <Icon name="subdirectory_arrow_right" small /> }
+							<span>{ s.title }<small>{ depth ? 'Sub-task' : names.get( s.siteId ) ?? 'Removed site' }</small></span>
 							<span class="bd-age">{ age( s.updatedAt ) }</span>
 						</button>
 					) ) }

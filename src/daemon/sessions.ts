@@ -39,7 +39,7 @@ export class SessionStore {
 		return dir;
 	}
 
-	create( input: Pick<Session, 'siteId' | 'postId' | 'restBase' | 'title'> & Pick<Partial<Session>, 'restId' | 'slug' | 'liveId' | 'base'> ): Session {
+	create( input: Pick<Session, 'siteId' | 'postId' | 'restBase' | 'title'> & Pick<Partial<Session>, 'restId' | 'slug' | 'liveId' | 'base' | 'parentId' | 'brief'> ): Session {
 		const now = new Date().toISOString();
 		const session: Session = { id: randomUUID(), ...input, items: [], turns: [], createdAt: now, updatedAt: now };
 		mkdirSync( join( this.root, session.id ), { recursive: true } );
@@ -65,6 +65,6 @@ export class SessionStore {
 			.map( ( id ) => this.get( id ) )
 			.filter( ( s ): s is Session => null !== s )
 			.sort( ( a, b ) => b.updatedAt.localeCompare( a.updatedAt ) )
-			.map( ( s ) => ( { id: s.id, siteId: s.siteId, postId: s.postId, restBase: s.restBase, title: s.title, updatedAt: s.updatedAt, turns: s.turns.length } ) );
+			.map( ( s ) => ( { id: s.id, siteId: s.siteId, postId: s.postId, restBase: s.restBase, title: s.title, updatedAt: s.updatedAt, turns: s.turns.length, ...( s.parentId ? { parentId: s.parentId } : {} ) } ) );
 	}
 }

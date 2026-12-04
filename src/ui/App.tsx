@@ -3,7 +3,7 @@ import { onDraft, siteWide, type TextEdit, type ChatItem, type ImageCredit, type
 import { api, type ImageSources } from './api';
 import { Chat } from './Chat';
 import { Icon } from './icons';
-import { Switcher } from './Switcher';
+import { age, Switcher } from './Switcher';
 import { clampWidth, DEFAULT_WIDTH, MIN_WIDTH } from './width';
 import { Preview } from './Preview';
 import { AddSite, ConfirmPublish, CreditsDialog, SendToSite } from './Dialogs';
@@ -38,6 +38,8 @@ export function App() {
 	const [ dialog, setDialog ] = useState<'' | 'site' | 'publish' | 'send' | 'credits'>( '' );
 	/** A site the editor is open on for a new conversation, before there is a session. */
 	const [ draft, setDraft ] = useState( hashDraft );
+	/** The chat a new conversation will be a sub-task of, when it is one. */
+	const [ draftParent, setDraftParent ] = useState( '' );
 	/** The session being opened: the editor stays on screen while its first event is on the way. */
 	const [ openId, setOpenId ] = useState( hashId );
 	const [ images, setImages ] = useState<ImageSources | null>( null );
@@ -137,6 +139,7 @@ export function App() {
 		close.current();
 		setOpenId( id );
 		setDraft( '' );
+		setDraftParent( '' );
 		setSettingsTab( null );
 		setSession( null );
 		setItems( [] );
@@ -263,13 +266,15 @@ export function App() {
 		setSession( null );
 		setOpenId( '' );
 		setDraft( '' );
+		setDraftParent( '' );
 		setRunning( false );
 		setSettingsTab( null );
 		history.replaceState( null, '', location.pathname );
 	};
 
 	/** The editor on a site, the chat asking what to do: a new conversation, not yet a session. */
-	const newChat = ( id: string ) => {
+	const newChat = ( id: string, parent = '' ) => {
+		setDraftParent( parent );
 		close.current();
 		close.current = () => {};
 		setSession( null );
@@ -291,7 +296,8 @@ export function App() {
 
 	/** Starting from Home or from a new conversation: the session opens at once, the list catches up. */
 	const start: StartFn = async ( on, input, text, files ) => {
-		const created = await api.createSession( { siteId: on.id, ...input } );
+		const created = await api.createSession( { siteId: on.id, ...input, ...( draftParent ? { parentId: draftParent } : {} ) } );
+		setDraftParent( '' );
 		open( created.session.id );
 		void refresh();
 		await api.send( created.session.id, text, files ).catch( ( err ) => setNotice( ( err as Error ).message ) );
@@ -312,6 +318,25 @@ export function App() {
 		latest ? open( latest.id ) : newChat( id );
 	};
 	const editing = Boolean( session || openId || draft );
+	const parentOf = ( id?: string ) => id ? list.find( ( s ) => s.id === id ) ?? null : null;
+	const parent = parentOf( session?.parentId );
+	const children = session ? list.filter( ( s ) => s.parentId === session.id ) : [];
+	const subsBar = session && (
+		<div class="bd-subs">
+			{ parent && (
+				<button class="bd-sub-back" title={ `Back to “${ parent.title }”` } onClick={ () => open( parent.id ) }>
+					<Icon name="arrow_back" small /><span>{ parent.title }</span>
+				</button>
+			) }
+			{ children.map( ( c ) => (
+				<button class="bd-sub-chip" title={ `Open the sub-task “${ c.title }”` } onClick={ () => open( c.id ) }>
+					<Icon name="subdirectory_arrow_right" small /><span>{ c.title }</span><span class="bd-age">{ age( c.updatedAt ) }</span>
+				</button>
+			) ) }
+			<button class="bd-btn is-quiet is-sm bd-sub-add" title="Work on the header, footer, a template or another page, in a sub-task that knows what was decided here"
+				onClick={ () => newChat( session.siteId, session.id ) }><Icon name="add" small />Sub-task</button>
+		</div>
+	);
 
 	return (
 		<div class="bd">
@@ -336,7 +361,7 @@ export function App() {
 							onPickSite={ pickSite } onAddSite={ () => setDialog( 'site' ) } onRemoveSite={ ( s ) => void removeSite( s ) }
 							onOpen={ open } onHome={ home } onNew={ () => site && newChat( site.id ) } onCollapse={ () => fold( true ) } />
 						{ ! session && draft && (
-							<Starter key={ draft } layout="chat" sites={ sites } siteId={ draft } sandbox={ sandbox }
+							<Starter key={ `${ draft }:${ draftParent }` } layout="chat" sites={ sites } siteId={ draft } sandbox={ sandbox } parentTitle={ parentOf( draftParent )?.title }
 								onPickSite={ pickSite } onAddSite={ () => setDialog( 'site' ) } onStart={ start } />
 						) }
 						{ ! session && ! draft && <div class="bd-chat"><p class="bd-empty">Opening…</p></div> }
@@ -362,7 +387,14 @@ export function App() {
 									}
 									setRefs( [] );
 								} }
-								onStop={ () => void api.stop( session.id ) } />
+								onStop={ () => void api.stop( session.id ) }
+								head={ subsBar }
+								onOpen={ open }
+								onStartSub={ async ( index ) => {
+									const started = await api.startSubtask( session.id, index );
+									void refresh();
+									open( started.session.id );
+								} } />
 						) }
 						{ /* The pointer is captured while dragging, so the preview frame cannot swallow the moves. */ }
 						<div class="bd-resize" role="separator" tabIndex={ 0 } aria-orientation="vertical" aria-label="Resize the chat"
