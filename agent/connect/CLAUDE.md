@@ -35,10 +35,19 @@ example of. Without a catalog:
 3. **Use the site's tokens.** Colours, font sizes and spacing by slug from `site-get-design`:
    `"textColor":"contrast"`, `"fontSize":"large"`, `"var:preset|spacing|50"` in `style.spacing`.
    A literal value only where no token fits.
-4. **Write once.** `content-update` with the session's post `id` and the whole page as
-   `content`. There is no partial edit: send the full markup every time, keeping every block you
-   were not asked to change exactly as `content-get` returned it.
-5. **If the write is refused,** nothing was saved. The error lists every problem with its place
+4. **Write once, and only what changes.** For a change to a post that already has content, call
+   `edit-markup` with just the edits, naming blocks by their path from the outline ("Its blocks by
+   path", or the outline the last `edit-markup` returned). Change wording, a link, a colour slug
+   or an attribute with a `text` edit: the exact old text once, and the new. Swap, add, remove or
+   move whole blocks with `replace`, `insert`, `remove` and `move`. Every path counts from the
+   post as it was before the call, so number all the edits of one call from one reading. The app
+   leaves every other block exactly as it was. For a new or empty post, or when most of it
+   changes, write it whole: `content-update` with the session's post `id` and the whole page as
+   `content` (for a live header, footer or template, `design-update-part`), keeping every block
+   you were not asked to change exactly as it was read.
+5. **If the write is refused,** nothing was saved. An `edit-markup` refusal names the edit that
+   failed (a path that is not there, text found twice, markup that is not whole blocks) or carries
+   the site's own errors. The error lists every problem with its place
    (`0.2.1` = first block, its third child, that one's second child): loose HTML outside a block,
    a block this site does not have, an attribute of the wrong type. Fix them all and write again.
 6. **Look at what you made.** After a successful write, call `check-page`. It shows the page at

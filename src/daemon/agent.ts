@@ -11,6 +11,8 @@ import type { CheckResult } from './check';
 import type { ViewResult } from './view';
 import { patchPost, wordingOnly, type Op } from './patch';
 import { connectEndpoint } from './connect-site';
+import { Mcp } from './catalog';
+import { applyOps, count, outline, parse, type MarkupOp } from './markup';
 
 const FILE_TOOLS = new Set( [ 'Read', 'Write', 'Edit', 'Glob', 'Grep' ] );
 
@@ -53,7 +55,7 @@ export function decide( tool: string, input: Record<string, unknown>, workDir: s
 	if ( tool.startsWith( 'mcp__site__' ) ) {
 		return decideConnect( tool, input, target );
 	}
-	if ( 'mcp__app__check-page' === tool || 'mcp__app__view-page' === tool || 'mcp__app__edit-blocks' === tool || 'mcp__app__find-images' === tool || 'mcp__app__use-image' === tool || 'mcp__app__offer-subtask' === tool ) {
+	if ( 'mcp__app__check-page' === tool || 'mcp__app__view-page' === tool || 'mcp__app__edit-blocks' === tool || 'mcp__app__edit-markup' === tool || 'mcp__app__find-images' === tool || 'mcp__app__use-image' === tool || 'mcp__app__offer-subtask' === tool ) {
 		return { allow: true };
 	}
 	if ( tool.startsWith( 'mcp__blicks__' ) ) {
@@ -343,9 +345,51 @@ export function appTools( base: Base, hands: () => Hands | null ) {
 					}
 				}
 			),
+			tool(
+				'edit-markup',
+				'Change part of the session\'s post without writing the whole page out again. Send only the changes; the app applies them to the post as it is saved now and writes the result through content-update (design-update-part for a live header, footer or template), so the site validates it the same way and nothing is saved if any edit or the validation fails. Every block is named by its path, as in the outline: 0.2.1 is the first top-level block, its third inner block, that one\'s second. All paths count from the post as it was before this call, so number every edit from one reading. Ops: "text" {find, replace, path?} swaps a piece of text that occurs exactly once in that block (the whole post when path is left out): the quickest way to change wording, a link, a class or an attribute value; "replace" {path, markup} swaps one block, inner blocks included, for new markup; "remove" {path}; "insert" {path?, where, markup} adds blocks "before" or "after" the block at path, or at the "start" or "end" among its inner blocks (the post itself when path is left out); "move" {path, ref?, where} the same way. Markup is whole blocks only, written as in the block examples. The answer gives the new outline.',
+				{
+					edits: z.array( z.object( {
+						op: z.enum( [ 'text', 'replace', 'remove', 'insert', 'move' ] ),
+						path: z.string().optional().describe( 'The block to change, as 0.2.1. text/insert: leave out for the whole post.' ),
+						find: z.string().optional().describe( 'text: the exact text to swap, found once.' ),
+						replace: z.string().optional().describe( 'text: what goes in its place.' ),
+						markup: z.string().optional().describe( 'replace/insert: one or more whole blocks of markup.' ),
+						ref: z.string().optional().describe( 'move: the block to place beside or inside; leave out for the post itself.' ),
+						where: z.enum( [ 'before', 'after', 'start', 'end' ] ).optional().describe( 'insert/move: before or after that block, or at the start or end inside it.' ),
+					} ) ).min( 1 ).max( 60 ),
+				},
+				async ( args ) => {
+					const turn = hands();
+					if ( ! turn ) {
+						return said( IDLE, true );
+					}
+					const live = siteWide( session ) && ! onDraft( session );
+					const kind = 'templates' === session.restBase ? 'template' : 'template-part';
+					try {
+						const ops = args.edits.map( ( e ) => ( { ...e, where: e.where ?? 'end', find: e.find ?? '', replace: e.replace ?? '', markup: e.markup ?? '' } ) ) as MarkupOp[];
+						const mcp = new Mcp( connectEndpoint( site.url ), basicAuth( site.username, base.password ) );
+						await mcp.open();
+						const now = live
+							? await mcp.call( 'blicks-connect-design-get-part', { id: session.restId, kind } )
+							: await mcp.call( 'blicks-connect-content-get', { id: session.postId } );
+						const content = applyOps( String( now?.content ?? '' ), ops );
+						const result = live
+							? await mcp.call( 'blicks-connect-design-update-part', { id: session.restId, kind, content } )
+							: await mcp.call( 'blicks-connect-content-update', { id: session.postId, content } );
+						turn.wrote.any = true;
+						// Only wording swapped: nothing on the page moves, so there is nothing to look at.
+						turn.wrote.layout ||= ! ops.every( ( o ) => 'text' === o.op && ! /[<>{}]|wp:/.test( o.find + o.replace ) );
+						console.log( `[turn ${ session.id.slice( 0, 8 ) }] edit-markup: ${ ops.length } edit${ 1 === ops.length ? '' : 's' }, ${ content.length } characters written` );
+						return said( JSON.stringify( { written: true, revisionId: Number( result?.revisionId ) || 0, blockCount: Number( result?.blocks ) || count( parse( content ) ), outline: outline( content ) } ) );
+					} catch ( e ) {
+						return said( `Nothing was saved. ${ ( e as Error ).message }`, true );
+					}
+				}
+			),
 	];
-	// edit-blocks works on Blicks layouts. On a Connect site the agent writes block markup itself.
-	return 'connect' === site.kind ? tools.slice( 0, 4 ) : tools;
+	// edit-blocks works on Blicks layouts, edit-markup on a Connect site's core block markup.
+	return tools.filter( ( t ) => ( 'connect' === site.kind ? 'edit-blocks' : 'edit-markup' ) !== t.name );
 }
 
 function appServer( base: Base, hands: () => Hands | null ) {

@@ -68,7 +68,7 @@ export function summarise( name: string, ok: boolean, text: string, json: unknow
 		const added = dig( json, 'credit' );
 		return added ? String( added.credit ).slice( 0, 80 ) : '';
 	}
-	if ( 'update-post-layout' === name || 'edit-blocks' === name || CONNECT_WRITES.has( name ) ) {
+	if ( 'update-post-layout' === name || 'edit-blocks' === name || 'edit-markup' === name || CONNECT_WRITES.has( name ) ) {
 		const result = connectWritten( name, json ) ?? dig( json, 'written' );
 		if ( result && true === result.written ) {
 			return `${ result.blockCount } blocks · rev ${ result.revisionId }`;
@@ -137,7 +137,7 @@ export class EventMapper {
 					if ( 'check-page' === name || 'view-page' === name ) {
 						event.detail = text.slice( 0, 2000 );
 					}
-					const written = ok ? connectWritten( name, json ) ?? ( 'update-post-layout' === name || 'edit-blocks' === name ? dig( json, 'written' ) : null ) : null;
+					const written = ok ? connectWritten( name, json ) ?? ( 'update-post-layout' === name || 'edit-blocks' === name || 'edit-markup' === name ? dig( json, 'written' ) : null ) : null;
 					if ( written && true === written.written ) {
 						event.wrote = { revisionId: Number( written.revisionId ) || 0, blockCount: Number( written.blockCount ) || 0 };
 					}

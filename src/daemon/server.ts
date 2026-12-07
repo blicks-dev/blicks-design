@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { SettingsStore, standing } from './settings';
 import { checkKey, Credits, imageKeys } from './images';
 import type { KeyedProvider } from '../shared/types';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
@@ -23,6 +23,7 @@ import { binOf, detect, specOf } from './providers';
 import { relaunchWithTrust, trustSystemCas } from './trust';
 import { Sandbox, SANDBOX_ID } from './sandbox';
 import { catalogFor, catalogStale, Mcp } from './catalog';
+import { outline } from './markup';
 import { basicAuth } from './sites';
 import { checkPage, closeBrowser } from './check';
 import { viewPage } from './view';
@@ -38,8 +39,6 @@ const HOSTS = new Set( [ `127.0.0.1:${ PORT }`, `localhost:${ PORT }` ] );
 // One token per launch. The page gets it inlined; every API call must send it back, so another
 // site open in the same browser cannot drive the daemon.
 const TOKEN = randomBytes( 24 ).toString( 'hex' );
-const RULES = rules();
-const RULES_CONNECT = rules( 'connect' );
 const MIME: Record<string, string> = { '.js': 'text/javascript', '.css': 'text/css', '.map': 'application/json' };
 
 const sessions = new SessionStore();
@@ -67,13 +66,21 @@ const live = new Map<string, { abort: AbortController | null; since: number; cli
  * The agent's instructions: the rules for working on a live site, then the block JSON reference
  * and the design-to-blocks mapping. All three ship with the app, in `agent/`.
  */
+const rulesRead = new Map<string, { stamp: string; text: string }>();
+
 function rules( kind: 'blicks' | 'connect' = 'blicks' ): string {
-	const files = 'connect' === kind
+	const files = ( 'connect' === kind
 		? [ join( 'connect', 'CLAUDE.md' ) ]
-		: [ 'CLAUDE.md', join( 'references', 'spec.md' ), join( 'references', 'mapping.md' ) ];
-	return files
-		.map( ( name ) => readFileSync( join( HERE, '..', 'agent', name ), 'utf8' ) )
-		.join( '\n\n---\n\n' );
+		: [ 'CLAUDE.md', join( 'references', 'spec.md' ), join( 'references', 'mapping.md' ) ] ).map( ( name ) => join( HERE, '..', 'agent', name ) );
+	// Read again only when a file changed: an edit to the rules reaches the next turn without a restart.
+	const stamp = files.map( ( f ) => statSync( f ).mtimeMs ).join( ',' );
+	const had = rulesRead.get( kind );
+	if ( had?.stamp === stamp ) {
+		return had.text;
+	}
+	const text = files.map( ( f ) => readFileSync( f, 'utf8' ) ).join( '\n\n---\n\n' );
+	rulesRead.set( kind, { stamp, text } );
+	return text;
 }
 
 class HttpError extends Error {
@@ -278,7 +285,7 @@ void detect().catch( () => undefined );
 
 /** The rules, and the site's catalog when there is one. */
 const rulesFor = ( site: Site, catalog: string | null | undefined ) => [
-	'connect' === site.kind ? RULES_CONNECT : RULES,
+	rules( 'connect' === site.kind ? 'connect' : 'blicks' ),
 	catalog ?? '',
 ].filter( Boolean ).join( '\n\n---\n\n' );
 
@@ -393,6 +400,15 @@ async function createSession( input: { siteId: string; restBase: string; restId?
 	return sessions.create( { siteId, postId: page.id, restBase: page.restBase, title: page.title, ...family } );
 }
 
+/** The outline, or a note when the saved markup does not parse (the agent then rewrites it whole). */
+const safeOutline = ( content: string ) => {
+	try {
+		return outline( content );
+	} catch ( e ) {
+		return `(no outline: ${ ( e as Error ).message } Fix it with content-update.)`;
+	}
+};
+
 /** A page read larger than this is left for the agent to ask for, so one message stays a sensible size. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = any;
@@ -434,6 +450,13 @@ async function layoutNow( site: Site, password: string, session: Session ): Prom
 				'```json',
 				body,
 				'```',
+				...( 'connect' === site.kind && 'string' === typeof json?.content ? [
+					'',
+					'Its blocks by path, for `edit-markup`:',
+					'```',
+					safeOutline( json.content ),
+					'```',
+				] : [] ),
 			].join( '\n' ),
 			blocks: Array.isArray( json?.blocks ) ? json.blocks : undefined,
 		};
