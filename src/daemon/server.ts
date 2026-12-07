@@ -11,7 +11,7 @@ import { SessionStore } from './sessions';
 import { SiteStore } from './sites';
 import { NoDrafts, Wp, type SiteApi } from './wp';
 import { apiFor } from './site-api';
-import { ConnectSite } from './connect-site';
+import { ConnectSite, connectEndpoint } from './connect-site';
 import { discover } from './connect';
 import { sendPage } from './send';
 import { Connector } from './connect';
@@ -22,7 +22,7 @@ import { editorNotice, holdLock } from './lock';
 import { binOf, detect, specOf } from './providers';
 import { relaunchWithTrust, trustSystemCas } from './trust';
 import { Sandbox, SANDBOX_ID } from './sandbox';
-import { catalogFor, Mcp } from './catalog';
+import { catalogFor, catalogStale, Mcp } from './catalog';
 import { basicAuth } from './sites';
 import { checkPage, closeBrowser } from './check';
 import { viewPage } from './view';
@@ -237,6 +237,9 @@ function apply( session: Session, prompt: string, state: { wrote: boolean; conte
 			break;
 		case 'tool':
 			add( { kind: 'tool', id: event.id, name: event.name, status: 'run', summary: '' } );
+			if ( /update-global-styles$/.test( event.name ) ) {
+				catalogStale( session.siteId ); // The design in the catalog no longer holds.
+			}
 			break;
 		case 'tool_result': {
 			const index = session.items.findIndex( ( i ) => 'tool' === i.kind && i.id === event.id );
@@ -390,6 +393,56 @@ async function createSession( input: { siteId: string; restBase: string; restId?
 	return sessions.create( { siteId, postId: page.id, restBase: page.restBase, title: page.title, ...family } );
 }
 
+/** A page read larger than this is left for the agent to ask for, so one message stays a sensible size. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Json = any;
+
+const LAYOUT_MAX = 60 * 1024;
+
+/**
+ * The page as it is saved, read just before the turn starts. Nearly every turn began with the
+ * agent asking for exactly this, which cost a whole model step; now the message carries it. Read
+ * fresh every turn, never kept: the author may have edited the page in WordPress meanwhile. Null
+ * when it cannot be had or is too big — the agent then reads it itself, as before.
+ */
+async function layoutNow( site: Site, password: string, session: Session ): Promise<{ text: string; blocks?: unknown[] } | null> {
+	try {
+		let json: Json;
+		let reads: string;
+		if ( 'connect' === site.kind ) {
+			const part = siteWide( session ) && ! onDraft( session );
+			const mcp = new Mcp( connectEndpoint( site.url ), basicAuth( site.username, password ) );
+			await mcp.open();
+			json = part
+				? await mcp.call( 'blicks-connect-design-get-part', { id: session.restId, kind: 'templates' === session.restBase ? 'template' : 'template-part' } )
+				: await mcp.call( 'blicks-connect-content-get', { id: session.postId } );
+			reads = part ? '`design-get-part`' : '`content-get`';
+		} else {
+			const mcp = new Mcp( `${ site.url }/wp-json/blicks/mcp`, basicAuth( site.username, password ) );
+			await mcp.open();
+			json = await mcp.call( 'blicks-get-post-layout', { id: session.postId } );
+			reads = '`blicks-get-post-layout`';
+		}
+		const body = JSON.stringify( json );
+		if ( body.length > LAYOUT_MAX ) {
+			return null;
+		}
+		return {
+			text: [
+				'## The page as it is saved now',
+				`The app read this from the site a moment before this message: it is what ${ reads } would return for post ${ session.postId } right now. Start from it and do not read the page again this turn, except after a write of your own or when a write is refused because the page changed.`,
+				'```json',
+				body,
+				'```',
+			].join( '\n' ),
+			blocks: Array.isArray( json?.blocks ) ? json.blocks : undefined,
+		};
+	} catch ( e ) {
+		console.log( `[turn ${ session.id.slice( 0, 8 ) }] page not read ahead: ${ ( e as Error ).message }` );
+		return null;
+	}
+}
+
 async function startTurn( session: Session, text: string, files: { name: string; data: string }[], refs: PageRef[] = [] ): Promise<void> {
 	const entry = room( session.id );
 	if ( entry.abort ) {
@@ -473,8 +526,8 @@ async function startTurn( session: Session, text: string, files: { name: string;
 		sessions.save( session );
 		return target;
 	};
-	void catalogFor( site, password ).then( ( catalog ) => turnWith( {
-		session, site, password, prompt, check, view, offer, rules: rulesFor( site, catalog ), workDir, abort,
+	void Promise.all( [ catalogFor( site, password ), layoutNow( site, password, session ) ] ).then( ( [ catalog, layout ] ) => turnWith( {
+		session, site, password, prompt: layout ? `${ prompt }\n\n${ layout.text }` : prompt, layout: layout?.blocks, check, view, offer, rules: rulesFor( site, catalog ), workDir, abort,
 		onEvent: ( event ) => apply( session, text, state, event ),
 	}, true ) ).finally( () => {
 		void lock.release();

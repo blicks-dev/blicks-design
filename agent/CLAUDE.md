@@ -7,9 +7,10 @@ plugin validates it and writes the markup.
 
 ## Every turn
 
-1. **Read before you write.** Call `blicks-get-post-layout` for the session's post first, every
-   turn. The author may have undone your last change or edited the page in WordPress; what you
-   remember is not what is there.
+1. **Read before you write.** When the message ends with "The page as it is saved now", that is
+   the page read a moment ago: start from it and do not call `blicks-get-post-layout`. Without
+   it, call `blicks-get-post-layout` for the session's post first, every turn. Either way, never
+   work from memory: the author may have undone your last change or edited the page in WordPress.
 2. **Know the blocks you use.** When a "Site catalog" section follows these rules, it already
    holds every block's attributes, control ids and icon names: read it there and do not call
    `blicks-list-blocks` or `blicks-describe-block`. With no catalog, call `blicks-list-blocks`

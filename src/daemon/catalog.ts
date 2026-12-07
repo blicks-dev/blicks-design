@@ -183,8 +183,7 @@ async function fetchCatalog( site: Site, password: string ): Promise<string> {
  */
 export async function catalogFor( site: Site, password: string ): Promise<string | null> {
 	if ( 'connect' === site.kind ) {
-		// Core blocks: the agent reads the design and the examples from the site itself.
-		return null;
+		return connectCatalogFor( site, password );
 	}
 	let pending = cache.get( site.id );
 	if ( ! pending ) {
@@ -195,6 +194,107 @@ export async function catalogFor( site: Site, password: string ): Promise<string
 	try {
 		return await pending;
 	} catch ( e ) {
+		console.error( `Catalog for ${ site.name }: ${ ( e as Error ).message }` );
+		return null;
+	}
+}
+
+/* ---------- Blicks Connect: the site, its design and its block examples, read once ---------- */
+
+/** Older than this, a Connect catalog is read again behind the turn that uses it. */
+const CONNECT_FRESH_MS = 5 * 60_000;
+const connectCache = new Map<string, { at: number; text: Promise<string>; stale: boolean }>();
+
+/** The agent changed the site's design: the next turn reads the catalog again before it starts. */
+export function catalogStale( siteId: string ): void {
+	const entry = connectCache.get( siteId );
+	if ( entry ) {
+		entry.stale = true;
+	}
+}
+
+const line = ( parts: unknown[] ) => parts.filter( ( p ) => '' !== p && undefined !== p && null !== p ).join( ' ' );
+const valueOf = ( v: unknown ) => ( 'object' === typeof v && null !== v ? JSON.stringify( v ) : String( v ?? '' ) );
+
+export async function fetchConnectCatalog( site: Pick<Site, 'url' | 'username'>, password: string ): Promise<string> {
+	const mcp = new Mcp( `${ site.url }/wp-json/blicks-connect/mcp`, basicAuth( site.username, password ) );
+	await mcp.open();
+	const call = ( name: string, args: Json = {} ) => mcp.call( `blicks-connect-${ name }`, args );
+	const [ info, design, index, list ] = await Promise.all( [
+		call( 'get-site-info' ),
+		call( 'site-get-design' ).catch( () => null ),
+		call( 'site-get-block-examples' ).catch( () => null ),
+		call( 'site-list-blocks' ).catch( () => null ),
+	] );
+	const names = Object.keys( index?.available ?? {} );
+	const examples: Json[] = names.length ? ( await call( 'site-get-block-examples', { names } ).catch( () => null ) )?.examples ?? [] : [];
+	return buildConnectCatalog( info, design, examples, ( list?.blocks ?? [] ).map( ( b: Json ) => String( b.name ) ) );
+}
+
+/** The catalog as text, after the rules. Exported for its test. */
+export function buildConnectCatalog( info: Json, design: Json, examples: Json[], blocks: string[] ): string {
+	const areas = Object.entries( info?.connection?.areas ?? {} ).map( ( [ k, v ] ) => `${ k } ${ ( v as Json )?.level ?? '?' }` ).join( ', ' );
+	const tokens = ( title: string, items: Json[] | undefined, value: ( t: Json ) => unknown ) => items?.length
+		? [ `### ${ title }`, ...items.map( ( t ) => `- \`${ t.slug }\`: ${ valueOf( value( t ) ) }${ t.name && t.name !== t.slug ? ` (${ t.name })` : '' }` ) ]
+		: [];
+	const out = [
+		'# Site catalog',
+		'',
+		'Read from this site by the app when this conversation started. It holds what `get-site-info`, `site-get-design` and `site-get-block-examples` return: **do not call those three**. Call `site-list-blocks` with names only for a block that has no example below. After you change the site\'s design (global styles), read `site-get-design` again, since this copy is then out of date.',
+		'',
+		'## Site',
+		`- ${ line( [ info?.name, info?.url ] ) }; WordPress ${ info?.wordpress ?? '?' }; theme ${ info?.theme?.name ?? '?' }${ info?.theme?.blockTheme ? ' (a block theme)' : '' }`,
+		`- What this connection may do: ${ areas || 'unknown' }. Content at \`read\` means look, never write; images upload only with media at \`upload\`.`,
+	];
+	if ( design ) {
+		out.push( '', '## Design tokens (use the slugs)',
+			...tokens( 'Colours', design.palette, ( t ) => t.color ),
+			...tokens( 'Gradients', design.gradients, ( t ) => t.gradient ),
+			...tokens( 'Font sizes', design.fontSizes, ( t ) => t.fluid ? { size: t.size, fluid: t.fluid } : t.size ),
+			...tokens( 'Font families', design.fontFamilies, ( t ) => t.fontFamily ),
+			...tokens( 'Spacing', design.spacingSizes, ( t ) => t.size ),
+		);
+		if ( design.layout && Object.keys( design.layout ).length ) {
+			out.push( '### Layout', `- ${ valueOf( design.layout ) }` );
+		}
+		if ( design.globalStyles && Object.keys( design.globalStyles ).length ) {
+			out.push( '### Global styles', `- ${ valueOf( design.globalStyles ) }` );
+		}
+	}
+	if ( blocks.length ) {
+		out.push( '', '## Blocks this site has', blocks.join( ', ' ) );
+	}
+	if ( examples.length ) {
+		out.push( '', '## Block examples', 'Real markup this site\'s block editor wrote. Start every block from the example of the same block.' );
+		for ( const ex of examples ) {
+			out.push( '', `### ${ ex.block } — ${ ex.name }`, '```html', String( ex.markup ?? '' ).trim(), '```' );
+		}
+	}
+	return out.join( '\n' );
+}
+
+async function connectCatalogFor( site: Site, password: string ): Promise<string | null> {
+	const read = () => {
+		const text = fetchConnectCatalog( site, password );
+		return { at: Date.now(), text, stale: false };
+	};
+	let entry = connectCache.get( site.id );
+	if ( ! entry || entry.stale ) {
+		entry = read();
+		connectCache.set( site.id, entry );
+	} else if ( Date.now() - entry.at > CONNECT_FRESH_MS ) {
+		// Used as it is now; a fresh copy replaces it only if it reads differently, since a new
+		// catalog means new rules and a new model process for the session.
+		const old = entry;
+		old.at = Date.now();
+		const next = read();
+		void Promise.all( [ old.text, next.text ] ).then( ( [ a, b ] ) => a !== b && connectCache.get( site.id ) === old && connectCache.set( site.id, next ) ).catch( () => undefined );
+	}
+	const mine = entry;
+	try {
+		return await mine.text;
+	} catch ( e ) {
+		connectCache.get( site.id ) === mine && connectCache.delete( site.id );
 		console.error( `Catalog for ${ site.name }: ${ ( e as Error ).message }` );
 		return null;
 	}

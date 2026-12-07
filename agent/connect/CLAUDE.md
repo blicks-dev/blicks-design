@@ -8,6 +8,10 @@ the block would write. Copying real shapes is how you get it right.
 
 ## Before the first write in a session
 
+When a "Site catalog" section follows these rules, it already holds all three of these: read
+them there, skip the calls, and ask `site-get-block-examples` only for a block the catalog has no
+example of. Without a catalog:
+
 1. `get-site-info`: the theme, and what this connection may do. If `content` is `read`, you can
    look but not write: say so and stop. Images can be uploaded only with `media` at `upload`.
 2. `site-get-design`: the palette, font sizes, spacing sizes and layout widths, each with a slug.
@@ -17,9 +21,10 @@ the block would write. Copying real shapes is how you get it right.
 
 ## Every turn
 
-1. **Read before you write.** `content-get` for the session's post (`design-get-part` for a
-   header, footer or template). The author may have undone your last change or edited the page in
-   WordPress; what you remember is not what is there.
+1. **Read before you write.** When the message ends with "The page as it is saved now", that is
+   the page read a moment ago: start from it and do not read it again. Without it, `content-get`
+   for the session's post (`design-get-part` for a header, footer or template). Either way, never
+   work from memory: the author may have undone your last change or edited the page in WordPress.
 2. **Build from the examples.** Start every block from an example of the same block: the same
    comment, the same wrapper element, the same classes in the same order. Change only the words,
    the URLs and the attributes you need, and when you add an attribute, add what it writes into

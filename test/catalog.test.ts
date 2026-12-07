@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCatalog } from '../src/daemon/catalog';
+import { buildCatalog, buildConnectCatalog } from '../src/daemon/catalog';
 
 const pad = { id: 'spacing.padding', valueShape: 'sides' };
 const color = { id: 'colors.text', valueShape: 'color' };
@@ -42,5 +42,33 @@ describe( 'buildCatalog', () => {
 	it( 'carries attributes and the design system', () => {
 		expect( entry( 'blicks/box' ).attributes ).toEqual( { kind: { enum: [ 'card' ] } } );
 		expect( text ).toContain( '{"colors":["primary"]}' );
+	} );
+} );
+
+describe( 'buildConnectCatalog', () => {
+	const info = { name: 'Site', url: 'https://x.test/', wordpress: '7.1', theme: { name: 'TT5', blockTheme: true }, connection: { areas: { content: { level: 'drafts' }, media: { level: 'off' } } } };
+	const design = { palette: [ { slug: 'base', color: '#fff', name: 'Base' } ], fontSizes: [ { slug: 'large', size: '1.5rem', name: 'Large' } ], spacingSizes: [], layout: { contentSize: '645px' } };
+	const examples = [ { name: 'paragraph', block: 'core/paragraph', markup: '<!-- wp:paragraph -->\n<p>Hi</p>\n<!-- /wp:paragraph -->\n' } ];
+	const text = buildConnectCatalog( info, design, examples, [ 'core/paragraph', 'core/group' ] );
+
+	it( 'tells the agent to skip the calls it replaces', () => {
+		expect( text ).toMatch( /^# Site catalog/ );
+		expect( text ).toContain( 'do not call those three' );
+	} );
+
+	it( 'carries access, tokens, block names and verbatim examples', () => {
+		expect( text ).toContain( 'content drafts, media off' );
+		expect( text ).toContain( '- `base`: #fff (Base)' );
+		expect( text ).toContain( '- `large`: 1.5rem (Large)' );
+		expect( text ).not.toContain( '### Spacing' );
+		expect( text ).toContain( '{"contentSize":"645px"}' );
+		expect( text ).toContain( 'core/paragraph, core/group' );
+		expect( text ).toContain( '### core/paragraph — paragraph\n```html\n<!-- wp:paragraph -->\n<p>Hi</p>\n<!-- /wp:paragraph -->\n```' );
+	} );
+
+	it( 'still says something useful without a design or examples', () => {
+		const bare = buildConnectCatalog( { connection: {} }, null, [], [] );
+		expect( bare ).toContain( 'What this connection may do: unknown' );
+		expect( bare ).not.toContain( '## Block examples' );
 	} );
 } );

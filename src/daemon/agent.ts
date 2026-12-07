@@ -79,6 +79,8 @@ export type TurnInput = {
 	prompt: string;
 	rules: string;
 	workDir: string;
+	/** The page's blocks, read just before the turn and put in the prompt: `edit-blocks` starts from them. */
+	layout?: unknown[];
 	/** The model to ask the CLI for. None is the CLI's own default. */
 	model?: string;
 	abort: AbortController;
@@ -105,8 +107,10 @@ export type Hands = Pick<TurnInput, 'check' | 'view' | 'offer'> & {
 	photos: { finds: number; used: number };
 };
 
-export const newHands = ( input: Pick<TurnInput, 'check' | 'view' | 'offer'> ): Hands => ( {
-	check: input.check, view: input.view, offer: input.offer, wrote: { any: false, layout: false }, seen: { asked: new Set(), blocks: null, at: 0 }, photos: { finds: 0, used: 0 },
+export const newHands = ( input: Pick<TurnInput, 'check' | 'view' | 'offer' | 'layout'> ): Hands => ( {
+	check: input.check, view: input.view, offer: input.offer, wrote: { any: false, layout: false },
+	seen: { asked: new Set(), blocks: input.layout ?? null, at: input.layout ? Date.now() : 0 },
+	photos: { finds: 0, used: 0 },
 } );
 
 /** Photos a session's searches turned up, by id, so choosing one needs no second lookup. */
