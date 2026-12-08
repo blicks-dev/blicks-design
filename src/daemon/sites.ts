@@ -36,6 +36,14 @@ export class SiteStore {
 		return site;
 	}
 
+	/** Signs a saved site in again, under the same id so its chats stay with it: new kind, account and password. */
+	replace( id: string, input: Omit<Site, 'id'>, password: string ): Site {
+		const site: Site = { ...input, id, url: input.url.replace( /\/+$/, '' ) };
+		execFileSync( 'security', [ 'add-generic-password', '-U', '-s', SERVICE, '-a', id, '-w', password ] );
+		writeJson( this.file, this.list().map( ( s ) => s.id === id ? site : s ) );
+		return site;
+	}
+
 	/** Changes what is saved about a site; its password stays where it is. */
 	update( id: string, patch: Partial<Omit<Site, 'id'>> ): void {
 		writeJson( this.file, this.list().map( ( s ) => s.id === id ? { ...s, ...patch } : s ) );

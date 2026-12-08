@@ -830,7 +830,14 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			throw new HttpError( 400, `Signed in as ${ found.user }, but this site has no Blicks MCP server. Is Blicks 2 active, or Blicks Connect?` );
 		}
 		const blicks = 'connect' === kind && !! index?.blicks ? { blicks: true } : {};
-		return json( res, 200, { site: sites.add( { ...input, kind, ...blicks }, password ), user: found.user, kind } );
+		// The same address again (say, after Blicks Connect was installed there) signs the saved
+		// site in anew rather than adding a second one, so its chats keep their site.
+		const same = sites.list().find( ( s ) => s.url === input.url );
+		const site = same
+			? sites.replace( same.id, { ...input, kind, ...blicks }, password )
+			: sites.add( { ...input, kind, ...blicks }, password );
+		blicksSeen.delete( site.id );
+		return json( res, 200, { site, user: found.user, kind } );
 	}
 	if ( 'POST' === method && '/connect' === path ) {
 		const b = await body( req );
