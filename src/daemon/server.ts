@@ -805,17 +805,32 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 		if ( ! input.name || ! /^https?:\/\//.test( input.url ) || ! input.username || ! password ) {
 			throw new HttpError( 400, 'Name, an http(s) URL, a username and an application password are all needed.' );
 		}
-		// Blicks when the site has its MCP server; otherwise Blicks Connect, whose connection
-		// passwords sign in on its own endpoint only.
+		// Blicks Connect first where it is active: one connection, with its access areas, covers
+		// Blicks' tools too when Blicks is active beside it. A Connect password signs in on
+		// Connect's endpoint only, so a password Connect refuses is tried on Blicks' own MCP.
 		const index = await discover( input.url ).catch( () => null );
-		const kind = index && ! index.mcp && index.connect ? 'connect' as const : 'blicks' as const;
-		const found = await apiFor( { ...input, kind }, password ).check().catch( ( e ) => {
-			throw new HttpError( 400, 'connect' === kind ? `Blicks Connect did not accept that connection: ${ ( e as Error ).message }` : ( e as Error ).message );
-		} );
+		let kind: 'blicks' | 'connect' = 'blicks';
+		let found: { user: string; mcp: boolean } | null = null;
+		if ( index?.connect ) {
+			try {
+				found = await apiFor( { ...input, kind: 'connect' }, password ).check();
+				kind = 'connect';
+			} catch ( e ) {
+				if ( ! index.mcp ) {
+					throw new HttpError( 400, `Blicks Connect did not accept that connection: ${ ( e as Error ).message }` );
+				}
+			}
+		}
+		if ( ! found ) {
+			found = await apiFor( { ...input, kind }, password ).check().catch( ( e ) => {
+				throw new HttpError( 400, ( e as Error ).message );
+			} );
+		}
 		if ( ! found.mcp ) {
 			throw new HttpError( 400, `Signed in as ${ found.user }, but this site has no Blicks MCP server. Is Blicks 2 active, or Blicks Connect?` );
 		}
-		return json( res, 200, { site: sites.add( { ...input, kind }, password ), user: found.user, kind } );
+		const blicks = 'connect' === kind && !! index?.blicks ? { blicks: true } : {};
+		return json( res, 200, { site: sites.add( { ...input, kind, ...blicks }, password ), user: found.user, kind } );
 	}
 	if ( 'POST' === method && '/connect' === path ) {
 		const b = await body( req );
