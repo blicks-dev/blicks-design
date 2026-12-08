@@ -1,5 +1,5 @@
 import type { Site, VariantSet } from '../shared/types';
-import { Mcp } from './catalog';
+import { blicksMcp, type Mcp } from './catalog';
 import { refusal } from './send';
 import { basicAuth } from './sites';
 
@@ -41,7 +41,7 @@ export function variantsSummary( set: VariantSet ): string {
  * Blicks, the same way the agent writes, so the write is validated and leaves a revision to undo to.
  */
 export async function applyVariant( site: Site, password: string, fromPostId: number, toPostId: number ): Promise<{ revisionId: number; blockCount: number }> {
-	const mcp = new Mcp( `${ site.url }/wp-json/blicks/mcp`, basicAuth( site.username, password ) );
+	const mcp = blicksMcp( site, password );
 	await mcp.open();
 	const layout = await mcp.call( 'blicks-get-post-layout', { id: fromPostId } );
 	const blocks = layout.blocks ?? [];

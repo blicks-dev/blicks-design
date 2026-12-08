@@ -36,6 +36,11 @@ export class SiteStore {
 		return site;
 	}
 
+	/** Changes what is saved about a site; its password stays where it is. */
+	update( id: string, patch: Partial<Omit<Site, 'id'>> ): void {
+		writeJson( this.file, this.list().map( ( s ) => s.id === id ? { ...s, ...patch } : s ) );
+	}
+
 	remove( id: string ): void {
 		for ( const service of [ SERVICE, OLD_SERVICE ] ) {
 			try {

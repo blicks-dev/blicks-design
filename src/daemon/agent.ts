@@ -4,7 +4,7 @@ import { apiFor } from './site-api';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { resolve, sep } from 'node:path';
-import { onDraft, siteWide, writesLive, type SubTarget, type AgentEvent, type Session, type Site } from '../shared/types';
+import { buildsBlicks, onDraft, siteWide, writesLive, type SubTarget, type AgentEvent, type Session, type Site } from '../shared/types';
 import { dig, EventMapper, readResult } from './events';
 import { basicAuth } from './sites';
 import type { CheckResult } from './check';
@@ -23,7 +23,7 @@ const WITHHELD = [ 'mcp__blicks__blicks-set-post-status', 'mcp__blicks__blicks-c
  * Blicks Connect abilities the agent never gets. Making pages, publishing and undo are the app's
  * buttons; editor links are the app's own check; global styles are the site's design system.
  */
-const CONNECT_WITHHELD = [ 'content-set-status', 'content-create-draft', 'content-restore-revision', 'preview-editor-link', 'design-update-global-styles' ].map( ( n ) => `mcp__site__blicks-connect-${ n }` );
+const CONNECT_WITHHELD = [ 'content-set-status', 'content-create-draft', 'content-restore-revision', 'preview-editor-link', 'design-update-global-styles', 'blicks-set-post-status', 'blicks-create-page' ].map( ( n ) => `mcp__site__blicks-connect-${ n }` );
 
 /** The post a session may write to: a page by id, or a header, footer or template by its theme id. */
 export type Target = { postId: number; restId?: string };
@@ -40,6 +40,10 @@ function decideConnect( tool: string, input: Record<string, unknown>, target?: T
 	const name = tool.replace( 'mcp__site__blicks-connect-', '' );
 	if ( 'content-update' === name && ( target?.restId || Number( input.id ) !== target?.postId ) ) {
 		return { allow: false, why: `Write only to the session's post${ target?.restId ? ', which is a template part or template: use design-update-part' : ` (id ${ target?.postId })` }.` };
+	}
+	// Blicks' own layout write, offered by Connect when Blicks is active: the session's page only.
+	if ( 'blicks-update-post-layout' === name && ( target?.restId || Number( input.id ) !== target?.postId ) ) {
+		return { allow: false, why: target?.restId ? 'This session is a template part or template: use design-update-part.' : `Write only to the session's post (id ${ target?.postId }).` };
 	}
 	if ( 'design-update-part' === name && ( ! target?.restId || String( input.id ) !== target.restId ) ) {
 		return { allow: false, why: target?.restId ? `Write only to the session's ${ target.restId }.` : 'This session is a page: change it with content-update, not a template part.' };
@@ -133,7 +137,7 @@ export function noteLayout( raw: any, turn: Hands, postId: number ): void {
 		return;
 	}
 	for ( const block of raw.message.content ) {
-		if ( 'assistant' === raw.type && 'tool_use' === block.type && 'mcp__blicks__blicks-get-post-layout' === block.name && Number( block.input?.id ) === postId ) {
+		if ( 'assistant' === raw.type && 'tool_use' === block.type && /^mcp__(blicks__|site__blicks-connect-)blicks-get-post-layout$/.test( String( block.name ) ) && Number( block.input?.id ) === postId ) {
 			turn.seen.asked.add( block.id );
 		} else if ( 'user' === raw.type && 'tool_result' === block.type && turn.seen.asked.delete( block.tool_use_id ) && ! block.is_error ) {
 			const layout = dig( readResult( block.content ).json, 'blocks' );
@@ -388,8 +392,9 @@ export function appTools( base: Base, hands: () => Hands | null ) {
 				}
 			),
 	];
-	// edit-blocks works on Blicks layouts, edit-markup on a Connect site's core block markup.
-	return tools.filter( ( t ) => ( 'connect' === site.kind ? 'edit-blocks' : 'edit-markup' ) !== t.name );
+	// edit-blocks works on Blicks layouts, edit-markup on core block markup (a Connect site's, or
+	// its header, footer or template when Blicks builds its pages).
+	return tools.filter( ( t ) => ( buildsBlicks( site, session ) ? 'edit-markup' : 'edit-blocks' ) !== t.name );
 }
 
 function appServer( base: Base, hands: () => Hands | null ) {
@@ -408,6 +413,9 @@ export const withheld = ( site: Site ) => 'connect' === site.kind ? CONNECT_WITH
  */
 export function permit( base: Base, turn: Hands | null, name: string, toolInput: Record<string, unknown> ): { allow: boolean; why?: string } {
 	const verdict = decide( name, toolInput, base.workDir, { postId: base.session.postId, restId: writesLive( base.session ) ? base.session.restId : undefined } );
+	if ( verdict.allow && 'connect' === base.site.kind && buildsBlicks( base.site, base.session ) && name.endsWith( 'blicks-connect-content-update' ) ) {
+		return { allow: false, why: 'This page is built with Blicks blocks: change it with edit-blocks or blicks-connect-blicks-update-post-layout, not as markup.' };
+	}
 	if ( ! turn ) {
 		return { allow: false, why: IDLE };
 	}

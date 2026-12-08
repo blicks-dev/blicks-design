@@ -1,7 +1,10 @@
 /** Shapes shared by the daemon and the UI. */
 
-/** `kind`: which plugin the site is driven through. Blicks (the default, for sites saved before) or Blicks Connect. */
-export type Site = { id: string; name: string; url: string; username: string; builtin?: boolean; kind?: SiteKind };
+/**
+ * `kind`: which plugin the site is driven through. Blicks (the default, for sites saved before) or Blicks Connect.
+ * `blicks`: on a Connect site, whether Blicks is active too, so Connect also offers Blicks' tools.
+ */
+export type Site = { id: string; name: string; url: string; username: string; builtin?: boolean; kind?: SiteKind; blicks?: boolean };
 export type SiteKind = 'blicks' | 'connect';
 
 /** The app's own bundled WordPress. */
@@ -87,6 +90,14 @@ export const onDraft = ( at: { restBase: string; liveId?: number } ): boolean =>
 
 /** A header, footer or template written straight to the site: an older session, or a site that cannot keep a draft. */
 export const writesLive = ( at: { restBase: string; liveId?: number } ): boolean => siteWide( at ) && ! at.liveId;
+
+/**
+ * Whether a session builds with Blicks blocks: every session on a Blicks site, and the pages of a
+ * Blicks Connect site where Blicks is active. A Connect site's headers, footers and templates stay
+ * core block markup, drafted by Connect.
+ */
+export const buildsBlicks = ( site: Pick<Site, 'kind' | 'blicks'>, at?: { restBase: string } ): boolean =>
+	'connect' !== site.kind || ( !! site.blicks && ! ( at && siteWide( at ) ) );
 
 /** What the agent driver reports, already stripped of SDK detail. */
 export type AgentEvent =

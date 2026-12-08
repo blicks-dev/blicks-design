@@ -1,5 +1,5 @@
 import type { Site } from '../shared/types';
-import { Mcp } from './catalog';
+import { blicksMcp, type Mcp } from './catalog';
 import { basicAuth } from './sites';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -154,7 +154,7 @@ export function applyOps( blocks: Json[], ops: Op[] ): string[] {
  * has the shape `blicks-update-post-layout` gives, so a refusal reads the same either way.
  */
 export async function patchPost( site: Site, password: string, postId: number, ops: Op[], known?: Json[] ): Promise<Json> {
-	const mcp = new Mcp( `${ site.url }/wp-json/blicks/mcp`, basicAuth( site.username, password ) );
+	const mcp = blicksMcp( site, password );
 	await mcp.open();
 	// `known` is the layout as the agent read it a moment ago, in this same turn: no need to ask again.
 	const blocks: Json[] = known ? structuredClone( known ) : ( await mcp.call( 'blicks-get-post-layout', { id: postId } ) ).blocks ?? [];

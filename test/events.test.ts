@@ -35,6 +35,13 @@ describe( 'EventMapper', () => {
 		expect( event ).toEqual( { t: 'tool_result', id: 't2', ok: true, summary: '43 blocks · rev 918', wrote: { revisionId: 918, blockCount: 43 } } );
 	} );
 
+	it( 'records a Blicks write made through Blicks Connect for undo', () => {
+		const m = new EventMapper();
+		expect( m.map( toolUse( 't8', 'mcp__site__blicks-connect-blicks-update-post-layout' ) ) ).toEqual( [ { t: 'tool', id: 't8', name: 'update-post-layout' } ] );
+		const [ event ] = m.map( toolResult( 't8', { id: 5, written: true, blockCount: 12, revisionId: 77 } ) );
+		expect( event ).toMatchObject( { wrote: { revisionId: 77, blockCount: 12 } } );
+	} );
+
 	it( 'records a Blicks Connect write for undo', () => {
 		const m = new EventMapper();
 		m.map( toolUse( 't9', 'mcp__site__blicks-connect-content-update' ) );

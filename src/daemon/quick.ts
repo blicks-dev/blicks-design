@@ -1,6 +1,6 @@
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import type { Site, TextEdit } from '../shared/types';
-import { Mcp } from './catalog';
+import { blicksMcp, type Mcp } from './catalog';
 import { basicAuth } from './sites';
 import { refusal } from './send';
 
@@ -87,7 +87,7 @@ export function patchText( blocks: Json[], edits: TextEdit[] ): { changed: numbe
 }
 
 async function open( site: Site, password: string ): Promise<Mcp> {
-	const mcp = new Mcp( `${ site.url }/wp-json/blicks/mcp`, basicAuth( site.username, password ) );
+	const mcp = blicksMcp( site, password );
 	await mcp.open();
 	return mcp;
 }

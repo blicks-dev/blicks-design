@@ -105,13 +105,12 @@ export function buildCatalog( blocks: BlockDescription[], designSystem: Json ): 
 	return out.join( '\n' );
 }
 
-/** The few MCP calls the daemon makes itself, over the site's streamable-HTTP endpoint. */
-/** The few JSON-RPC calls the daemon makes to a site's Blicks MCP itself. */
+/** The few JSON-RPC calls the daemon makes to a site's MCP endpoint itself. `rename` maps a tool name to the one the endpoint carries. */
 export class Mcp {
 	private session = '';
 	private id = 0;
 
-	constructor( private url: string, private auth: string ) {}
+	constructor( private url: string, private auth: string, private rename: ( name: string ) => string = ( n ) => n ) {}
 
 	private async rpc( method: string, params: Json ): Promise<Json> {
 		const res = await fetch( this.url, {
@@ -153,7 +152,7 @@ export class Mcp {
 	}
 
 	async call( name: string, args: Json = {} ): Promise<Json> {
-		const result = await this.rpc( 'tools/call', { name, arguments: args } );
+		const result = await this.rpc( 'tools/call', { name: this.rename( name ), arguments: args } );
 		const text = ( result.content ?? [] ).map( ( b: Json ) => b.text ?? '' ).join( '' );
 		if ( result.isError ) {
 			throw new Error( text.slice( 0, 200 ) || `${ name } failed` );
@@ -162,10 +161,23 @@ export class Mcp {
 	}
 }
 
+/** Blicks Connect offers Blicks' tools as `blicks-connect-blicks-*`, beside its own `blicks-connect-*`. */
+export const connectName = ( name: string ): string => name.startsWith( 'blicks-' ) && ! name.startsWith( 'blicks-connect-' ) ? `blicks-connect-${ name }` : name;
+
+/**
+ * A client for Blicks' tools, called by their Blicks names (`blicks-get-post-layout`): on a Blicks
+ * site its own MCP, on a Blicks Connect site with Blicks active, Connect's endpoint.
+ */
+export function blicksMcp( site: Pick<Site, 'url' | 'username' | 'kind'>, password: string ): Mcp {
+	return 'connect' === site.kind
+		? new Mcp( `${ site.url }/wp-json/blicks-connect/mcp`, basicAuth( site.username, password ), connectName )
+		: new Mcp( `${ site.url }/wp-json/blicks/mcp`, basicAuth( site.username, password ) );
+}
+
 const cache = new Map<string, Promise<string>>();
 
 async function fetchCatalog( site: Site, password: string ): Promise<string> {
-	const mcp = new Mcp( `${ site.url }/wp-json/blicks/mcp`, basicAuth( site.username, password ) );
+	const mcp = blicksMcp( site, password );
 	await mcp.open();
 	const [ list, designSystem ] = await Promise.all( [ mcp.call( 'blicks-list-blocks' ), mcp.call( 'blicks-get-design-system' ) ] );
 	const names: string[] = ( list.blocks ?? [] ).map( ( b: Json ) => b.name );
@@ -181,15 +193,16 @@ async function fetchCatalog( site: Site, password: string ): Promise<string> {
  * The site's catalog, fetched once per launch. Null when it cannot be had — the agent then falls
  * back to asking the site itself, exactly as before.
  */
-export async function catalogFor( site: Site, password: string ): Promise<string | null> {
-	if ( 'connect' === site.kind ) {
+export async function catalogFor( site: Site, password: string, blicks = 'connect' !== site.kind ): Promise<string | null> {
+	if ( ! blicks ) {
 		return connectCatalogFor( site, password );
 	}
-	let pending = cache.get( site.id );
+	const key = `${ site.id }:${ site.kind ?? 'blicks' }`;
+	let pending = cache.get( key );
 	if ( ! pending ) {
 		pending = fetchCatalog( site, password );
-		cache.set( site.id, pending );
-		pending.catch( () => cache.delete( site.id ) );
+		cache.set( key, pending );
+		pending.catch( () => cache.delete( key ) );
 	}
 	try {
 		return await pending;

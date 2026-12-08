@@ -1,6 +1,6 @@
 import type { AgentEvent } from '../shared/types';
 
-const PREFIX = /^mcp__(blicks__(blicks-)?|app__|site__(blicks-connect-)?)/;
+const PREFIX = /^mcp__(blicks__(blicks-)?|app__|site__(blicks-connect-(blicks-)?)?)/;
 
 /** Blicks Connect's writes to the session's post. They answer `{ id, revisionId, blocks }`. */
 const CONNECT_WRITES = new Set( [ 'content-update', 'design-update-part' ] );

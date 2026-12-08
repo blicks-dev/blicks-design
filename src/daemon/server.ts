@@ -22,7 +22,7 @@ import { editorNotice, holdLock } from './lock';
 import { binOf, detect, specOf } from './providers';
 import { relaunchWithTrust, trustSystemCas } from './trust';
 import { Sandbox, SANDBOX_ID } from './sandbox';
-import { catalogFor, catalogStale, Mcp } from './catalog';
+import { blicksMcp, catalogFor, catalogStale, Mcp } from './catalog';
 import { outline } from './markup';
 import { basicAuth } from './sites';
 import { checkPage, closeBrowser } from './check';
@@ -31,7 +31,7 @@ import { applyVariant, variantCount, variantPrompt, variantsSummary } from './va
 import { cleanRefs, refsNote } from './refs';
 import { FRESH_OVER, handover, recap } from './recap';
 import { readTexts, rephrase, saveEdits, tidy } from './quick';
-import { onDraft, siteWide, type SubTarget, type TextEdit, type PageRef, type PreviewInfo, type Site, type VariantOption, type VariantSet } from '../shared/types';
+import { buildsBlicks, onDraft, siteWide, type SubTarget, type TextEdit, type PageRef, type PreviewInfo, type Site, type VariantOption, type VariantSet } from '../shared/types';
 
 const HERE = dirname( fileURLToPath( import.meta.url ) );
 const PORT = Number( process.env.BLICKS_DESIGN_PORT ) || 4319;
@@ -50,6 +50,33 @@ const connector = new Connector( ( state ) => `http://127.0.0.1:${ PORT }/connec
 /** A site by id: the built-in sandbox, or one the author saved. */
 function siteOf( id: string ): Site | null {
 	return SANDBOX_ID === id ? sandbox.site() : sites.get( id );
+}
+
+const blicksSeen = new Map<string, { at: number; on: Promise<boolean> }>();
+
+/**
+ * The site, with whether Blicks is active beside Blicks Connect read from the site at most every
+ * two minutes, and saved on it when that changes. Connect then offers Blicks' tools, and the
+ * site's pages are built with Blicks blocks.
+ */
+async function withBlicks( site: Site, password: string ): Promise<Site> {
+	if ( 'connect' !== site.kind || site.builtin ) {
+		return site;
+	}
+	let seen = blicksSeen.get( site.id );
+	if ( ! seen || Date.now() - seen.at > 120_000 ) {
+		const mcp = new Mcp( connectEndpoint( site.url ), basicAuth( site.username, password ) );
+		const on = mcp.open().then( () => mcp.call( 'blicks-connect-get-site-info' ) ).then( ( info ) => 'string' === typeof info?.blicks );
+		seen = { at: Date.now(), on };
+		blicksSeen.set( site.id, seen );
+		on.catch( () => blicksSeen.delete( site.id ) );
+	}
+	const on = await seen.on.catch( () => !! site.blicks );
+	if ( on === !! site.blicks ) {
+		return site;
+	}
+	sites.update( site.id, { blicks: on } );
+	return { ...site, blicks: on };
 }
 
 function passwordOf( id: string ): string {
@@ -214,7 +241,7 @@ async function templatesOpen( siteId: string, restBase: string ): Promise<boolea
 		return true;
 	}
 	try {
-		const mcp = new Mcp( `${ site.url }/wp-json/blicks/mcp`, basicAuth( site.username, passwordOf( siteId ) ) );
+		const mcp = blicksMcp( site, passwordOf( siteId ) );
 		await mcp.open();
 		const listed = await mcp.call( 'blicks-list-posts', { postType: 'templates' === restBase ? 'wp_template' : 'wp_template_part', perPage: 1 } );
 		return ! listed?.error;
@@ -283,9 +310,17 @@ const settings = new SettingsStore();
 // Finding the CLIs takes seconds; do it now so Settings opens at once.
 void detect().catch( () => undefined );
 
+/** Said after the Blicks rules when Blicks' tools come through Blicks Connect. */
+const THROUGH_CONNECT = [
+	'## This site is reached through Blicks Connect',
+	'',
+	'Blicks\' tools come through Blicks Connect here, so each carries the prefix `blicks-connect-`: `blicks-get-post-layout` is `blicks-connect-blicks-get-post-layout`, and so on. They work the same. Build and change the page with them and `edit-blocks`; Connect\'s own `content-*` and `design-*` tools are for reading the rest of the site, not for writing this page.',
+].join( '\n' );
+
 /** The rules, and the site's catalog when there is one. */
-const rulesFor = ( site: Site, catalog: string | null | undefined ) => [
-	rules( 'connect' === site.kind ? 'connect' : 'blicks' ),
+const rulesFor = ( site: Site, catalog: string | null | undefined, session?: Session ) => [
+	rules( buildsBlicks( site, session ) ? 'blicks' : 'connect' ),
+	'connect' === site.kind && buildsBlicks( site, session ) ? THROUGH_CONNECT : '',
 	catalog ?? '',
 ].filter( Boolean ).join( '\n\n---\n\n' );
 
@@ -324,8 +359,8 @@ function prewarm( session: Session ): void {
 			return;
 		}
 		const password = passwordOf( site.id );
-		void catalogFor( site, password )
-			.then( ( catalog ) => void warmUp( { session, site, password, rules: rulesFor( site, catalog ), workDir: sessions.workDir( session.id ), model: claudeModel() } ) )
+		void withBlicks( site, password )
+			.then( async ( site ) => void warmUp( { session, site, password, rules: rulesFor( site, await catalogFor( site, password, buildsBlicks( site, session ) ), session ), workDir: sessions.workDir( session.id ), model: claudeModel() } ) )
 			.catch( () => undefined );
 	} catch {
 		// No site, no password, sandbox not up yet: the first message will say so.
@@ -425,7 +460,7 @@ async function layoutNow( site: Site, password: string, session: Session ): Prom
 	try {
 		let json: Json;
 		let reads: string;
-		if ( 'connect' === site.kind ) {
+		if ( ! buildsBlicks( site, session ) ) {
 			const part = siteWide( session ) && ! onDraft( session );
 			const mcp = new Mcp( connectEndpoint( site.url ), basicAuth( site.username, password ) );
 			await mcp.open();
@@ -434,7 +469,7 @@ async function layoutNow( site: Site, password: string, session: Session ): Prom
 				: await mcp.call( 'blicks-connect-content-get', { id: session.postId } );
 			reads = part ? '`design-get-part`' : '`content-get`';
 		} else {
-			const mcp = new Mcp( `${ site.url }/wp-json/blicks/mcp`, basicAuth( site.username, password ) );
+			const mcp = blicksMcp( site, password );
 			await mcp.open();
 			json = await mcp.call( 'blicks-get-post-layout', { id: session.postId } );
 			reads = '`blicks-get-post-layout`';
@@ -471,11 +506,12 @@ async function startTurn( session: Session, text: string, files: { name: string;
 	if ( entry.abort ) {
 		throw new HttpError( 409, 'The agent is still working on the last message.' );
 	}
-	const site = siteOf( session.siteId );
-	if ( ! site ) {
+	const saved = siteOf( session.siteId );
+	if ( ! saved ) {
 		throw new HttpError( 404, 'That site is no longer saved.' );
 	}
-	const password = passwordOf( site.id );
+	const password = passwordOf( saved.id );
+	const site = await withBlicks( saved, password );
 	const workDir = sessions.workDir( session.id );
 	const attachments: string[] = [];
 	for ( const file of files ) {
@@ -549,8 +585,8 @@ async function startTurn( session: Session, text: string, files: { name: string;
 		sessions.save( session );
 		return target;
 	};
-	void Promise.all( [ catalogFor( site, password ), layoutNow( site, password, session ) ] ).then( ( [ catalog, layout ] ) => turnWith( {
-		session, site, password, prompt: layout ? `${ prompt }\n\n${ layout.text }` : prompt, layout: layout?.blocks, check, view, offer, rules: rulesFor( site, catalog ), workDir, abort,
+	void Promise.all( [ catalogFor( site, password, buildsBlicks( site, session ) ), layoutNow( site, password, session ) ] ).then( ( [ catalog, layout ] ) => turnWith( {
+		session, site, password, prompt: layout ? `${ prompt }\n\n${ layout.text }` : prompt, layout: layout?.blocks, check, view, offer, rules: rulesFor( site, catalog, session ), workDir, abort,
 		onEvent: ( event ) => apply( session, text, state, event ),
 	}, true ) ).finally( () => {
 		void lock.release();
@@ -700,8 +736,8 @@ async function startVariants( session: Session, text: string, count: number, ref
 		}
 		tell();
 	};
-	void catalogFor( site, password )
-		.then( ( catalog ) => Promise.all( set.options.map( ( o ) => build( o, rulesFor( site, catalog ) ) ) ) )
+	void catalogFor( site, password, buildsBlicks( site, session ) )
+		.then( ( catalog ) => Promise.all( set.options.map( ( o ) => build( o, rulesFor( site, catalog, session ) ) ) ) )
 		.catch( ( e ) => add( { kind: 'error', text: ( e as Error ).message } ) )
 		.finally( () => {
 			for ( const o of set.options ) {
@@ -856,7 +892,7 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			const entry = room( session.id );
 			const site = siteOf( session.siteId );
 			// Quick edits read Blicks layouts; on a Connect site the message goes to the agent.
-			if ( ! text || 0 === refs.length || ! site || 'connect' === site.kind || entry.abort || session.variants ) {
+			if ( ! text || 0 === refs.length || ! site || ! buildsBlicks( site, session ) || entry.abort || session.variants ) {
 				return json( res, 200, { pass: true } );
 			}
 			const abort = new AbortController();
@@ -899,7 +935,7 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 				throw new HttpError( 409, 'Keep or discard the variants first.' );
 			}
 			const site = siteOf( session.siteId );
-			if ( 'connect' === site?.kind ) {
+			if ( site && ! buildsBlicks( site, session ) ) {
 				throw new HttpError( 400, 'Quick text edits work on Blicks pages only. Ask the agent for the change instead.' );
 			}
 			if ( ! site ) {
@@ -1031,7 +1067,7 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			if ( to.id === from.id ) {
 				throw new HttpError( 400, 'That is the site this page is already on.' );
 			}
-			if ( 'connect' === to.kind || 'connect' === from.kind ) {
+			if ( ! buildsBlicks( to ) || ! buildsBlicks( from, session ) ) {
 				throw new HttpError( 400, 'Pages built with Blicks blocks can only be sent to a site with Blicks. Blicks Connect sites use WordPress\'s own blocks.' );
 			}
 			const title = String( b.title ?? '' ).trim() || session.title;

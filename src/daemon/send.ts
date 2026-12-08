@@ -1,5 +1,5 @@
 import type { Site } from '../shared/types';
-import { Mcp } from './catalog';
+import { blicksMcp, type Mcp } from './catalog';
 import { basicAuth } from './sites';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -38,7 +38,7 @@ export function refusal( result: Json ): string[] {
 }
 
 async function open( site: Site, password: string ): Promise<Mcp> {
-	const mcp = new Mcp( `${ site.url }/wp-json/blicks/mcp`, basicAuth( site.username, password ) );
+	const mcp = blicksMcp( site, password );
 	await mcp.open();
 	return mcp;
 }
