@@ -451,8 +451,11 @@ button.bd-badge:focus-visible { box-shadow: var(--shadow-focus); }
 .bd-variant-note.is-err { color: var(--danger); }
 
 /* Get started: the preview side of a new conversation, before there is a page. */
-.bd-gs { overflow-y: auto; }
-.bd-gs .bd-bar { position: absolute; top: 0; left: 0; }
+.bd-gs > .bd-gs-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.bd-gs .bd-bar { gap: 8px; border-bottom: 1px solid var(--field); }
+.bd-gs-seg { flex: none; }
+.bd-gs-seg button { width: auto; padding: 0 10px; font: 500 12px/1 var(--sans); white-space: nowrap; }
+.bd-gs-site { flex: 1 1 auto; width: 100%; min-height: 0; border: 0; background: #fff; }
 .bd-gs-body { display: grid; gap: 20px; width: 100%; max-width: 560px; margin: auto; padding: 40px 24px; }
 .bd-gs-head { display: grid; gap: 8px; }
 .bd-gs-head h2 { font: 600 22px/28px var(--sans); letter-spacing: -.015em; text-wrap: balance; }

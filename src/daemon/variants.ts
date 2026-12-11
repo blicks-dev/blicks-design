@@ -1,7 +1,7 @@
 import type { Site, VariantSet } from '../shared/types';
 import { blicksMcp, type Mcp } from './catalog';
 import { refusal } from './send';
-import { basicAuth } from './sites';
+import { authHeader } from './oauth';
 
 /** How each variant is told to differ, so three runs do not come back as the same page three times. */
 const DIRECTIONS = [

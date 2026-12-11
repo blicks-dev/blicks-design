@@ -1,5 +1,5 @@
 import type { Site } from '../shared/types';
-import { basicAuth } from './sites';
+import { authHeader } from './oauth';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = any;
@@ -176,8 +176,8 @@ export const connectName = ( name: string ): string => name.startsWith( 'blicks-
  */
 export function blicksMcp( site: Pick<Site, 'url' | 'username' | 'kind'>, password: string ): Mcp {
 	return 'connect' === site.kind
-		? new Mcp( `${ site.url }/wp-json/blicks-connect/mcp`, basicAuth( site.username, password ), connectName )
-		: new Mcp( `${ site.url }/wp-json/blicks/mcp`, basicAuth( site.username, password ) );
+		? new Mcp( `${ site.url }/wp-json/blicks-connect/mcp`, authHeader( site.username, password ), connectName )
+		: new Mcp( `${ site.url }/wp-json/blicks/mcp`, authHeader( site.username, password ) );
 }
 
 const cache = new Map<string, Promise<string>>();
@@ -236,7 +236,7 @@ const line = ( parts: unknown[] ) => parts.filter( ( p ) => '' !== p && undefine
 const valueOf = ( v: unknown ) => ( 'object' === typeof v && null !== v ? JSON.stringify( v ) : String( v ?? '' ) );
 
 export async function fetchConnectCatalog( site: Pick<Site, 'url' | 'username'>, password: string ): Promise<string> {
-	const mcp = new Mcp( `${ site.url }/wp-json/blicks-connect/mcp`, basicAuth( site.username, password ) );
+	const mcp = new Mcp( `${ site.url }/wp-json/blicks-connect/mcp`, authHeader( site.username, password ) );
 	await mcp.open();
 	const call = ( name: string, args: Json = {} ) => mcp.call( `blicks-connect-${ name }`, args );
 	const [ info, design, index, list ] = await Promise.all( [

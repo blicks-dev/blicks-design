@@ -1,7 +1,7 @@
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import type { Site, TextEdit } from '../shared/types';
 import { blicksMcp, type Mcp } from './catalog';
-import { basicAuth } from './sites';
+import { authHeader } from './oauth';
 import { refusal } from './send';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

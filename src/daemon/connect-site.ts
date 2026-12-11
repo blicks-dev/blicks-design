@@ -1,6 +1,6 @@
 import type { LockState, PageRow, PreviewInfo, Site } from '../shared/types';
 import { Mcp } from './catalog';
-import { basicAuth } from './sites';
+import { authHeader } from './oauth';
 import { NoDrafts, Wp, type SiteApi } from './wp';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -25,7 +25,7 @@ export class ConnectSite implements SiteApi {
 	private opened: Promise<void> | null = null;
 
 	constructor( private site: Pick<Site, 'url' | 'username'>, password: string ) {
-		this.mcp = new Mcp( connectEndpoint( site.url ), basicAuth( site.username, password ) );
+		this.mcp = new Mcp( connectEndpoint( site.url ), authHeader( site.username, password ) );
 	}
 
 	private async call( name: string, args: Json = {} ): Promise<Json> {

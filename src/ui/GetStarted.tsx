@@ -34,12 +34,22 @@ export function GetStarted( props: {
 	const [ busy, setBusy ] = useState( false );
 	const [ error, setError ] = useState( '' );
 	const root = useRef<HTMLElement>( null );
+	/** The questions, or the site itself as visitors see it, with no chat needed. */
+	const [ view, setView ] = useState<'start' | 'site'>( 'start' );
+	/** The page shown in View site: '' for the home page, else a page id. */
+	const [ shown, setShown ] = useState( '' );
 
 	useEffect( () => {
 		setA( {} );
 		setWho( '' );
 		setError( '' );
+		setShown( '' );
 	}, [ site.id ] );
+
+	const siteName = site.builtin ? 'The sandbox' : site.name;
+	const published = ( pages ?? [] ).filter( ( p ) => 'pages' === p.restBase && 'publish' === p.status );
+	// ?page_id= reaches a page whatever the permalinks are; WordPress redirects it to the pretty one.
+	const shownUrl = shown ? `${ site.url }/?page_id=${ shown }` : `${ site.url }/`;
 
 	const message = compose( a, site.builtin ? 'the sandbox' : site.name );
 	useEffect( () => setText( message ), [ message ] );
@@ -188,8 +198,29 @@ export function GetStarted( props: {
 	}
 
 	return (
-		<section ref={ root } class="bd-panel bd-preview bd-gs" aria-label="Get started">
-			{ props.lead && <div class="bd-bar">{ props.lead }</div> }
+		<section ref={ root } class="bd-panel bd-preview bd-gs" aria-label={ 'site' === view ? `${ siteName } as visitors see it` : 'Get started' }>
+			<div class="bd-bar">
+				{ props.lead }
+				<div class="bd-seg bd-gs-seg" role="group" aria-label="Show">
+					<button aria-pressed={ 'start' === view } onClick={ () => setView( 'start' ) }>Get started</button>
+					<button aria-pressed={ 'site' === view } onClick={ () => setView( 'site' ) }>View site</button>
+				</div>
+				<span class="bd-grow" />
+				{ 'site' === view && (
+					<>
+						<select class="bd-fld bd-gs-more" aria-label="Page to show" value={ shown } onChange={ ( e ) => setShown( ( e.target as HTMLSelectElement ).value ) }>
+							<option value="">Home page</option>
+							{ published.map( ( p ) => <option value={ String( p.id ) }>{ plainTitle( p.title ) || '(no title)' }</option> ) }
+						</select>
+						<a class="bd-btn is-quiet is-icon" href={ shownUrl } target="_blank" rel="noreferrer" aria-label="Open in the browser" title="Open in the browser"><Icon name="open_in_new" /></a>
+					</>
+				) }
+			</div>
+			{ 'site' === view ? (
+				waiting
+					? <p class="bd-variant-note">The sandbox is still starting. It shows here as soon as it is up.</p>
+					: <iframe class="bd-gs-site" key={ shownUrl } title={ `${ siteName }, as visitors see it` } src={ shownUrl } />
+			) : (
 			<div class="bd-gs-body">
 				<header class="bd-gs-head">
 					{ props.justAdded ? (
@@ -228,6 +259,7 @@ export function GetStarted( props: {
 
 				<p class="bd-gs-foot">Or describe it in your own words in the chat.</p>
 			</div>
+			) }
 		</section>
 	);
 }

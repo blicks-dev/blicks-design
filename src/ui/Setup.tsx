@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Site } from '../shared/types';
 import { api, type SiteCheck } from './api';
 import { Icon, Logo } from './icons';
+import { inShell, post } from './shell';
 
 /** Always the newest Blicks Connect release. */
 export const CONNECT_ZIP = 'https://github.com/blicks-dev/blicks-connect/releases/latest/download/blicks-connect.zip';
@@ -54,12 +55,16 @@ export function SiteSetup( props: { url?: string; onDone: ( site: Site ) => void
 	const [ added, setAdded ] = useState<Site | null>( null );
 	const [ busy, setBusy ] = useState( false );
 	const [ error, setError ] = useState( '' );
+	/** Signing in with a pasted username and password instead of approving on the site. */
+	const [ manual, setManual ] = useState( false );
+	/** An approval open in the browser: its state, and the link to open it again. */
+	const [ waiting, setWaiting ] = useState<{ state: string; link: string } | null>( null );
 	const root = useRef<HTMLDivElement>( null );
 
 	// Each step opens with the keyboard on its first field or button.
 	useEffect( () => {
 		root.current?.querySelector<HTMLElement>( '[data-first]' )?.focus();
-	}, [ step ] );
+	}, [ step, manual ] );
 
 	const check = async ( e?: Event ) => {
 		e?.preventDefault();
@@ -80,6 +85,61 @@ export function SiteSetup( props: { url?: string; onDone: ( site: Site ) => void
 		}
 		setBusy( false );
 	};
+
+	/** Opens a site's screen beside the app: the browser, or the Mac app's own way of opening links. */
+	const openOut = ( url: string, tab: Window | null ) => {
+		if ( inShell ) {
+			post( { t: 'open', url } );
+		} else if ( tab ) {
+			tab.location.href = url;
+		}
+	};
+
+	const approve = async () => {
+		if ( ! found ) {
+			return;
+		}
+		setBusy( true );
+		setError( '' );
+		// Opened first, filled after: a window opened later than the click is blocked.
+		const tab = inShell ? null : window.open( 'about:blank', '_blank' );
+		try {
+			const started = await api.approveSite( found.url, form.name.trim() || found.title );
+			openOut( started.authorizeUrl, tab );
+			setWaiting( { state: started.state, link: started.authorizeUrl } );
+		} catch ( err ) {
+			tab?.close();
+			setError( ( err as Error ).message );
+		}
+		setBusy( false );
+	};
+
+	// While the approval is open on the site, ask the app whether it came back.
+	useEffect( () => {
+		if ( ! waiting ) {
+			return;
+		}
+		const timer = setInterval( async () => {
+			try {
+				const now = await api.approveStatus( waiting.state );
+				if ( 'done' === now.status ) {
+					const site = ( await api.state() ).sites.find( ( s ) => s.id === now.siteId );
+					setWaiting( null );
+					if ( site ) {
+						setAdded( site );
+						setStep( 'done' );
+					}
+				} else if ( 'error' === now.status ) {
+					setWaiting( null );
+					setError( now.error ?? 'It did not connect.' );
+				}
+			} catch ( err ) {
+				setWaiting( null );
+				setError( ( err as Error ).message );
+			}
+		}, 1500 );
+		return () => clearInterval( timer );
+	}, [ waiting ] );
 
 	const connect = async ( e: Event ) => {
 		e.preventDefault();
@@ -157,10 +217,32 @@ export function SiteSetup( props: { url?: string; onDone: ( site: Site ) => void
 				</div>
 			) }
 
-			{ 'connection' === step && found && (
+			{ 'connection' === step && found && ! manual && (
+				<div class="bd-setup-step">
+					<h3>Approve Blicks Design on { found.title || 'the site' }</h3>
+					<p>The site opens its own approval screen in your browser. Sign in there as usual, choose what the app may do, and approve. Nothing to copy: this step finishes by itself.</p>
+					<ul class="bd-setup-can">
+						<li><Icon name="check" small />Give <b>Content</b> at least <b>Drafts only</b>, so pages are built on drafts.</li>
+						<li><Icon name="check" small />Give <b>Site design</b> <b>Write</b> to work on headers and footers too.</li>
+						<li><Icon name="check" small />Pause or remove it any time under Settings → Blicks Connect.</li>
+					</ul>
+					{ waiting && <p class="bd-note" role="status"><Icon name="progress_activity" small spin />Waiting for you to approve on the site… <a href={ waiting.link } target="_blank" rel="noreferrer">Open it again</a></p> }
+					{ error && <p class="bd-error">{ error }</p> }
+					<div class="bd-actions">
+						<button type="button" class="bd-btn is-quiet" onClick={ () => { setStep( 'address' ); setWaiting( null ); setError( '' ); } }>Back</button>
+						<button type="button" class="bd-btn is-link" onClick={ () => { setManual( true ); setWaiting( null ); setError( '' ); } }>Use a username and password instead</button>
+						<span class="bd-grow" />
+						<button type="button" class="bd-btn is-primary" data-first disabled={ busy || null !== waiting } onClick={ () => void approve() }>
+							{ busy ? 'Opening…' : waiting ? 'Waiting…' : 'Approve on the site' }<Icon name="open_in_new" small />
+						</button>
+					</div>
+				</div>
+			) }
+
+			{ 'connection' === step && found && manual && (
 				<form class="bd-setup-step" onSubmit={ connect }>
-					<h3>Add a connection</h3>
-					<p>A connection is this app’s own sign-in to { found.title || 'the site' }, with the access you choose. You can pause or remove it there at any time.</p>
+					<h3>Add a connection by hand</h3>
+					<p>For a site that cannot show the approval screen. A connection is this app’s own sign-in, with the access you choose.</p>
 					<ol class="bd-setup-todo">
 						<li><span>Open Blicks Connect on the site.</span><Out href={ connectScreen( found.url ) } primary>Open Settings → Blicks Connect</Out></li>
 						<li><span>Name it <b>Blicks Design</b>. Set <b>Content</b> to <b>Drafts only</b>, and <b>Site design</b> to <b>Write</b> for headers and footers. Save.</span></li>
@@ -171,7 +253,7 @@ export function SiteSetup( props: { url?: string; onDone: ( site: Site ) => void
 					{ field( 'name', 'Name in this app' ) }
 					{ error && <p class="bd-error">{ error }</p> }
 					<div class="bd-actions">
-						<button type="button" class="bd-btn is-quiet" onClick={ () => { setStep( 'address' ); setError( '' ); } }>Back</button>
+						<button type="button" class="bd-btn is-quiet" onClick={ () => { setManual( false ); setError( '' ); } }>Back</button>
 						<span class="bd-grow" />
 						<button type="submit" class="bd-btn is-primary" disabled={ busy || ! form.username.trim() || ! form.password }>{ busy ? 'Connecting…' : 'Connect' }</button>
 					</div>

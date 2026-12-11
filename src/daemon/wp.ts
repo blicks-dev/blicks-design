@@ -1,5 +1,5 @@
 import type { LockState, PageRow, PreviewInfo, Site } from '../shared/types';
-import { basicAuth } from './sites';
+import { authHeader } from './oauth';
 
 /** What the daemon does on a site itself, whichever plugin it is driven through. */
 export interface SiteApi {
@@ -46,7 +46,7 @@ export class Wp implements SiteApi {
 	private auth: string;
 
 	constructor( private site: Pick<Site, 'url' | 'username'>, password: string ) {
-		this.auth = basicAuth( site.username, password );
+		this.auth = authHeader( site.username, password );
 	}
 
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any

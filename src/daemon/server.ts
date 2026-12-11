@@ -23,7 +23,7 @@ import { relaunchWithTrust, trustSystemCas } from './trust';
 import { Sandbox, SANDBOX_ID } from './sandbox';
 import { blicksMcp, catalogFor, catalogStale, Mcp } from './catalog';
 import { outline } from './markup';
-import { basicAuth } from './sites';
+import { Approvals, authHeader, fresh } from './oauth';
 import { checkPage, closeBrowser } from './check';
 import { viewPage } from './view';
 import { applyVariant, variantCount, variantPrompt, variantsSummary } from './variants';
@@ -64,7 +64,7 @@ async function withBlicks( site: Site, password: string ): Promise<Site> {
 	}
 	let seen = blicksSeen.get( site.id );
 	if ( ! seen || Date.now() - seen.at > 120_000 ) {
-		const mcp = new Mcp( connectEndpoint( site.url ), basicAuth( site.username, password ) );
+		const mcp = new Mcp( connectEndpoint( site.url ), authHeader( site.username, password ) );
 		const on = mcp.open().then( () => mcp.call( 'blicks-connect-get-site-info' ) ).then( ( info ) => 'string' === typeof info?.blicks );
 		seen = { at: Date.now(), on };
 		blicksSeen.set( site.id, seen );
@@ -78,13 +78,26 @@ async function withBlicks( site: Site, password: string ): Promise<Site> {
 	return { ...site, blicks: on };
 }
 
-function passwordOf( id: string ): string {
+/**
+ * A site's saved password, or its approval tokens renewed when they are close to running out.
+ * Read before each use: the tokens it holds last an hour.
+ */
+async function passwordOf( id: string ): Promise<string> {
+	let saved: string;
 	try {
-		return SANDBOX_ID === id ? sandbox.password() : sites.password( id );
+		saved = SANDBOX_ID === id ? sandbox.password() : sites.password( id );
 	} catch ( e ) {
-		throw new HttpError( 503, SANDBOX_ID === id ? ( e as Error ).message : 'That site\'s password is missing from the Keychain. Remove the site and add it again.' );
+		throw new HttpError( 503, SANDBOX_ID === id ? ( e as Error ).message : 'That site\'s sign-in is missing from the Keychain. Remove the site and add it again.' );
+	}
+	try {
+		return await fresh( saved, ( next ) => sites.setPassword( id, next ) );
+	} catch ( e ) {
+		throw new HttpError( 401, ( e as Error ).message );
 	}
 }
+
+/** Sign-ins waiting for the author to approve the app on a site, in the browser. */
+const approvals = new Approvals( `http://127.0.0.1:${ PORT }/oauth/done` );
 
 const live = new Map<string, { abort: AbortController | null; since: number; clients: Set<ServerResponse> }>();
 
@@ -171,12 +184,12 @@ function need( id: string ): Session {
 	return session;
 }
 
-function wpFor( siteId: string ): { wp: SiteApi; password: string } {
+async function wpFor( siteId: string ): Promise<{ wp: SiteApi; password: string }> {
 	const site = siteOf( siteId );
 	if ( ! site ) {
 		throw new HttpError( 404, 'That site is no longer saved.' );
 	}
-	const password = passwordOf( siteId );
+	const password = await passwordOf( siteId );
 	return { wp: apiFor( site, password ), password };
 }
 
@@ -240,7 +253,7 @@ async function templatesOpen( siteId: string, restBase: string ): Promise<boolea
 		return true;
 	}
 	try {
-		const mcp = blicksMcp( site, passwordOf( siteId ) );
+		const mcp = blicksMcp( site, await passwordOf( siteId ) );
 		await mcp.open();
 		const listed = await mcp.call( 'blicks-list-posts', { postType: 'templates' === restBase ? 'wp_template' : 'wp_template_part', perPage: 1 } );
 		return ! listed?.error;
@@ -357,9 +370,8 @@ function prewarm( session: Session ): void {
 		if ( ! site || room( session.id ).abort ) {
 			return;
 		}
-		const password = passwordOf( site.id );
-		void withBlicks( site, password )
-			.then( async ( site ) => void warmUp( { session, site, password, rules: rulesFor( site, await catalogFor( site, password, buildsBlicks( site, session ) ), session ), workDir: sessions.workDir( session.id ), model: claudeModel() } ) )
+		void passwordOf( site.id ).then( ( password ) => withBlicks( site, password )
+			.then( async ( site ) => void warmUp( { session, site, password, rules: rulesFor( site, await catalogFor( site, password, buildsBlicks( site, session ) ), session ), workDir: sessions.workDir( session.id ), model: claudeModel() } ) ) )
 			.catch( () => undefined );
 	} catch {
 		// No site, no password, sandbox not up yet: the first message will say so.
@@ -398,7 +410,7 @@ async function subTarget( wp: SiteApi, session: Session, input: { target: string
 /** A new session on a page (new or existing), or on a draft of a header, footer or template. */
 async function createSession( input: { siteId: string; restBase: string; restId?: string; postId?: number; title?: string; parentId?: string } ): Promise<Session> {
 	const { siteId, restBase } = input;
-	const { wp } = wpFor( siteId );
+	const { wp } = await wpFor( siteId );
 	const parent = input.parentId ? sessions.get( input.parentId ) : null;
 	if ( input.parentId && ( ! parent || parent.siteId !== siteId ) ) {
 		throw new HttpError( 400, 'A sub-task works on the same site as the chat it comes from.' );
@@ -461,7 +473,7 @@ async function layoutNow( site: Site, password: string, session: Session ): Prom
 		let reads: string;
 		if ( ! buildsBlicks( site, session ) ) {
 			const part = siteWide( session ) && ! onDraft( session );
-			const mcp = new Mcp( connectEndpoint( site.url ), basicAuth( site.username, password ) );
+			const mcp = new Mcp( connectEndpoint( site.url ), authHeader( site.username, password ) );
 			await mcp.open();
 			json = part
 				? await mcp.call( 'blicks-connect-design-get-part', { id: session.restId, kind: 'templates' === session.restBase ? 'template' : 'template-part' } )
@@ -509,7 +521,7 @@ async function startTurn( session: Session, text: string, files: { name: string;
 	if ( ! saved ) {
 		throw new HttpError( 404, 'That site is no longer saved.' );
 	}
-	const password = passwordOf( saved.id );
+	const password = await passwordOf( saved.id );
 	const site = await withBlicks( saved, password );
 	const workDir = sessions.workDir( session.id );
 	const attachments: string[] = [];
@@ -615,7 +627,7 @@ async function variantsView( session: Session ): Promise<VariantSet | null> {
 	if ( ! set ) {
 		return null;
 	}
-	const { wp } = wpFor( session.siteId );
+	const { wp } = await wpFor( session.siteId );
 	const options = await Promise.all( set.options.map( async ( o ) => ( {
 		...o,
 		previewUrl: 'ok' === o.status ? ( await wp.preview( o.postId ).catch( () => null ) )?.previewUrl ?? null : null,
@@ -632,11 +644,10 @@ function dropVariants( session: Session ): void {
 	if ( ! set ) {
 		return;
 	}
-	const { wp } = wpFor( session.siteId );
 	session.variants = null;
 	sessions.save( session );
 	push( session.id, { t: 'variants', variants: null } );
-	void Promise.all( set.options.map( ( o ) => wp.trash( session.restBase, o.postId ).catch( () => {} ) ) );
+	void wpFor( session.siteId ).then( ( { wp } ) => Promise.all( set.options.map( ( o ) => wp.trash( session.restBase, o.postId ).catch( () => {} ) ) ) ).catch( () => {} );
 }
 
 /**
@@ -658,7 +669,7 @@ async function startVariants( session: Session, text: string, count: number, ref
 	if ( ! site ) {
 		throw new HttpError( 404, 'That site is no longer saved.' );
 	}
-	const password = passwordOf( site.id );
+	const password = await passwordOf( site.id );
 	const wp = apiFor( site, password );
 	const workDir = sessions.workDir( session.id );
 	const abort = new AbortController();
@@ -813,6 +824,23 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 				: why );
 		}
 	}
+	if ( 'POST' === method && '/sites/approve' === path ) {
+		// Sign-in by approval: the site's own screen, opened in the browser, hands the app a token.
+		const b = await body( req );
+		try {
+			const found = await discover( String( b.url ?? '' ) );
+			if ( ! found.connect ) {
+				throw new Error( 'This site does not have Blicks Connect yet. Install and activate it, then try again.' );
+			}
+			const started = await approvals.start( found.url, String( b.name ?? '' ).trim() || found.title || new URL( found.url ).hostname );
+			return json( res, 200, started );
+		} catch ( e ) {
+			throw new HttpError( 400, ( e as Error ).message );
+		}
+	}
+	if ( 'GET' === method && ( m = path.match( /^\/sites\/approve\/([0-9a-f]{48})$/ ) ) ) {
+		return json( res, 200, approvals.status( m[ 1 ] ) );
+	}
 	if ( 'POST' === method && '/sites' === path ) {
 		const b = await body( req );
 		const input = { name: String( b.name ?? '' ).trim(), url: String( b.url ?? '' ).trim().replace( /\/+$/, '' ), username: String( b.username ?? '' ).trim() };
@@ -848,7 +876,7 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 		return json( res, 200, { ok: true } );
 	}
 	if ( 'GET' === method && ( m = path.match( /^\/sites\/([\w-]+)\/pages$/ ) ) ) {
-		const { wp } = wpFor( m[ 1 ] );
+		const { wp } = await wpFor( m[ 1 ] );
 		const [ pages, wide ] = await Promise.all( [ wp.pages(), wp.siteWide() ] );
 		return json( res, 200, { pages: [ ...pages, ...wide ] } );
 	}
@@ -878,14 +906,14 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 		if ( 'GET' === method && 'editor' === action ) {
 			// The sandbox has no password to type, so its editor link signs in on the way. A real
 			// site's does not: that would sign the author's own browser in over whoever is there.
-			const { wp } = wpFor( session.siteId );
+			const { wp } = await wpFor( session.siteId );
 			// A draft copy opens as the page it is kept in; a live header, footer or template in the Site Editor.
 			const wide = siteWide( session ) && session.restId && ! onDraft( session );
 			const login = SANDBOX_ID === session.siteId ? await wp.loginUrl( wide ? Wp.siteEditor( session.restBase, session.restId ?? '' ) : `post.php?post=${ session.postId }&action=edit` ) : null;
 			return json( res, 200, { url: login ?? ( await previewOf( wp, session ) ).editUrl } );
 		}
 		if ( 'GET' === method && 'preview' === action ) {
-			return json( res, 200, await previewOf( wpFor( session.siteId ).wp, session ) );
+			return json( res, 200, await previewOf( ( await wpFor( session.siteId ) ).wp, session ) );
 		}
 		if ( 'POST' === method && 'message' === action ) {
 			const b = await body( req );
@@ -913,7 +941,7 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			entry.since = Date.now();
 			push( session.id, { t: 'status', running: true } );
 			try {
-				const targets = await readTexts( site, passwordOf( site.id ), session.postId, refs.map( ( r ) => r.id ) );
+				const targets = await readTexts( site, await passwordOf( site.id ), session.postId, refs.map( ( r ) => r.id ) );
 				const found = targets ? await rephrase( text, targets, sessions.workDir( session.id ), abort ) : null;
 				if ( ! targets || ! found ) {
 					return json( res, 200, { pass: true } );
@@ -963,7 +991,7 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			}
 			let wrote;
 			try {
-				wrote = await saveEdits( site, passwordOf( site.id ), session.postId, edits );
+				wrote = await saveEdits( site, await passwordOf( site.id ), session.postId, edits );
 			} catch ( e ) {
 				throw new HttpError( 400, ( e as Error ).message );
 			}
@@ -1006,8 +1034,8 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			}
 			// A Connect password works only on Connect's endpoint, so the copy goes through its abilities.
 			const wrote = 'connect' === site.kind
-				? await new ConnectSite( site, passwordOf( site.id ) ).applyCopy( option.postId, session.postId )
-				: await applyVariant( site, passwordOf( site.id ), option.postId, session.postId );
+				? await new ConnectSite( site, await passwordOf( site.id ) ).applyCopy( option.postId, session.postId )
+				: await applyVariant( site, await passwordOf( site.id ), option.postId, session.postId );
 			session.turns.push( { n: session.turns.length + 1, prompt: `${ set.prompt } (variant ${ option.n } of ${ set.options.length })`, at: new Date().toISOString(), ...wrote } );
 			session.items.push( { kind: 'assistant', text: `Variant ${ option.n } is on the page now. The others are gone; undo is in the turns menu.` } );
 			push( session.id, { t: 'item', index: session.items.length - 1, item: session.items[ session.items.length - 1 ] } );
@@ -1055,7 +1083,7 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 				throw new HttpError( 400, 'That turn has no saved version to go back to.' );
 			}
 			// A draft copy is a page: its turns' revisions are the page's.
-			await wpFor( session.siteId ).wp.restore( onDraft( session ) ? 'pages' : session.restBase, onDraft( session ) ? session.postId : session.restId ?? session.postId, turn.revisionId );
+			await ( await wpFor( session.siteId ) ).wp.restore( onDraft( session ) ? 'pages' : session.restBase, onDraft( session ) ? session.postId : session.restId ?? session.postId, turn.revisionId );
 			for ( const t of session.turns ) {
 				t.undone = t.undone || t.n >= n;
 			}
@@ -1086,7 +1114,7 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			const title = String( b.title ?? '' ).trim() || session.title;
 			let sent;
 			try {
-				sent = await sendPage( { from, fromPassword: passwordOf( from.id ), postId: session.postId, to, toPassword: passwordOf( to.id ), title } );
+				sent = await sendPage( { from, fromPassword: await passwordOf( from.id ), postId: session.postId, to, toPassword: await passwordOf( to.id ), title } );
 			} catch ( e ) {
 				throw new HttpError( 502, ( e as Error ).message );
 			}
@@ -1096,7 +1124,7 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 		}
 		if ( 'POST' === method && 'publish' === action ) {
 			if ( onDraft( session ) && session.restId ) {
-				const { wp } = wpFor( session.siteId );
+				const { wp } = await wpFor( session.siteId );
 				const force = true === ( await body( req ) ).force;
 				const kind = 'templates' === session.restBase ? 'template' : 'header or footer';
 				if ( ! force && session.base && hashOf( await wp.partContent( session.restBase, session.restId ) ) !== session.base ) {
@@ -1110,10 +1138,33 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			if ( siteWide( session ) ) {
 				throw new HttpError( 400, 'A header, footer or template is live already: there is nothing to publish.' );
 			}
-			return json( res, 200, { link: await wpFor( session.siteId ).wp.publish( session.restBase, session.postId ) } );
+			return json( res, 200, { link: await ( await wpFor( session.siteId ) ).wp.publish( session.restBase, session.postId ) } );
 		}
 	}
 	throw new HttpError( 404, 'Not found.' );
+}
+
+/** The site sending the browser back after the author approved the app: check the token, then save the site. */
+async function approved( params: URLSearchParams ): Promise<string> {
+	const got = await approvals.finish( params );
+	if ( ! got ) {
+		const now = approvals.status( params.get( 'state' ) ?? '' );
+		return 'error' === now.status ? `Not connected: ${ now.error }` : 'This link is not waiting for an approval. Start again from Blicks Design.';
+	}
+	try {
+		const index = await discover( got.url );
+		const account = await apiFor( { url: got.url, username: '', kind: 'connect' }, got.credential ).check();
+		const input = { name: got.name, url: got.url, username: account.user, kind: 'connect' as const, ...( index.blicks ? { blicks: true } : {} ) };
+		// The same address again signs the saved site in anew, so its chats keep their site.
+		const same = sites.list().find( ( s ) => s.url === got.url );
+		const site = same ? sites.replace( same.id, input, got.credential ) : sites.add( input, got.credential );
+		blicksSeen.delete( site.id );
+		approvals.settle( got.state, { status: 'done', siteId: site.id } );
+		return `Connected to ${ site.name } as ${ account.user }.`;
+	} catch ( e ) {
+		approvals.settle( got.state, { status: 'error', error: ( e as Error ).message } );
+		return `Not connected: ${ ( e as Error ).message }`;
+	}
 }
 
 const server = createServer( ( req, res ) => {
@@ -1149,6 +1200,19 @@ const server = createServer( ( req, res ) => {
 				json( res, e instanceof HttpError ? e.status : 502, { error: e.message, ...( e instanceof HttpError && e.code ? { code: e.code } : {} ) } );
 			}
 		} );
+		return;
+	}
+	if ( '/oauth/done' === url.pathname ) {
+		void approved( url.searchParams ).then( ( message ) => {
+			// Straight on to an address without the code in it.
+			res.writeHead( 303, { location: `/oauth/closed?m=${ encodeURIComponent( message ) }`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } ).end();
+		} );
+		return;
+	}
+	if ( '/oauth/closed' === url.pathname ) {
+		const message = ( url.searchParams.get( 'm' ) ?? '' ).replace( /[<>&"]/g, '' ).slice( 0, 240 );
+		res.writeHead( 200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" } );
+		res.end( `<!doctype html><meta charset="utf-8"><title>Blicks Design</title><body style="font:15px system-ui;padding:48px;max-width:32em;color-scheme:light dark"><h1 style="font-size:18px">Blicks Design</h1><p>${ message }</p><p>Go back to Blicks Design. You can close this tab.</p>` );
 		return;
 	}
 	if ( '/' === url.pathname ) {

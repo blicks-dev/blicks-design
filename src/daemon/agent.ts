@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { resolve, sep } from 'node:path';
 import { buildsBlicks, onDraft, siteWide, writesLive, type SubTarget, type AgentEvent, type Session, type Site } from '../shared/types';
 import { dig, EventMapper, readResult } from './events';
-import { basicAuth } from './sites';
+import { authHeader } from './oauth';
 import type { CheckResult } from './check';
 import type { ViewResult } from './view';
 import { patchPost, wordingOnly, type Op } from './patch';
@@ -372,7 +372,7 @@ export function appTools( base: Base, hands: () => Hands | null ) {
 					const kind = 'templates' === session.restBase ? 'template' : 'template-part';
 					try {
 						const ops = args.edits.map( ( e ) => ( { ...e, where: e.where ?? 'end', find: e.find ?? '', replace: e.replace ?? '', markup: e.markup ?? '' } ) ) as MarkupOp[];
-						const mcp = new Mcp( connectEndpoint( site.url ), basicAuth( site.username, base.password ) );
+						const mcp = new Mcp( connectEndpoint( site.url ), authHeader( site.username, base.password ) );
 						await mcp.open();
 						const now = live
 							? await mcp.call( 'blicks-connect-design-get-part', { id: session.restId, kind } )
@@ -431,12 +431,12 @@ export function permit( base: Base, turn: Hands | null, name: string, toolInput:
 /** Where a site's MCP server is and how the app signs in to it. */
 export const siteMcp = ( site: Site, password: string ) => ( {
 	url: 'connect' === site.kind ? connectEndpoint( site.url ) : `${ site.url }/wp-json/blicks/mcp`,
-	auth: basicAuth( site.username, password ),
+	auth: authHeader( site.username, password ),
 } );
 
 /** The site's own MCP server for the agent: Blicks', or Blicks Connect's. */
 function siteServer( site: Site, password: string ): Record<string, { type: 'http'; url: string; headers: Record<string, string> }> {
-	const headers = { Authorization: basicAuth( site.username, password ) };
+	const headers = { Authorization: authHeader( site.username, password ) };
 	return 'connect' === site.kind
 		? { site: { type: 'http', url: connectEndpoint( site.url ), headers } }
 		: { blicks: { type: 'http', url: `${ site.url }/wp-json/blicks/mcp`, headers } };

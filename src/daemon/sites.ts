@@ -60,6 +60,11 @@ export class SiteStore {
 		writeJson( this.file, this.list().filter( ( s ) => s.id !== id ) );
 	}
 
+	/** Replaces only the stored secret, as when a site's sign-in is renewed. */
+	setPassword( id: string, password: string ): void {
+		execFileSync( 'security', [ 'add-generic-password', '-U', '-s', SERVICE, '-a', id, '-w', password ] );
+	}
+
 	password( id: string ): string {
 		const read = ( service: string ) => execFileSync( 'security', [ 'find-generic-password', '-s', service, '-a', id, '-w' ], { encoding: 'utf8', stdio: [ 'ignore', 'pipe', 'ignore' ] } ).replace( /\n$/, '' );
 		try {
@@ -68,8 +73,4 @@ export class SiteStore {
 			return read( OLD_SERVICE );
 		}
 	}
-}
-
-export function basicAuth( username: string, password: string ): string {
-	return 'Basic ' + Buffer.from( `${ username }:${ password }` ).toString( 'base64' );
 }

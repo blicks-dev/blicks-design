@@ -1,6 +1,6 @@
 import type { Site } from '../shared/types';
 import { blicksMcp, type Mcp } from './catalog';
-import { basicAuth } from './sites';
+import { authHeader } from './oauth';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = any;
