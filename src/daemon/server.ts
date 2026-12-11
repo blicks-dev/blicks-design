@@ -37,8 +37,9 @@ const HERE = dirname( fileURLToPath( import.meta.url ) );
 const PORT = Number( process.env.BLICKS_DESIGN_PORT ) || 4319;
 const HOSTS = new Set( [ `127.0.0.1:${ PORT }`, `localhost:${ PORT }` ] );
 // One token per launch. The page gets it inlined; every API call must send it back, so another
-// site open in the same browser cannot drive the daemon.
-const TOKEN = randomBytes( 24 ).toString( 'hex' );
+// site open in the same browser cannot drive the daemon. The Mac app makes the token itself and
+// passes it in, so its own native views can call the API too.
+const TOKEN = /^[0-9a-f]{32,128}$/.test( process.env.BLICKS_DESIGN_TOKEN ?? '' ) ? process.env.BLICKS_DESIGN_TOKEN! : randomBytes( 24 ).toString( 'hex' );
 const MIME: Record<string, string> = { '.js': 'text/javascript', '.css': 'text/css', '.map': 'application/json' };
 
 const sessions = new SessionStore();

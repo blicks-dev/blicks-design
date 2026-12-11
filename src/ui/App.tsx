@@ -11,6 +11,7 @@ import { AddSite, ConfirmPublish, CreditsDialog, SendToSite } from './Dialogs';
 import { Home } from './Home';
 import { Starter, type StartFn } from './Starter';
 import { SettingsScreen, type SettingsTab } from './Settings';
+import { inShell, onCommand, post } from './shell';
 
 /** The open session lives in the address, so a reload keeps it and a fresh start shows Home. */
 const hashId = () => /^#s=([\w-]+)$/.exec( location.hash )?.[ 1 ] ?? '';
@@ -112,6 +113,7 @@ export function App() {
 		setSandbox( state.sandbox );
 		setImages( state.images );
 		setCli( state.cli );
+		post( { t: 'changed' } );
 		return state;
 	}, [] );
 
@@ -335,6 +337,11 @@ export function App() {
 	};
 
 	const showSettings = ( tab: SettingsTab ) => {
+		// In the Mac app Settings is its own window.
+		if ( inShell ) {
+			post( { t: 'settings' } );
+			return;
+		}
 		setSettingsTab( tab );
 		history.replaceState( null, '', 'providers' === tab ? '#settings' : `#settings/${ tab }` );
 	};
@@ -349,6 +356,86 @@ export function App() {
 		latest ? open( latest.id ) : newChat( id );
 	};
 	const editing = Boolean( session || openId || draft );
+	/** In the Mac app, adding a site is a native sheet. */
+	const addSite = () => ( inShell ? post( { t: 'addSite' } ) : setDialog( 'site' ) );
+	/** The page in WordPress's own editor, through a one-use sign-in link. */
+	const openEditor = ( id: string ) => {
+		if ( inShell ) {
+			api.editor( id ).then( ( r ) => post( { t: 'open', url: r.url } ) ).catch( ( err ) => setNotice( ( err as Error ).message ) );
+			return;
+		}
+		// Opened first, filled after: a window opened later than the click is blocked.
+		const tab = window.open( 'about:blank', '_blank' );
+		api.editor( id ).then( ( r ) => {
+			if ( tab ) {
+				tab.location.href = r.url;
+			}
+		} ).catch( ( err ) => {
+			tab?.close();
+			setNotice( ( err as Error ).message );
+		} );
+	};
+
+	// Tell the Mac app what is on screen, for its sidebar, toolbar and menus.
+	const sessionKind = sessionSite?.kind;
+	useEffect( () => {
+		if ( ! inShell ) {
+			return;
+		}
+		post( {
+			t: 'state',
+			view: session ? 'session' : draft ? 'new' : openId ? 'opening' : 'home',
+			sessionId: session?.id ?? '',
+			siteId: session?.siteId ?? ( draft || siteId ),
+			title: session?.title ?? '',
+			draft: !! session && onDraft( session ),
+			live: !! session && ! onDraft( session ) && siteWide( session ),
+			running,
+			credits: credits.length,
+			canSend: !! session && ! onDraft( session ) && ! siteWide( session ) && 'connect' !== sessionKind,
+		} );
+	}, [ session?.id, session?.title, draft, openId, siteId, running, credits.length, sessionKind ] );
+
+	// And do what is chosen there. Held in a ref so the listener always sees this render's state.
+	const command = useRef<( cmd: string, arg?: string ) => void>( () => {} );
+	command.current = ( cmd, arg = '' ) => {
+		switch ( cmd ) {
+			case 'open':
+				return arg && open( arg );
+			case 'new':
+				return newChat( arg || site?.id || sites[ 0 ]?.id || '' );
+			case 'subtask':
+				return session && newChat( session.siteId, session.id );
+			case 'home':
+				return home();
+			case 'refresh':
+				return void refresh();
+			case 'added':
+				setAdded( arg );
+				return void refresh().then( () => newChat( arg ) );
+			case 'removed':
+				return void refresh().then( ( state ) => {
+					if ( session?.siteId === arg || draft === arg ) {
+						home();
+					}
+					setSiteId( state.sites[ 0 ]?.id ?? '' );
+				} );
+			case 'publish':
+				// The same rule as the Publish button: not while the agent works, and not on a live chat.
+				return session && ! running && ( onDraft( session ) || ! siteWide( session ) ) && setDialog( 'publish' );
+			case 'editor':
+				return session && openEditor( session.id );
+			case 'credits':
+				return credits.length > 0 && setDialog( 'credits' );
+			case 'send':
+				return session && ! running && setDialog( 'send' );
+			case 'stop':
+				return session && void api.stop( session.id );
+			case 'chat':
+				return fold( ! collapsed );
+		}
+	};
+	useEffect( () => onCommand( ( c ) => command.current( c.cmd, c.arg ) ), [] );
 	const parentOf = ( id?: string ) => id ? list.find( ( s ) => s.id === id ) ?? null : null;
 	const parent = parentOf( session?.parentId );
 	const children = session ? list.filter( ( s ) => s.parentId === session.id ) : [];
@@ -386,18 +473,18 @@ export function App() {
 					onChange={ () => void api.state().then( ( s ) => setCli( s.cli ) ).catch( () => {} ) } />
 			) : ! editing ? (
 				<Home sites={ sites } sessions={ list } sandbox={ sandbox } siteId={ siteId } cli={ cli } onSettings={ () => showSettings( 'providers' ) }
-					onPickSite={ setSiteId } onOpenSite={ newChat } onAddSite={ () => setDialog( 'site' ) } onRemoveSite={ ( s ) => void removeSite( s ) }
+					onPickSite={ setSiteId } onOpenSite={ newChat } onAddSite={ addSite } onRemoveSite={ ( s ) => void removeSite( s ) }
 					onOpen={ open } onStart={ start } />
 			) : (
 			<div class={ `bd-body${ collapsed ? ' is-wide' : '' }${ dragging ? ' is-dragging' : '' }` } style={ { '--side': `${ sideWidth }px` } }>
 				{ ! collapsed && (
 					<aside class="bd-panel bd-side" aria-label="Chat">
 						<Switcher sites={ sites } site={ site } sessions={ list } current={ session?.id ?? '' } sandbox={ sandbox }
-							onPickSite={ pickSite } onAddSite={ () => setDialog( 'site' ) } onRemoveSite={ ( s ) => void removeSite( s ) }
+							onPickSite={ pickSite } onAddSite={ addSite } onRemoveSite={ ( s ) => void removeSite( s ) }
 							onOpen={ open } onHome={ home } onNew={ () => site && newChat( site.id ) } onCollapse={ () => fold( true ) } />
 						{ ! session && draft && (
 							<Starter key={ `${ draft }:${ draftParent }` } layout="chat" sites={ sites } siteId={ draft } sandbox={ sandbox } parentTitle={ parentOf( draftParent )?.title }
-								onPickSite={ pickSite } onAddSite={ () => setDialog( 'site' ) } onStart={ start } />
+								onPickSite={ pickSite } onAddSite={ addSite } onStart={ start } />
 						) }
 						{ ! session && ! draft && <div class="bd-chat"><p class="bd-empty">Opening…</p></div> }
 						{ session && (
@@ -469,18 +556,7 @@ export function App() {
 					<Preview info={ info } error={ previewError } nonce={ nonce } turns={ turns } busy={ running } title={ session.title }
 						lead={ collapsed && <button class="bd-btn is-quiet is-icon" aria-label="Show the chat" title="Show the chat" onClick={ () => fold( false ) }><Icon name="left_panel_open" /></button> }
 						actions={ <>
-							<button class="bd-btn is-quiet is-icon" aria-label="Open in the editor" title="Open in the editor" onClick={ () => {
-								// Opened first, filled after: a window opened later than the click is blocked.
-								const tab = window.open( 'about:blank', '_blank' );
-								api.editor( session.id ).then( ( r ) => {
-									if ( tab ) {
-										tab.location.href = r.url;
-									}
-								} ).catch( ( err ) => {
-									tab?.close();
-									setNotice( ( err as Error ).message );
-								} );
-							} }><Icon name="edit_square" /></button>
+							<button class="bd-btn is-quiet is-icon" aria-label="Open in the editor" title="Open in the editor" onClick={ () => openEditor( session.id ) }><Icon name="edit_square" /></button>
 							{ credits.length > 0 && <button class="bd-btn is-quiet is-icon" aria-label={ `Photo credits: ${ credits.length }` } title={ `Photo credits (${ credits.length })` } onClick={ () => setDialog( 'credits' ) }><Icon name="image" /></button> }
 							{ ! siteWide( session ) && info?.with?.length ? (
 								<span class="bd-badge bd-with" title={ `The preview shows this page with the ${ draftsLabel( info.with ) } its sub-tasks keep. Visitors see the live ones until each is published.` }>

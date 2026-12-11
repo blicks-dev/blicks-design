@@ -735,3 +735,14 @@ button.bd-badge:focus-visible { box-shadow: var(--shadow-focus); }
 .bd-link { padding: 0; border: 0; background: none; color: var(--brand); font: 500 12px/16px var(--sans); cursor: pointer; }
 .bd-link:hover { text-decoration: underline; }
 .bd-sub-chip.is-running { background: var(--brand-tint); color: var(--ink); }
+
+/*
+ * Inside the Mac app. The app draws the sidebar (sites and chats), the toolbar (preview width,
+ * point, edit text, reload, turns, the draft, Publish), the menus, the add-site sheet and the
+ * Settings window. This page keeps the chat and the preview, and drops its own copies of those.
+ */
+[data-shell="mac"] .bd-home-side,
+[data-shell="mac"] .bd-side-head,
+[data-shell="mac"] .bd-dup { display: none; }
+[data-shell="mac"] .bd-home { grid-template-columns: minmax(0, 1fr); }
+[data-shell="mac"] .bd-bar:not(:has(> :not(.bd-dup):not(.bd-bar-title))) { display: none; }

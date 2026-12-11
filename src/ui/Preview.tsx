@@ -4,6 +4,7 @@ import type { PageRef, PreviewInfo, TextEdit, Turn, VariantSet } from '../shared
 import { Icon } from './icons';
 import { Pop } from './Switcher';
 import { Variants } from './Variants';
+import { inShell, onCommand, post } from './shell';
 
 const WIDTHS = [ [ 'Desktop', '100%', 'desktop_windows' ], [ 'Tablet', '782px', 'tablet_mac' ], [ 'Phone', '390px', 'smartphone' ] ] as const;
 
@@ -87,23 +88,47 @@ export function Preview( props: {
 		window.addEventListener( 'message', onMessage );
 		return () => window.removeEventListener( 'message', onMessage );
 	}, [ props.nonce, origin ] );
+
+	// The Mac app draws these controls in its toolbar: tell it their state, and take its clicks.
+	useEffect( () => {
+		post( { t: 'preview', width, mode, canPick, canEdit, turns: showTurns, draftUrl: info?.draftUrl ?? '', with: info?.with ?? [] } );
+	}, [ width, mode, canPick, canEdit, showTurns, info?.draftUrl, ( info?.with ?? [] ).join() ] );
+	const command = useRef<( cmd: string, arg?: string ) => void>( () => {} );
+	command.current = ( cmd, arg = '' ) => {
+		switch ( cmd ) {
+			case 'width':
+				return WIDTHS.some( ( [ , w ] ) => w === arg ) && setWidth( arg );
+			case 'pick':
+				return canPick && ! props.variants && toggle( 'pick' );
+			case 'edit':
+				return canEdit && ! props.variants && toggle( 'edit' );
+			case 'reload':
+				return props.onReload();
+			case 'turns':
+				return setShowTurns( ( was ) => ! was );
+			case 'draft':
+				return info?.draftUrl && post( { t: 'open', url: info.draftUrl } );
+		}
+	};
+	useEffect( () => onCommand( ( c ) => command.current( c.cmd, c.arg ) ), [] );
+
 	return (
 		<section class="bd-panel bd-preview" aria-label="Preview">
 			<div class="bd-bar">
 				{ props.lead }
 				{ ! props.variants && <>
-					<div class="bd-seg" role="group" aria-label="Preview width">
+					<div class="bd-seg bd-dup" role="group" aria-label="Preview width">
 						{ WIDTHS.map( ( [ label, w, icon ] ) => (
 							<button aria-label={ label } title={ label } aria-pressed={ w === width } onClick={ () => setWidth( w ) }><Icon name={ icon } /></button>
 						) ) }
 					</div>
-					<button class={ `bd-btn is-icon ${ picking ? 'is-on' : 'is-quiet' }` } aria-pressed={ picking } disabled={ ! canPick }
+					<button class={ `bd-btn bd-dup is-icon ${ picking ? 'is-on' : 'is-quiet' }` } aria-pressed={ picking } disabled={ ! canPick }
 						aria-label="Point at a block" title={ canPick ? 'Point at a block to refer to it in your message' : 'This site\'s preview cannot be pointed at yet' }
 						onClick={ () => toggle( 'pick' ) }><Icon name="arrow_selector_tool" /></button>
-					<button class={ `bd-btn is-icon ${ 'edit' === mode ? 'is-on' : 'is-quiet' }` } aria-pressed={ 'edit' === mode } disabled={ ! canEdit }
+					<button class={ `bd-btn bd-dup is-icon ${ 'edit' === mode ? 'is-on' : 'is-quiet' }` } aria-pressed={ 'edit' === mode } disabled={ ! canEdit }
 						aria-label="Edit text in the page" title={ canEdit ? 'Edit text in the page: click a heading, paragraph, list item or button and type. Double-click works too.' : 'This site\'s preview cannot be edited in place yet' }
 						onClick={ () => toggle( 'edit' ) }><Icon name="text_fields" /></button>
-					<button class="bd-btn is-quiet is-icon" aria-label="Reload the preview" title="Reload the preview" onClick={ props.onReload }><Icon name="refresh" /></button>
+					<button class="bd-btn bd-dup is-quiet is-icon" aria-label="Reload the preview" title="Reload the preview" onClick={ props.onReload }><Icon name="refresh" /></button>
 				</> }
 				<span class="bd-bar-title" title={ props.variants ? props.variants.prompt : props.title }>{ props.variants ? `${ props.variants.options.length } variants · ${ props.variants.prompt }` : props.title }</span>
 				{ ! props.variants && props.edits.length > 0 && <>
@@ -120,10 +145,10 @@ export function Preview( props: {
 				{ props.busy
 					? <span class="bd-badge" role="status">Building</span>
 					: info && ! info.previewUrl && <span class="bd-badge is-warn">No inline preview</span> }
-				<button class={ `bd-btn is-icon ${ showTurns ? 'is-on' : 'is-quiet' }` } data-pop-toggle aria-haspopup="dialog" aria-expanded={ showTurns }
+				<button class={ `bd-btn bd-dup is-icon ${ showTurns ? 'is-on' : 'is-quiet' }` } data-pop-toggle aria-haspopup="dialog" aria-expanded={ showTurns }
 					aria-label="Turns and undo" title="Turns and undo" onClick={ () => setShowTurns( ! showTurns ) }><Icon name="history" /></button>
-				{ info && <a class="bd-btn is-quiet is-icon" href={ info.draftUrl } target="_blank" rel="noreferrer" aria-label="Open the draft in a new tab" title="Open the draft in a new tab"><Icon name="open_in_new" /></a> }
-				{ props.actions }
+				{ info && <a class="bd-btn bd-dup is-quiet is-icon" href={ info.draftUrl } target="_blank" rel="noreferrer" aria-label="Open the draft in a new tab" title="Open the draft in a new tab"><Icon name="open_in_new" /></a> }
+				{ ! inShell && props.actions }
 			</div>
 			{ props.variants
 				? <Variants set={ props.variants } busy={ props.busy || props.keeping > 0 } keeping={ props.keeping } onKeep={ props.onKeep } onDiscard={ props.onDiscard } />
