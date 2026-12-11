@@ -119,3 +119,22 @@ add_action(
 	},
 	2
 );
+
+/*
+ * A page the app shows in a frame is shown as a visitor sees it. The app and the sandbox are both
+ * on 127.0.0.1, and a browser keys cookies by host, not port: once "Open in WordPress" has signed
+ * the browser in here, every frame of the sandbox would carry that sign-in too. The browser marks
+ * a frame's requests itself (Sec-Fetch-Dest), so this also holds for links clicked inside one.
+ * Draft previews need no sign-in: they open through their own signed link.
+ */
+add_filter(
+	'determine_current_user',
+	static function ( $user ) {
+		$dest = isset( $_SERVER['HTTP_SEC_FETCH_DEST'] ) ? sanitize_key( wp_unslash( $_SERVER['HTTP_SEC_FETCH_DEST'] ) ) : '';
+		if ( 'iframe' !== $dest || is_admin() || wp_doing_ajax() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+			return $user;
+		}
+		return 0;
+	},
+	99
+);
