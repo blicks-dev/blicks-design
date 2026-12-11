@@ -1,0 +1,169 @@
+import SwiftUI
+
+/// A chat with its sub-tasks folded under it.
+struct ChatNode: Identifiable, Hashable {
+	var chat: SessionSummary
+	var kids: [ChatNode]?
+	var id: String { chat.id }
+}
+
+/// Home, the sites, every chat grouped by site, and Settings at the foot.
+struct Sidebar: View {
+	@ObservedObject var store: Store
+
+	var body: some View {
+		List(selection: selection) {
+			Label("Home", systemImage: "house").tag("home")
+			Label("New chat", systemImage: "square.and.pencil").tag("new")
+
+			Section("Sites") {
+				ForEach(store.sites) { site in
+					Button {
+						store.send("new", site.id)
+					} label: {
+						HStack {
+							Label(site.name, systemImage: site.isBuiltin ? "shippingbox" : "globe")
+							Spacer()
+							siteBadge(site)
+						}
+						.contentShape(Rectangle())
+					}
+					.buttonStyle(.plain)
+					.help("Open \(site.name) in the editor")
+					.contextMenu {
+						Button("New Chat") { store.send("new", site.id) }
+						if !site.isBuiltin {
+							Divider()
+							Button("Remove \(site.name)…", role: .destructive) { store.removing = site }
+						}
+					}
+				}
+				Button { store.addingSite = true } label: { Label("Add a site", systemImage: "plus") }
+					.buttonStyle(.plain)
+					.foregroundStyle(.secondary)
+			}
+
+			ForEach(groups, id: \.0) { siteId, nodes in
+				Section(siteId.isEmpty ? "Removed sites" : store.site(siteId).map { $0.isBuiltin ? "Built-in sandbox" : $0.name } ?? "") {
+					OutlineGroup(nodes, children: \.kids) { node in
+						row(node.chat).tag(node.chat.id)
+					}
+				}
+			}
+		}
+		.listStyle(.sidebar)
+		.safeAreaInset(edge: .bottom) {
+			VStack(spacing: 0) {
+				UpdateRow(updater: store.updater)
+			SettingsLink {
+				HStack {
+					Label("Settings", systemImage: "gearshape")
+					Spacer()
+					Text(store.state?.cli ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+				}
+				.contentShape(Rectangle())
+			}
+			.buttonStyle(.plain)
+			.help("The CLI and model that build, your instructions for every chat, and image sources")
+			.padding(.horizontal, 16)
+			.padding(.vertical, 10)
+			}
+		}
+	}
+
+	/// Picking a row opens it in the page; the page's own state decides what is selected.
+	private var selection: Binding<String?> {
+		Binding {
+			switch store.page.view {
+			case "session": return store.page.sessionId
+			case "new": return "new"
+			case "home": return "home"
+			default: return nil
+			}
+		} set: { id in
+			guard let id else { return }
+			switch id {
+			case "home": store.send("home")
+			case "new": store.send("new", store.currentSite?.id ?? "")
+			default: if id != store.page.sessionId { store.send("open", id) }
+			}
+		}
+	}
+
+	@ViewBuilder private func siteBadge(_ site: Site) -> some View {
+		if site.isBuiltin, let sandbox = store.state?.sandbox, sandbox.status != "ready" {
+			Text(sandbox.status == "error" ? "Failed" : "Starting")
+				.font(.caption2.weight(.semibold))
+				.foregroundStyle(sandbox.status == "error" ? .red : .orange)
+				.help(sandbox.error)
+		} else {
+			let n = store.sessions.filter { $0.siteId == site.id }.count
+			if n > 0 { Text("\(n)").font(.caption).foregroundStyle(.secondary) }
+		}
+	}
+
+	private func row(_ s: SessionSummary) -> some View {
+		HStack(spacing: 6) {
+			Text(s.title).lineLimit(1)
+			Spacer(minLength: 4)
+			if s.isRunning {
+				ProgressView().controlSize(.mini)
+				Text("working").font(.caption).foregroundStyle(.tint)
+			} else {
+				Text(age(s.updatedAt)).font(.caption).foregroundStyle(.secondary)
+			}
+		}
+		.help(s.title)
+	}
+
+	/// Chats by site, the site with the latest work first (the server sends them newest first);
+	/// sub-tasks under their chat; chats of removed sites last.
+	private var groups: [(String, [ChatNode])] {
+		let all = store.sessions
+		let ids = Set(all.map(\.id))
+		let known = Set(store.sites.map(\.id))
+		func node(_ s: SessionSummary) -> ChatNode {
+			let kids = all.filter { $0.parentId == s.id }.map(node)
+			return ChatNode(chat: s, kids: kids.isEmpty ? nil : kids)
+		}
+		var order: [String] = []
+		var map: [String: [ChatNode]] = [:]
+		for s in all where s.parentId.map({ !ids.contains($0) }) ?? true {
+			let key = known.contains(s.siteId) ? s.siteId : ""
+			if map[key] == nil { order.append(key) }
+			map[key, default: []].append(node(s))
+		}
+		if let i = order.firstIndex(of: "") { order.append(order.remove(at: i)) }
+		return order.map { ($0, map[$0] ?? []) }
+	}
+}
+
+/// Shown above Settings while an update is available or installing.
+struct UpdateRow: View {
+	@ObservedObject var updater: Updater
+
+	var body: some View {
+		switch updater.phase {
+		case .available(let r):
+			Button { updater.announce = true } label: {
+				Label("Update to \(r.version)", systemImage: "arrow.down.circle.fill")
+					.frame(maxWidth: .infinity, alignment: .leading)
+					.contentShape(Rectangle())
+			}
+			.buttonStyle(.plain)
+			.foregroundStyle(.tint)
+			.padding(.horizontal, 16)
+			.padding(.top, 8)
+		case .downloading(let r), .installing(let r):
+			HStack(spacing: 8) {
+				ProgressView().controlSize(.small)
+				Text(updater.phase == .downloading(r) ? "Downloading \(r.version)…" : "Installing \(r.version)…").font(.callout)
+				Spacer()
+			}
+			.padding(.horizontal, 16)
+			.padding(.top, 8)
+		default:
+			EmptyView()
+		}
+	}
+}

@@ -41,6 +41,24 @@ with no server to set up and no API key.
 
 ## Quick start
 
+### 🍎 Download the Mac app
+
+1. Download `Blicks-Design-<version>.dmg` from the
+   [latest release](https://github.com/blicks-dev/blicks-design/releases/latest). Apple silicon,
+   macOS 26 or newer.
+2. Open it and drag **Blicks Design** to **Applications**.
+3. The first time, right-click the app and choose **Open**, then **Open** again. The app is not
+   notarized yet, so macOS asks once.
+
+It brings its own Node.js and sandbox site; you still need [Claude Code](https://claude.com/claude-code)
+signed in. The app checks for updates and installs them itself (**Blicks Design → Check for
+Updates…**). While this repository is private, add a GitHub token with read access to its contents
+in **Settings → Updates**.
+
+To build the app yourself: `pnpm mac:build` (runs from this checkout) or `pnpm mac:dmg` (the
+downloadable app and DMG, in `mac/dist/`). A `v*` tag matching `package.json`'s version publishes
+the DMG as a GitHub Release.
+
 ### 🧑‍💻 Run from source
 
 You need macOS, Node.js 22 or newer, pnpm, and [Claude Code](https://claude.com/claude-code)
