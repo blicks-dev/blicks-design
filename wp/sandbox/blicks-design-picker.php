@@ -4,7 +4,8 @@
  * Description: Lets the private Blicks Design app point at Blicks blocks in its preview pane and try out new wording in place. Private tooling — not part of Blicks.
  * Version: 0.1.0
  *
- * Loaded by the app's bundled sandbox only.
+ * Loaded by the app's bundled sandbox only. On real sites Blicks Connect prints the same script
+ * (src/Preview/Picker.php, resources/picker.js): keep the two in step.
  *
  * It prints one small script on a page opened through a draft preview link (and on every page of
  * the app's sandbox). The script does nothing by itself: it answers only the window that frames

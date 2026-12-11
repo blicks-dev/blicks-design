@@ -156,9 +156,12 @@ cursor, a click adds it to your next message as a chip, Escape leaves. Up to eig
 along with one message. The agent is told each block's `uniqueId` — the same id it sees in the
 page's layout — its kind and its first words, so "make this bigger" has something to mean.
 
-The page side is `wp/sandbox/blicks-design-picker.php`, in the sandbox only for now: one script,
-printed only on a draft preview link, that answers only the window framing it and only when that
-window is on this computer.
+The page side is one script, printed only on a draft preview link, that answers only the window
+framing it and only when that window is on this computer. On a real site Blicks Connect prints it
+(`src/Preview/Picker.php` and `resources/picker.js` there, on its signed preview links only; a
+site owner can turn it off with the `blicks_connect_preview_picker` filter). In the sandbox it is
+`wp/sandbox/blicks-design-picker.php`. The app needs no flag to know a site offers it: it sends
+`hello` when the preview loads and turns the pointer button on when the page answers `ready`.
 
 ## Variants
 
@@ -292,8 +295,8 @@ text that comes from a Loop, the header or the theme, is marked "not plain text"
 
 What the app draws in the page (outlines, the "edited, not saved" tag) is one custom element,
 `<blicks-design-layer>`, with a closed shadow root, laid over the page. The page's blocks are
-never wrapped or restyled, so the preview stays what will be saved. It ships in
-`wp/sandbox/blicks-design-picker.php`, with the pointer.
+never wrapped or restyled, so the preview stays what will be saved. It ships with the pointer, in
+the same script.
 
 ## Send to a site
 
@@ -325,8 +328,8 @@ counts the links that still point at the old site. Blocks from another plugin ar
 - Icons are Material Symbols Rounded, inline. `node scripts/gen-symbols.mjs` regenerates
   `src/ui/symbols.gen.ts` when the list in that script changes (it fetches, so it is not part of
   the build).
-- Pointing at a block needs the picker script in the page. Only the sandbox has it so far;
-  Blicks Connect does not offer it yet, so on a real site the pointer button stays off.
+- Pointing at a block needs the picker script in the page: the sandbox and Blicks Connect (from
+  the release after 0.2.0) have it. On a site whose Connect is older, the pointer button stays off.
 - Not built yet: showing the reference picture beside the result, taking the screenshot of an address for you, copying media along with a sent page, building from an Open Design template.
 
 ## Licence
