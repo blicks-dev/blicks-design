@@ -6,6 +6,7 @@ import { Icon } from './icons';
 import { age, Switcher } from './Switcher';
 import { clampWidth, DEFAULT_WIDTH, MIN_WIDTH } from './width';
 import { Preview } from './Preview';
+import { GetStarted } from './GetStarted';
 import { AddSite, ConfirmPublish, CreditsDialog, SendToSite } from './Dialogs';
 import { Home } from './Home';
 import { Starter, type StartFn } from './Starter';
@@ -42,6 +43,8 @@ export function App() {
 	const [ dialog, setDialog ] = useState<'' | 'site' | 'publish' | 'send' | 'credits'>( '' );
 	/** A site the editor is open on for a new conversation, before there is a session. */
 	const [ draft, setDraft ] = useState( hashDraft );
+	/** The site added last in this visit, so its first panel says it is connected. */
+	const [ added, setAdded ] = useState( '' );
 	/** The chat a new conversation will be a sub-task of, when it is one. */
 	const [ draftParent, setDraftParent ] = useState( '' );
 	/** The session being opened: the editor stays on screen while its first event is on the way. */
@@ -452,7 +455,11 @@ export function App() {
 							} } />
 					</aside>
 				) }
-				{ ! session && (
+				{ ! session && draft && ! draftParent && sites.some( ( s ) => s.id === draft ) && (
+					<GetStarted site={ sites.find( ( s ) => s.id === draft )! } sandbox={ sandbox } justAdded={ added === draft } onStart={ start }
+						lead={ collapsed && <button class="bd-btn is-quiet is-icon" aria-label="Show the chat" title="Show the chat" onClick={ () => fold( false ) }><Icon name="left_panel_open" /></button> } />
+				) }
+				{ ! session && ! ( draft && ! draftParent && sites.some( ( s ) => s.id === draft ) ) && (
 					<section class="bd-panel bd-preview bd-preview-wait" aria-label="Preview">
 						{ collapsed && <div class="bd-bar"><button class="bd-btn is-quiet is-icon" aria-label="Show the chat" title="Show the chat" onClick={ () => fold( false ) }><Icon name="left_panel_open" /></button></div> }
 						<p class="bd-variant-note">{ draft ? 'The page shows here as soon as the agent starts on it.' : 'Opening…' }</p>
@@ -523,7 +530,9 @@ export function App() {
 			{ 'site' === dialog && (
 				<AddSite onClose={ () => setDialog( '' ) } onAdded={ ( added ) => {
 					setDialog( '' );
-					void refresh().then( () => pickSite( added.id ) );
+					// A new conversation even when the site had chats before: the panel beside it says it is connected.
+					setAdded( added.id );
+					void refresh().then( () => newChat( added.id ) );
 				} } />
 			) }
 			{ 'credits' === dialog && <CreditsDialog credits={ credits } onClose={ () => setDialog( '' ) } /> }

@@ -3,7 +3,7 @@ import type { PageRow, SandboxState, Site } from '../shared/types';
 import { api } from './api';
 import { prepare } from './attach';
 import { Icon } from './icons';
-import { titleFrom } from './title';
+import { plainTitle, titleFrom } from './title';
 
 const MOD = /Mac|iPhone|iPad/.test( navigator.platform ) ? '⌘' : 'Ctrl';
 
@@ -22,6 +22,26 @@ const key = ( p: PageRow ) => p.restId ? `${ p.restBase }:${ p.restId }` : Strin
 
 /** What each site has to build on, kept for the app's lifetime so switching back is instant. */
 const known = new Map<string, PageRow[]>();
+
+/** A site's pages, headers, footers and templates: from memory at once, then brought up to date. Null while unknown. */
+export function useSitePages( site: Site | null, waiting: boolean ): PageRow[] | null {
+	const [ pages, setPages ] = useState<PageRow[] | null>( () => ( site && known.get( site.id ) ) ?? null );
+	useEffect( () => {
+		setPages( ( site && known.get( site.id ) ) ?? null );
+		if ( ! site || waiting ) {
+			return;
+		}
+		let live = true;
+		api.pages( site.id ).then( ( r ) => {
+			known.set( site.id, r.pages );
+			live && setPages( r.pages );
+		} ).catch( () => live && setPages( ( had ) => had ?? [] ) );
+		return () => {
+			live = false;
+		};
+	}, [ site?.id, waiting ] );
+	return pages;
+}
 
 /**
  * Starting a conversation: what to build, on which site, and on what. Sending creates the
@@ -42,31 +62,15 @@ export function Starter( props: {
 	const [ text, setText ] = useState( '' );
 	const [ files, setFiles ] = useState<File[]>( [] );
 	const site = props.sites.find( ( s ) => s.id === props.siteId ) ?? props.sites[ 0 ] ?? null;
-	const [ pages, setPages ] = useState<PageRow[] | null>( () => ( site && known.get( site.id ) ) ?? null );
+	const waiting = !! site?.builtin && 'ready' !== props.sandbox?.status;
+	const pages = useSitePages( site, waiting );
 	const [ target, setTarget ] = useState( 'new' );
 	const [ busy, setBusy ] = useState( false );
 	const [ error, setError ] = useState( '' );
 	const box = useRef<HTMLTextAreaElement>( null );
 	const picker = useRef<HTMLInputElement>( null );
 
-	const waiting = !! site?.builtin && 'ready' !== props.sandbox?.status;
-
-	// What the site has to build on. Shown from memory at once, then brought up to date.
-	useEffect( () => {
-		setTarget( 'new' );
-		setPages( ( site && known.get( site.id ) ) ?? null );
-		if ( ! site || waiting ) {
-			return;
-		}
-		let live = true;
-		api.pages( site.id ).then( ( r ) => {
-			known.set( site.id, r.pages );
-			live && setPages( r.pages );
-		} ).catch( () => live && setPages( ( had ) => had ?? [] ) );
-		return () => {
-			live = false;
-		};
-	}, [ site?.id, waiting ] );
+	useEffect( () => setTarget( 'new' ), [ site?.id ] );
 
 	useEffect( () => box.current?.focus(), [ site?.id ] );
 
@@ -171,9 +175,9 @@ export function Starter( props: {
 					<span class="bd-sr">Build on</span>
 					<select class="bd-fld" value={ target } disabled={ null === pages } onChange={ ( e ) => setTarget( ( e.target as HTMLSelectElement ).value ) }>
 						<option value="new">{ null === pages ? ( waiting ? 'New page (sandbox starting)' : 'New page (loading…)' ) : 'New page' }</option>
-						{ of( 'pages' ).length > 0 && <optgroup label="Pages">{ of( 'pages' ).map( ( p ) => <option value={ key( p ) }>{ p.title } ({ p.status })</option> ) }</optgroup> }
-						{ of( 'template-parts' ).length > 0 && <optgroup label="Headers and footers">{ of( 'template-parts' ).map( ( p ) => <option value={ key( p ) }>{ p.title }</option> ) }</optgroup> }
-						{ of( 'templates' ).length > 0 && <optgroup label="Templates">{ of( 'templates' ).map( ( p ) => <option value={ key( p ) }>{ p.title }</option> ) }</optgroup> }
+						{ of( 'pages' ).length > 0 && <optgroup label="Pages">{ of( 'pages' ).map( ( p ) => <option value={ key( p ) }>{ plainTitle( p.title ) } ({ p.status })</option> ) }</optgroup> }
+						{ of( 'template-parts' ).length > 0 && <optgroup label="Headers and footers">{ of( 'template-parts' ).map( ( p ) => <option value={ key( p ) }>{ plainTitle( p.title ) }</option> ) }</optgroup> }
+						{ of( 'templates' ).length > 0 && <optgroup label="Templates">{ of( 'templates' ).map( ( p ) => <option value={ key( p ) }>{ plainTitle( p.title ) }</option> ) }</optgroup> }
 					</select>
 				</label>
 			</div>
