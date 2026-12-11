@@ -108,6 +108,8 @@ export function buildCatalog( blocks: BlockDescription[], designSystem: Json ): 
 /** The few JSON-RPC calls the daemon makes to a site's MCP endpoint itself. `rename` maps a tool name to the one the endpoint carries. */
 export class Mcp {
 	private session = '';
+	/** The protocol version the server agreed to; newer versions require it on every later call. */
+	private version = '';
 	private id = 0;
 
 	constructor( private url: string, private auth: string, private rename: ( name: string ) => string = ( n ) => n ) {}
@@ -120,6 +122,7 @@ export class Mcp {
 				'content-type': 'application/json',
 				accept: 'application/json, text/event-stream',
 				...( this.session ? { 'mcp-session-id': this.session } : {} ),
+				...( this.version ? { 'mcp-protocol-version': this.version } : {} ),
 			},
 			body: JSON.stringify( { jsonrpc: '2.0', id: ++this.id, method, params } ),
 		} );
@@ -138,7 +141,8 @@ export class Mcp {
 	}
 
 	async open(): Promise<void> {
-		await this.rpc( 'initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'blicks-design', version: '0.1.0' } } );
+		const result = await this.rpc( 'initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'blicks-design', version: '0.1.0' } } );
+		this.version = 'string' === typeof result?.protocolVersion ? result.protocolVersion : '2025-03-26';
 	}
 
 	/** The names of the tools the server offers this connection. */
