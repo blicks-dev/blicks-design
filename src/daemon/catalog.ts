@@ -124,9 +124,15 @@ export class Mcp {
 			body: JSON.stringify( { jsonrpc: '2.0', id: ++this.id, method, params } ),
 		} );
 		this.session = res.headers.get( 'mcp-session-id' ) ?? this.session;
-		const body = await res.json();
-		if ( body.error ) {
+		const body = await res.json().catch( () => null );
+		if ( body?.error ) {
 			throw new Error( body.error.message ?? 'MCP error' );
+		}
+		if ( ! res.ok || ! body || ! ( 'result' in body ) ) {
+			// WordPress refused before the MCP server answered: a REST error, not a JSON-RPC one.
+			throw new Error( 401 === res.status || 403 === res.status
+				? 'the username or password was not accepted. Copy both again from Settings → Blicks Connect.'
+				: String( body?.message ?? `${ res.status } ${ res.statusText }` ) );
 		}
 		return body.result;
 	}

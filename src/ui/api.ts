@@ -18,6 +18,9 @@ async function call<T>( method: string, path: string, body?: unknown ): Promise<
 	return data as T;
 }
 
+/** What a site has, read before signing in. `saved` is the id it is already saved under. */
+export type SiteCheck = { url: string; title: string; connect: boolean; blicks: boolean; saved: string | null };
+
 export const api = {
 	state: () => call<{ sites: Site[]; sessions: SessionSummary[]; sandbox: SandboxState; images: ImageSources; cli: string }>( 'GET', '/state' ),
 	settings: ( fresh = false ) => call<{ settings: AppSettings; providers: ProviderInfo[] }>( 'GET', `/settings${ fresh ? '?look=fresh' : '' }` ),
@@ -25,9 +28,8 @@ export const api = {
 	setImageKey: ( provider: KeyedProvider, key: string ) => call<{ images: ImageSources }>( 'POST', `/images/${ provider }`, { key } ),
 	removeImageKey: ( provider: KeyedProvider ) => call<{ images: ImageSources }>( 'DELETE', `/images/${ provider }` ),
 	credits: ( id: string ) => call<{ credits: ImageCredit[] }>( 'GET', `/sessions/${ id }/credits` ),
+	checkSite: ( url: string ) => call<SiteCheck>( 'POST', '/sites/check', { url } ),
 	addSite: ( input: { name: string; url: string; username: string; password: string } ) => call<{ site: Site; user: string }>( 'POST', '/sites', input ),
-	connect: ( input: { url: string; name: string } ) => call<{ state: string; authorizeUrl: string }>( 'POST', '/connect', input ),
-	connectStatus: ( state: string ) => call<{ status: 'waiting' | 'done' | 'rejected' | 'error'; siteId?: string; error?: string }>( 'GET', `/connect/${ state }` ),
 	removeSite: ( id: string ) => call( 'DELETE', `/sites/${ id }` ),
 	pages: ( siteId: string ) => call<{ pages: PageRow[] }>( 'GET', `/sites/${ siteId }/pages` ),
 	createSession: ( input: { siteId: string; postId?: number; title?: string; restBase?: string; restId?: string; parentId?: string } ) => call<{ session: Session }>( 'POST', '/sessions', input ),

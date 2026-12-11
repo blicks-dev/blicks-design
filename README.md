@@ -101,14 +101,11 @@ builds.
 ## Use your own site
 
 The sandbox is enough to try everything. A real site connects through
-**[Blicks Connect](https://github.com/blicks-dev/blicks-connect)**, a free WordPress plugin:
-
-1. On the site, install Blicks Connect from its
-   [latest release](https://github.com/blicks-dev/blicks-connect/releases/latest).
-2. Open **Settings → Blicks Connect** and add a connection. Choose what it may do: content
-   (read, drafts or live) and site design (read or write). It shows a username and password once.
-3. In the app, open the site picker at the top of the chat, choose **Add a site**, and enter the
-   site's address with that username and password.
+**[Blicks Connect](https://github.com/blicks-dev/blicks-connect)**, a free WordPress plugin. Choose
+**Connect my site** on the welcome screen, or **Add a site** later, and the app walks you through
+it: the site's address, installing Blicks Connect if it is missing, then a connection made under
+**Settings → Blicks Connect** whose username and password you paste in. Each step has a button
+that opens the right WordPress screen.
 
 The password is stored in your macOS Keychain. Revoke the connection on the site at any time.
 

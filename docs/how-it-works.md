@@ -48,30 +48,24 @@ Needs Claude Code signed in on this machine (the Agent SDK runs on that login).
 
 ## A real site (optional)
 
-The site name at the top of the chat column, **Add a site**, type the site's address, **Connect**. `src/daemon/connect.ts`:
+Every real site connects through **Blicks Connect**. **Add a site** (or **Connect my site** on the
+first-run welcome) walks through it in three steps, `src/ui/Setup.tsx`:
 
-1. The app reads the site's REST index without signing in. It stops there, with the reason, if
-   the address is not WordPress, Blicks is not active, MCP access is off, or the site offers no
-   approval screen.
-2. Your browser opens WordPress's own **Authorize Application** screen on the site. You log in
-   there as you always do and approve "Blicks Design".
-3. WordPress makes an application password and sends the browser back to the app, which checks
-   it and saves it. The dialog closes by itself.
+1. **Site.** The app reads the site's REST index without signing in (`POST /api/sites/check`,
+   `src/daemon/connect.ts`) and stops with the reason if no WordPress answers there.
+2. **Blicks Connect.** Skipped when it is active. Otherwise the step links the latest release zip
+   and the site's Plugins → Upload screen, and checks again once it is activated.
+3. **Connection.** A button opens Settings → Blicks Connect → Add connection on the site. The
+   connection's username and password are pasted back, and the app checks them against
+   Connect's endpoint before it saves them.
 
-No password is typed or copied. The return address carries a one-time secret, good for 10
-minutes and one use, so only the approval this app started can hand a password back. It is
-`http://127.0.0.1:4319/…`: WordPress allows a plain-http return only to the loopback address,
-which is why this works on a live HTTPS site.
+A site saved before Connect was required still opens, but its preview area explains that the live
+preview needs Connect and opens the same steps for it. Adding the same address again signs the
+saved site in anew, under the same id, so its chats keep their site.
 
-The password is an ordinary one for your account, under Users → Profile → Application Passwords
-as "Blicks Design" — revoke it there to cut the app off. It is not one of the MCP-only agent
-passwords Blicks makes for other clients, because the app also reads pages, restores revisions
-and publishes through the normal REST API.
-
-**Enter a password by hand** is still there for a site with no approval screen (application
-passwords need HTTPS, and some hosts turn them off). Either way the password goes to the macOS
-Keychain (service "Blicks Design"); `sites.json` holds only name, URL and username. **Remove**
-deletes the entry and its Keychain item, not the password on the site.
+The password goes to the macOS Keychain (service "Blicks Design"); `sites.json` holds only name,
+URL and username. **Remove** deletes the entry and its Keychain item; pause or revoke the
+connection itself on the site.
 
 ## Inline preview
 

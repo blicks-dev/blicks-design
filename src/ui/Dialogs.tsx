@@ -3,6 +3,7 @@ import type { ComponentChildren } from 'preact';
 import type { ImageCredit, ImageProvider, KeyedProvider, Site } from '../shared/types';
 import { api, type ImageSources } from './api';
 import { Icon } from './icons';
+import { SiteSetup } from './Setup';
 
 export function Dialog( props: { title: string; onClose: () => void; children: ComponentChildren } ) {
 	const box = useRef<HTMLDivElement>( null );
@@ -29,109 +30,11 @@ export function Dialog( props: { title: string; onClose: () => void; children: C
 	);
 }
 
-export function AddSite( props: { onClose: () => void; onAdded: ( site: { id: string } ) => void } ) {
-	// A Blicks Connect connection is the way in; the approval screen is for Blicks sites without it.
-	const [ manual, setManual ] = useState( true );
-	const [ form, setForm ] = useState( { name: '', url: 'https://', username: '', password: '' } );
-	const [ busy, setBusy ] = useState( false );
-	const [ waiting, setWaiting ] = useState<{ state: string; link: string } | null>( null );
-	const [ error, setError ] = useState( '' );
-	const field = ( key: keyof typeof form, label: string, type = 'text' ) => (
-		<label class="bd-label">
-			{ label }
-			<input class="bd-fld" type={ type } value={ form[ key ] } autocomplete="off" disabled={ null !== waiting }
-				onInput={ ( e ) => setForm( { ...form, [ key ]: ( e.target as HTMLInputElement ).value } ) } />
-		</label>
-	);
-
-	// While the approval screen is open in another tab, ask the daemon whether it came back.
-	useEffect( () => {
-		if ( ! waiting ) {
-			return;
-		}
-		const timer = setInterval( async () => {
-			try {
-				const now = await api.connectStatus( waiting.state );
-				if ( 'done' === now.status && now.siteId ) {
-					props.onAdded( { id: now.siteId } );
-				} else if ( 'waiting' !== now.status ) {
-					setWaiting( null );
-					setError( 'rejected' === now.status ? 'The request was declined on the site.' : now.error ?? 'It did not connect.' );
-				}
-			} catch ( err ) {
-				setWaiting( null );
-				setError( ( err as Error ).message );
-			}
-		}, 1500 );
-		return () => clearInterval( timer );
-	}, [ waiting ] );
-
-	const connect = async ( e: Event ) => {
-		e.preventDefault();
-		setBusy( true );
-		setError( '' );
-		// Opened first, filled after: a window opened later than the click is blocked.
-		const tab = window.open( 'about:blank', '_blank' );
-		try {
-			const started = await api.connect( { url: form.url, name: form.name } );
-			if ( tab ) {
-				tab.location.href = started.authorizeUrl;
-			}
-			setWaiting( { state: started.state, link: started.authorizeUrl } );
-		} catch ( err ) {
-			tab?.close();
-			setError( ( err as Error ).message );
-		}
-		setBusy( false );
-	};
-	const save = async ( e: Event ) => {
-		e.preventDefault();
-		setBusy( true );
-		setError( '' );
-		try {
-			props.onAdded( ( await api.addSite( form ) ).site );
-		} catch ( err ) {
-			setError( ( err as Error ).message );
-		}
-		setBusy( false );
-	};
-
-	if ( manual ) {
-		return (
-			<Dialog title="Add a site" onClose={ props.onClose }>
-				<form onSubmit={ save }>
-					{ field( 'name', 'Name' ) }
-					{ field( 'url', 'Site URL' ) }
-					{ field( 'username', 'Username' ) }
-					{ field( 'password', 'Blicks Connect connection password (saved to the Keychain)', 'password' ) }
-					<p class="bd-note">On the site, open Settings → Blicks Connect and add a connection. It shows the username and password to enter here.</p>
-					{ error && <p class="bd-error">{ error }</p> }
-					<div class="bd-actions">
-						<button type="button" class="bd-btn is-link" onClick={ () => { setManual( false ); setError( '' ); } }>Blicks site without Connect?</button>
-						<span class="bd-grow" />
-						<button type="button" class="bd-btn is-quiet" onClick={ props.onClose }>Cancel</button>
-						<button type="submit" class="bd-btn is-primary" disabled={ busy }>{ busy ? 'Checking…' : 'Save' }</button>
-					</div>
-				</form>
-			</Dialog>
-		);
-	}
+/** Adding a site: the same guided steps as the first-run welcome, in a dialog. */
+export function AddSite( props: { url?: string; onClose: () => void; onAdded: ( site: { id: string } ) => void } ) {
 	return (
 		<Dialog title="Connect a site" onClose={ props.onClose }>
-			<form onSubmit={ connect }>
-				{ field( 'url', 'Site URL' ) }
-				{ field( 'name', 'Name (optional)' ) }
-				{ waiting
-					? <p class="bd-note">Waiting for you to approve “Blicks Design” on the site, in the tab that just opened. <a href={ waiting.link } target="_blank" rel="noreferrer">Open it again</a></p>
-					: <p class="bd-note">Opens the site's own approval screen. You log in there as usual; WordPress makes a password for this app and it is saved to the Keychain. For a site with Blicks 2 and MCP access on but no Blicks Connect.</p> }
-				{ error && <p class="bd-error">{ error }</p> }
-				<div class="bd-actions">
-					<button type="button" class="bd-btn is-link" onClick={ () => { setManual( true ); setWaiting( null ); setError( '' ); } }>Use a Blicks Connect connection</button>
-					<span class="bd-grow" />
-					<button type="button" class="bd-btn is-quiet" onClick={ props.onClose }>Cancel</button>
-					<button type="submit" class="bd-btn is-primary" disabled={ busy || null !== waiting }>{ waiting ? 'Waiting…' : busy ? 'Checking…' : 'Connect' }</button>
-				</div>
-			</form>
+			<SiteSetup url={ props.url } onDone={ props.onAdded } onCancel={ props.onClose } />
 		</Dialog>
 	);
 }

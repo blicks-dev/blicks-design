@@ -14,7 +14,6 @@ import { apiFor } from './site-api';
 import { ConnectSite, connectEndpoint } from './connect-site';
 import { discover } from './connect';
 import { sendPage } from './send';
-import { Connector } from './connect';
 import { coolDown, liveTurn, runTurn, warmUp, type TurnInput } from './agent';
 import { runCliTurn } from './cli-agent';
 import { gateway } from './gateway';
@@ -46,7 +45,6 @@ const sessions = new SessionStore();
 const sites = new SiteStore();
 const sandbox = new Sandbox();
 // 127.0.0.1, never localhost: WordPress accepts a plain-http return address only on the loopback IP.
-const connector = new Connector( ( state ) => `http://127.0.0.1:${ PORT }/connect/done?state=${ state }` );
 
 /** A site by id: the built-in sandbox, or one the author saved. */
 function siteOf( id: string ): Site | null {
@@ -799,6 +797,22 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 		}
 		return json( res, 200, { credits: new Credits( sessions.workDir( session.id ) ).list() } );
 	}
+	if ( 'POST' === method && '/sites/check' === path ) {
+		// What a site has, before any password: the setup steps show only what is still missing.
+		const b = await body( req );
+		const url = String( b.url ?? '' );
+		try {
+			const found = await discover( url );
+			const saved = sites.list().find( ( s ) => s.url === found.url );
+			return json( res, 200, { url: found.url, title: found.title, connect: found.connect, blicks: found.blicks, saved: saved?.id ?? null } );
+		} catch ( e ) {
+			const why = ( e as Error ).message;
+			// The common slip, said plainly: a local site on http given as https.
+			throw new HttpError( 400, /SSL|EPROTO|certificate/i.test( why )
+				? 'No WordPress site answered there over https. Check the address; a local site may need http:// instead.'
+				: why );
+		}
+	}
 	if ( 'POST' === method && '/sites' === path ) {
 		const b = await body( req );
 		const input = { name: String( b.name ?? '' ).trim(), url: String( b.url ?? '' ).trim().replace( /\/+$/, '' ), username: String( b.username ?? '' ).trim() };
@@ -806,31 +820,19 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 		if ( ! input.name || ! /^https?:\/\//.test( input.url ) || ! input.username || ! password ) {
 			throw new HttpError( 400, 'Name, an http(s) URL, a username and an application password are all needed.' );
 		}
-		// Blicks Connect first where it is active: one connection, with its access areas, covers
-		// Blicks' tools too when Blicks is active beside it. A Connect password signs in on
-		// Connect's endpoint only, so a password Connect refuses is tried on Blicks' own MCP.
-		const index = await discover( input.url ).catch( () => null );
-		let kind: 'blicks' | 'connect' = 'blicks';
-		let found: { user: string; mcp: boolean } | null = null;
-		if ( index?.connect ) {
-			try {
-				found = await apiFor( { ...input, kind: 'connect' }, password ).check();
-				kind = 'connect';
-			} catch ( e ) {
-				if ( ! index.mcp ) {
-					throw new HttpError( 400, `Blicks Connect did not accept that connection: ${ ( e as Error ).message }` );
-				}
-			}
+		// Every site connects through Blicks Connect: one connection, with the access areas its
+		// owner set, covers Blicks' tools too when Blicks is active beside it.
+		const index = await discover( input.url ).catch( ( e ) => {
+			throw new HttpError( 400, ( e as Error ).message );
+		} );
+		if ( ! index.connect ) {
+			throw new HttpError( 400, 'This site does not have Blicks Connect yet. Install and activate it, then try again.' );
 		}
-		if ( ! found ) {
-			found = await apiFor( { ...input, kind }, password ).check().catch( ( e ) => {
-				throw new HttpError( 400, ( e as Error ).message );
-			} );
-		}
-		if ( ! found.mcp ) {
-			throw new HttpError( 400, `Signed in as ${ found.user }, but this site has no Blicks MCP server. Is Blicks 2 active, or Blicks Connect?` );
-		}
-		const blicks = 'connect' === kind && !! index?.blicks ? { blicks: true } : {};
+		const kind = 'connect' as const;
+		const found = await apiFor( { ...input, kind }, password ).check().catch( ( e ) => {
+			throw new HttpError( 400, ( e as Error ).message );
+		} );
+		const blicks = index.blicks ? { blicks: true } : {};
 		// The same address again (say, after Blicks Connect was installed there) signs the saved
 		// site in anew rather than adding a second one, so its chats keep their site.
 		const same = sites.list().find( ( s ) => s.url === input.url );
@@ -839,18 +841,6 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			: sites.add( { ...input, kind, ...blicks }, password );
 		blicksSeen.delete( site.id );
 		return json( res, 200, { site, user: found.user, kind } );
-	}
-	if ( 'POST' === method && '/connect' === path ) {
-		const b = await body( req );
-		try {
-			const started = await connector.start( String( b.url ?? '' ), String( b.name ?? '' ) );
-			return json( res, 200, { state: started.state, authorizeUrl: started.authorizeUrl } );
-		} catch ( e ) {
-			throw new HttpError( 400, ( e as Error ).message );
-		}
-	}
-	if ( 'GET' === method && ( m = path.match( /^\/connect\/([0-9a-f]{48})$/ ) ) ) {
-		return json( res, 200, connector.status( m[ 1 ] ) );
 	}
 	if ( 'DELETE' === method && ( m = path.match( /^\/sites\/([\w-]+)$/ ) ) ) {
 		sites.remove( m[ 1 ] );
@@ -1126,29 +1116,6 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 	throw new HttpError( 404, 'Not found.' );
 }
 
-/** The browser returning from a site's approval screen: check the password works, then save it. */
-async function connected( url: URL ): Promise<string> {
-	const state = url.searchParams.get( 'state' ) ?? '';
-	const claim = connector.claim( state, url.searchParams );
-	if ( ! claim ) {
-		const now = connector.status( state );
-		return 'rejected' === now.status ? 'Not connected: the request was declined on the site.' : 'This link is not waiting for an approval. Start again from Blicks Design.';
-	}
-	try {
-		const { password, ...site } = claim;
-		const found = await new Wp( site, password ).check();
-		if ( ! found.mcp ) {
-			throw new Error( `Signed in as ${ found.user }, but that account cannot reach the Blicks MCP server.` );
-		}
-		const saved = sites.add( site, password );
-		connector.settle( state, { status: 'done', siteId: saved.id } );
-		return `Connected to ${ saved.name } as ${ found.user }.`;
-	} catch ( e ) {
-		connector.settle( state, { status: 'error', error: ( e as Error ).message } );
-		return `Not connected: ${ ( e as Error ).message }`;
-	}
-}
-
 const server = createServer( ( req, res ) => {
 	const url = new URL( req.url ?? '/', `http://127.0.0.1:${ PORT }` );
 	// A request for any other host name is a DNS-rebinding attempt or a mistake; refuse both.
@@ -1182,19 +1149,6 @@ const server = createServer( ( req, res ) => {
 				json( res, e instanceof HttpError ? e.status : 502, { error: e.message, ...( e instanceof HttpError && e.code ? { code: e.code } : {} ) } );
 			}
 		} );
-		return;
-	}
-	if ( '/connect/done' === url.pathname ) {
-		void connected( url ).then( ( message ) => {
-			// Straight on to an address without the password in it.
-			res.writeHead( 303, { location: `/connect/closed?m=${ encodeURIComponent( message ) }`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } ).end();
-		} );
-		return;
-	}
-	if ( '/connect/closed' === url.pathname ) {
-		const message = ( url.searchParams.get( 'm' ) ?? '' ).replace( /[<>&"]/g, '' ).slice( 0, 200 );
-		res.writeHead( 200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } );
-		res.end( `<!doctype html><meta charset="utf-8"><title>Blicks Design</title><body style="font:15px system-ui;padding:48px;max-width:32em"><h1 style="font-size:18px">Blicks Design</h1><p>${ message }</p><p>You can close this tab.</p>` );
 		return;
 	}
 	if ( '/' === url.pathname ) {

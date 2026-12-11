@@ -746,3 +746,35 @@ button.bd-badge:focus-visible { box-shadow: var(--shadow-focus); }
 [data-shell="mac"] .bd-dup { display: none; }
 [data-shell="mac"] .bd-home { grid-template-columns: minmax(0, 1fr); }
 [data-shell="mac"] .bd-bar:not(:has(> :not(.bd-dup):not(.bd-bar-title))) { display: none; }
+
+/* Site setup: the guided steps, in the welcome and the Connect a site dialog. */
+.bd-setup { display: grid; gap: 16px; }
+.bd-setup-progress { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 0; list-style: none; color: var(--ink-3); font: 500 12px/20px var(--sans); }
+.bd-setup-progress li { display: inline-flex; align-items: center; gap: 6px; }
+.bd-setup-progress li.is-now { color: var(--ink); }
+.bd-setup-progress li.is-done { color: var(--success); }
+.bd-setup-dot { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--field); font: 600 11px/1 var(--sans); }
+.bd-setup-progress li.is-now .bd-setup-dot { background: var(--brand); color: var(--on-brand); }
+.bd-setup-progress li.is-done .bd-setup-dot { background: color-mix(in srgb, var(--success) 16%, transparent); }
+.bd-setup-step { display: grid; gap: 12px; animation: bd-gs-in .2s var(--ease); }
+.bd-setup-step h3 { font: 600 16px/22px var(--sans); }
+.bd-setup-step > p { color: var(--ink-2); font: 400 13px/19px var(--sans); }
+.bd-setup-todo { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; counter-reset: todo; }
+.bd-setup-todo li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border-radius: var(--r-md); background: var(--plate); counter-increment: todo; font: 400 13px/19px var(--sans); }
+.bd-setup-todo li::before { content: counter(todo); display: inline-grid; flex: none; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--field-2); color: var(--ink-2); font: 600 11px/1 var(--sans); }
+.bd-setup-todo li > span { flex: 1 1 200px; }
+.bd-setup-todo .bd-btn { gap: 6px; text-decoration: none; }
+.bd-setup-can { display: grid; gap: 6px; padding: 0; list-style: none; color: var(--ink-2); font: 400 13px/19px var(--sans); }
+.bd-setup-can li { display: flex; align-items: center; gap: 8px; }
+.bd-setup-can .bd-ms { color: var(--success); }
+.bd-setup-need { max-width: 460px; text-align: left; }
+.bd-setup-need .bd-actions { flex-wrap: wrap; }
+.bd-welcome { display: grid; place-items: center; min-height: 100%; padding: 32px 16px; overflow-y: auto; }
+.bd-welcome-card { display: grid; gap: 18px; width: 100%; max-width: 560px; padding: 32px; border-radius: var(--r-2xl); background: var(--paper); box-shadow: var(--shadow-window); }
+.bd-welcome-card h1 { font: 600 24px/30px var(--sans); letter-spacing: -.02em; text-wrap: balance; }
+.bd-welcome-card h2 { font: 600 14px/20px var(--sans); }
+.bd-welcome-how { display: grid; gap: 8px; padding: 0; list-style: none; color: var(--ink-2); font: 400 13px/19px var(--sans); }
+.bd-welcome-how li { display: flex; gap: 10px; align-items: baseline; }
+.bd-welcome-how b { display: inline-grid; flex: none; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--brand-tint); color: var(--brand); font: 600 11px/1 var(--sans); }
+.bd-welcome-skip { justify-self: center; }
+@media (max-width: 600px) { .bd-welcome-card { padding: 20px; } }

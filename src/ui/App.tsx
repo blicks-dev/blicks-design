@@ -7,6 +7,7 @@ import { age, Switcher } from './Switcher';
 import { clampWidth, DEFAULT_WIDTH, MIN_WIDTH } from './width';
 import { Preview } from './Preview';
 import { GetStarted } from './GetStarted';
+import { markWelcomed, Welcome, welcomed } from './Setup';
 import { AddSite, ConfirmPublish, CreditsDialog, SendToSite } from './Dialogs';
 import { Home } from './Home';
 import { Starter, type StartFn } from './Starter';
@@ -46,6 +47,10 @@ export function App() {
 	const [ draft, setDraft ] = useState( hashDraft );
 	/** The site added last in this visit, so its first panel says it is connected. */
 	const [ added, setAdded ] = useState( '' );
+	/** The first-run welcome: open until it is finished or skipped once in this browser. */
+	const [ welcome, setWelcome ] = useState( () => ! welcomed() );
+	/** The address the site setup opens with, when it was opened for a known site. */
+	const [ setupUrl, setSetupUrl ] = useState( '' );
 	/** The chat a new conversation will be a sub-task of, when it is one. */
 	const [ draftParent, setDraftParent ] = useState( '' );
 	/** The session being opened: the editor stays on screen while its first event is on the way. */
@@ -357,7 +362,18 @@ export function App() {
 	};
 	const editing = Boolean( session || openId || draft );
 	/** In the Mac app, adding a site is a native sheet. */
-	const addSite = () => ( inShell ? post( { t: 'addSite' } ) : setDialog( 'site' ) );
+	const addSite = () => {
+		setSetupUrl( '' );
+		inShell ? post( { t: 'addSite' } ) : setDialog( 'site' );
+	};
+	/** A site that was added, from the welcome or the dialog: straight to a new conversation on it. */
+	const siteAdded = ( id: string ) => {
+		setDialog( '' );
+		setWelcome( false );
+		markWelcomed();
+		setAdded( id );
+		void refresh().then( () => newChat( id ) );
+	};
 	/** The page in WordPress's own editor, through a one-use sign-in link. */
 	const openEditor = ( id: string ) => {
 		if ( inShell ) {
@@ -471,6 +487,18 @@ export function App() {
 			{ settingsTab ? (
 				<SettingsScreen tab={ settingsTab } onTab={ showSettings } onBack={ home } images={ images } onImages={ setImages }
 					onChange={ () => void api.state().then( ( s ) => setCli( s.cli ) ).catch( () => {} ) } />
+			) : ! editing && welcome && sites.length > 0 && ! sites.some( ( s ) => ! s.builtin ) ? (
+				<Welcome onAdded={ ( site ) => siteAdded( site.id ) }
+					onSkip={ () => {
+						markWelcomed();
+						setWelcome( false );
+					} }
+					onSandbox={ () => {
+						markWelcomed();
+						setWelcome( false );
+						const box = sites.find( ( s ) => s.builtin );
+						box && newChat( box.id );
+					} } />
 			) : ! editing ? (
 				<Home sites={ sites } sessions={ list } sandbox={ sandbox } siteId={ siteId } cli={ cli } onSettings={ () => showSettings( 'providers' ) }
 					onPickSite={ setSiteId } onOpenSite={ newChat } onAddSite={ addSite } onRemoveSite={ ( s ) => void removeSite( s ) }
@@ -599,17 +627,17 @@ export function App() {
 						onDiscard={ () => void api.discardVariants( session.id ).catch( ( err ) => setNotice( ( err as Error ).message ) ) }
 						onPick={ ( ref ) => setRefs( ( prev ) => [ ...prev.filter( ( r ) => r.id !== ref.id ), ref ].slice( -8 ) ) }
 						onReload={ () => void loadPreview( session.id, true ) }
+						onSetup={ sessionSite && ! sessionSite.builtin && 'connect' !== sessionSite.kind ? () => {
+							setSetupUrl( sessionSite.url );
+							setDialog( 'site' );
+						} : undefined }
 						onUndo={ ( turn ) => void api.undo( session.id, turn ).catch( ( err ) => setNotice( ( err as Error ).message ) ) } />
 				) }
 			</div>
 			) }
 			{ 'site' === dialog && (
-				<AddSite onClose={ () => setDialog( '' ) } onAdded={ ( added ) => {
-					setDialog( '' );
-					// A new conversation even when the site had chats before: the panel beside it says it is connected.
-					setAdded( added.id );
-					void refresh().then( () => newChat( added.id ) );
-				} } />
+				// A new conversation even when the site had chats before: the panel beside it says it is connected.
+				<AddSite url={ setupUrl || undefined } onClose={ () => setDialog( '' ) } onAdded={ ( site ) => siteAdded( site.id ) } />
 			) }
 			{ 'credits' === dialog && <CreditsDialog credits={ credits } onClose={ () => setDialog( '' ) } /> }
 			{ 'send' === dialog && session && (

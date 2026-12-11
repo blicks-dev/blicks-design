@@ -15,6 +15,8 @@ export function Preview( props: {
 	turns: Turn[];
 	busy: boolean;
 	onReload: () => void;
+	/** Opens the site setup, for a site that was added without Blicks Connect. */
+	onSetup?: () => void;
 	onUndo: ( turn: number ) => void;
 	onPick: ( ref: PageRef ) => void;
 	/** The session's page title, and what sits at either end of the bar. */
@@ -160,10 +162,18 @@ export function Preview( props: {
 						<iframe key={ props.nonce } ref={ frame } title="Draft preview" src={ info.previewUrl } style={ { width } } onLoad={ () => tell( 'hello' ) } />
 					) }
 					{ info && ! info.previewUrl && (
-						<div class="bd-fallback">
-							<b>No inline preview on this site</b>
-							<p>This site cannot hand out draft preview links, so a draft cannot load here. Install Blicks Connect on the site and connect it through a Blicks Connect connection, then Reload.</p>
-							<a class="bd-btn" href={ info.draftUrl } target="_blank" rel="noreferrer"><Icon name="open_in_new" />Open draft in browser</a>
+						<div class="bd-fallback bd-setup-need">
+							<b>The live preview needs Blicks Connect</b>
+							<p>This site was added without it, so drafts cannot show here. Setting it up takes about 3 minutes, and this chat keeps its page.</p>
+							<ol class="bd-setup-todo">
+								<li><span>Install and activate Blicks Connect on the site.</span></li>
+								<li><span>Add a connection for Blicks Design there.</span></li>
+								<li><span>Paste its username and password here.</span></li>
+							</ol>
+							<div class="bd-actions">
+								<a class="bd-btn is-quiet" href={ info.draftUrl } target="_blank" rel="noreferrer"><Icon name="open_in_new" />Open the draft in WordPress</a>
+								{ props.onSetup && <button class="bd-btn is-primary" onClick={ props.onSetup }>Set up Blicks Connect</button> }
+							</div>
 						</div>
 					) }
 				</div>
