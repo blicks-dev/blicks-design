@@ -3,6 +3,8 @@
  * Plugin Name: Blicks Design sandbox
  * Description: Only ever loaded inside Blicks Design's own bundled WordPress (never on a real site). Lets the app sign in over plain http on 127.0.0.1 and hands it an application password.
  * Version: 0.1.0
+ *
+ * @license GPL-2.0-or-later
  */
 
 if ( ! defined( 'ABSPATH' ) ) {

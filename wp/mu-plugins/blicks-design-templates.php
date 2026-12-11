@@ -18,6 +18,7 @@
  * Install: copy this file into wp-content/mu-plugins/. Remove it to close the door again.
  * The built-in sandbox loads it by itself.
  *
+ * @license GPL-2.0-or-later
  * @package BlicksDesign
  */
 

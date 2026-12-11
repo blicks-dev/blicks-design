@@ -10,6 +10,8 @@
  * signs in as the same account the author uses. So the app's turn is marked separately, in
  * `_blicks_design_lock`, and the block editor shows a notice and holds saving while it is fresh.
  * Core's lock is taken too when it is free, so other accounts get WordPress's usual dialog.
+ *
+ * @license GPL-2.0-or-later
  */
 
 if ( ! defined( 'ABSPATH' ) ) {

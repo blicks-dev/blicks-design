@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/license-GPL--2.0--or--later-blue" alt="License: GPL-2.0-or-later">
+  <img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0">
   <img src="https://img.shields.io/badge/platform-macOS-lightgrey" alt="Platform: macOS">
   <img src="https://img.shields.io/badge/node-%E2%89%A522-brightgreen" alt="Node 22 or newer">
   <img src="https://img.shields.io/badge/quickstart-2%20commands-orange" alt="Quick start: 2 commands">
@@ -153,4 +153,4 @@ How each part works, with measured timings → [docs/how-it-works.md](docs/how-i
 
 ## License
 
-GPL-2.0-or-later. See [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](LICENSE). The WordPress files in [`wp/mu-plugins/`](wp/mu-plugins) run inside WordPress and are GPL-2.0-or-later, like WordPress itself.

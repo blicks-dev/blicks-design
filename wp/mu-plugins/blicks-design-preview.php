@@ -9,6 +9,8 @@
  * A draft only renders for a signed-in user, and a browser will not send the site's login cookie
  * into a frame on another origin. So the app asks this helper (over REST, as a user who can edit
  * the post) for a link carrying an HMAC of the post ID and an expiry, and frames that.
+ *
+ * @license GPL-2.0-or-later
  */
 
 if ( ! defined( 'ABSPATH' ) ) {

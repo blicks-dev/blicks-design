@@ -14,6 +14,8 @@
  * a block. It can swap a block's plain wording in the open page to show a change; it saves nothing
  * and sends nothing anywhere else. What it draws sits in one custom element with a closed shadow
  * root, laid over the page: the page's own blocks are never wrapped or restyled.
+ *
+ * @license GPL-2.0-or-later
  */
 
 if ( ! defined( 'ABSPATH' ) ) {

@@ -331,4 +331,4 @@ counts the links that still point at the old site. Blocks from another plugin ar
 
 ## Licence
 
-GPL-2.0-or-later, the same as Blicks. See [`LICENSE`](../LICENSE).
+Apache-2.0. See [`LICENSE`](../LICENSE). The mu-plugins in `wp/mu-plugins/` are GPL-2.0-or-later, as code that runs inside WordPress.
