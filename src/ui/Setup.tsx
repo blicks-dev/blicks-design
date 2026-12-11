@@ -222,20 +222,20 @@ export function SiteSetup( props: { url?: string; onDone: ( site: Site ) => void
 					<h3>Approve Blicks Design on { found.title || 'the site' }</h3>
 					<p>The site opens its own approval screen in your browser. Sign in there as usual, choose what the app may do, and approve. Nothing to copy: this step finishes by itself.</p>
 					<ul class="bd-setup-can">
-						<li><Icon name="check" small />Give <b>Content</b> at least <b>Drafts only</b>, so pages are built on drafts.</li>
-						<li><Icon name="check" small />Give <b>Site design</b> <b>Write</b> to work on headers and footers too.</li>
-						<li><Icon name="check" small />Pause or remove it any time under Settings → Blicks Connect.</li>
+						<li><Icon name="check" small /><span>Give <b>Content</b> at least <b>Drafts only</b>, so pages are built on drafts.</span></li>
+						<li><Icon name="check" small /><span>Give <b>Site design</b> <b>Write</b> to work on headers and footers too.</span></li>
+						<li><Icon name="check" small /><span>Pause or remove it any time under Settings → Blicks Connect.</span></li>
 					</ul>
 					{ waiting && <p class="bd-note" role="status"><Icon name="progress_activity" small spin />Waiting for you to approve on the site… <a href={ waiting.link } target="_blank" rel="noreferrer">Open it again</a></p> }
 					{ error && <p class="bd-error">{ error }</p> }
 					<div class="bd-actions">
 						<button type="button" class="bd-btn is-quiet" onClick={ () => { setStep( 'address' ); setWaiting( null ); setError( '' ); } }>Back</button>
-						<button type="button" class="bd-btn is-link" onClick={ () => { setManual( true ); setWaiting( null ); setError( '' ); } }>Use a username and password instead</button>
 						<span class="bd-grow" />
 						<button type="button" class="bd-btn is-primary" data-first disabled={ busy || null !== waiting } onClick={ () => void approve() }>
 							{ busy ? 'Opening…' : waiting ? 'Waiting…' : 'Approve on the site' }<Icon name="open_in_new" small />
 						</button>
 					</div>
+					<p class="bd-setup-alt">Site can’t show the approval screen? <button type="button" class="bd-setup-link" onClick={ () => { setManual( true ); setWaiting( null ); setError( '' ); } }>Use a username and password instead</button></p>
 				</div>
 			) }
 
