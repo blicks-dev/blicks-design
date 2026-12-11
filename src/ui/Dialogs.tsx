@@ -30,7 +30,8 @@ export function Dialog( props: { title: string; onClose: () => void; children: C
 }
 
 export function AddSite( props: { onClose: () => void; onAdded: ( site: { id: string } ) => void } ) {
-	const [ manual, setManual ] = useState( false );
+	// A Blicks Connect connection is the way in; the approval screen is for Blicks sites without it.
+	const [ manual, setManual ] = useState( true );
 	const [ form, setForm ] = useState( { name: '', url: 'https://', username: '', password: '' } );
 	const [ busy, setBusy ] = useState( false );
 	const [ waiting, setWaiting ] = useState<{ state: string; link: string } | null>( null );
@@ -101,11 +102,12 @@ export function AddSite( props: { onClose: () => void; onAdded: ( site: { id: st
 				<form onSubmit={ save }>
 					{ field( 'name', 'Name' ) }
 					{ field( 'url', 'Site URL' ) }
-					{ field( 'username', 'WordPress username' ) }
-					{ field( 'password', 'Application or Blicks Connect password (saved to the Keychain)', 'password' ) }
+					{ field( 'username', 'Username' ) }
+					{ field( 'password', 'Blicks Connect connection password (saved to the Keychain)', 'password' ) }
+					<p class="bd-note">On the site, open Settings → Blicks Connect and add a connection. It shows the username and password to enter here.</p>
 					{ error && <p class="bd-error">{ error }</p> }
 					<div class="bd-actions">
-						<button type="button" class="bd-btn is-link" onClick={ () => { setManual( false ); setError( '' ); } }>Connect in the browser instead</button>
+						<button type="button" class="bd-btn is-link" onClick={ () => { setManual( false ); setError( '' ); } }>Blicks site without Connect?</button>
 						<span class="bd-grow" />
 						<button type="button" class="bd-btn is-quiet" onClick={ props.onClose }>Cancel</button>
 						<button type="submit" class="bd-btn is-primary" disabled={ busy }>{ busy ? 'Checking…' : 'Save' }</button>
@@ -121,10 +123,10 @@ export function AddSite( props: { onClose: () => void; onAdded: ( site: { id: st
 				{ field( 'name', 'Name (optional)' ) }
 				{ waiting
 					? <p class="bd-note">Waiting for you to approve “Blicks Design” on the site, in the tab that just opened. <a href={ waiting.link } target="_blank" rel="noreferrer">Open it again</a></p>
-					: <p class="bd-note">Opens the site's own approval screen. You log in there as usual; WordPress makes a password for this app and it is saved to the Keychain. The site needs Blicks 2 with MCP access on. A site with Blicks Connect instead: add a connection under Settings → Blicks Connect and enter its password by hand.</p> }
+					: <p class="bd-note">Opens the site's own approval screen. You log in there as usual; WordPress makes a password for this app and it is saved to the Keychain. For a site with Blicks 2 and MCP access on but no Blicks Connect.</p> }
 				{ error && <p class="bd-error">{ error }</p> }
 				<div class="bd-actions">
-					<button type="button" class="bd-btn is-link" onClick={ () => { setManual( true ); setWaiting( null ); setError( '' ); } }>Enter a password by hand</button>
+					<button type="button" class="bd-btn is-link" onClick={ () => { setManual( true ); setWaiting( null ); setError( '' ); } }>Use a Blicks Connect connection</button>
 					<span class="bd-grow" />
 					<button type="button" class="bd-btn is-quiet" onClick={ props.onClose }>Cancel</button>
 					<button type="submit" class="bd-btn is-primary" disabled={ busy || null !== waiting }>{ waiting ? 'Waiting…' : busy ? 'Checking…' : 'Connect' }</button>

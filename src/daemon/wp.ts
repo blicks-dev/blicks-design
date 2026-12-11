@@ -153,9 +153,9 @@ export class Wp implements SiteApi {
 			const made = await this.req( '/blicks-design/v1/part-draft', { method: 'POST', body: JSON.stringify( { restBase, id: restId, title } ) } );
 			return Number( made.id );
 		} catch ( e ) {
-			// The helper in `wp/mu-plugins/` predates drafts, or is not there.
+			// The sandbox helper in `wp/sandbox/` predates drafts, or is not there.
 			if ( 'rest_no_route' === ( e as { code?: string } ).code ) {
-				throw new NoDrafts( 'This site\'s copy of blicks-design-templates.php predates drafts.' );
+				throw new NoDrafts( 'This site cannot keep drafts of headers, footers and templates. Connect it through Blicks Connect.' );
 			}
 			throw e;
 		}
@@ -276,7 +276,7 @@ export class Wp implements SiteApi {
 		}
 	}
 
-	/** Through the lock helper in `wp/mu-plugins/` (the sandbox has it). */
+	/** Through the sandbox's lock helper in `wp/sandbox/`. */
 	async lock( postId: number, action: 'take' | 'release' | 'status' ): Promise<LockState | null> {
 		try {
 			return await this.req( `/blicks-design/v1/lock/${ postId }`, 'take' === action
@@ -304,7 +304,7 @@ export class Wp implements SiteApi {
 
 	/**
 	 * A signed draft URL, or null when the site cannot give one. Blicks itself gives them; the
-	 * helper file in `wp/mu-plugins/` does the same for a site whose Blicks predates that.
+	 * sandbox's helper in `wp/sandbox/` does the same there.
 	 */
 	async preview( postId: number ): Promise<PreviewInfo> {
 		let previewUrl: string | null = null;

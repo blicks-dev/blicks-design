@@ -4,7 +4,7 @@
  * Description: Lets the private Blicks Design app show a draft in its preview pane, through a signed link that lasts 15 minutes and opens one post. Private tooling — not part of Blicks.
  * Version: 0.1.0
  *
- * Install: copy this file into wp-content/mu-plugins/.
+ * Loaded by the app's bundled sandbox only. Real sites connect through Blicks Connect instead.
  *
  * A draft only renders for a signed-in user, and a browser will not send the site's login cookie
  * into a frame on another origin. So the app asks this helper (over REST, as a user who can edit

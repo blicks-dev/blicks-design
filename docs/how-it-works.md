@@ -39,7 +39,7 @@ Needs Claude Code signed in on this machine (the Agent SDK runs on that login).
   `vendor/`); an unzipped release works as it is. With neither set, the released plugin is
   installed from WordPress.org on the first launch. The agent needs Blicks 2 (the MCP server):
   until that is the WordPress.org release, the sandbox stops with a message saying so.
-- **`wp/mu-plugins/`** is mounted whole: the preview helper, and `blicks-design-sandbox.php`, which
+- **`wp/sandbox/`** is mounted whole as the sandbox's mu-plugins: the preview helper, and `blicks-design-sandbox.php`, which
   turns on Blicks MCP access, allows application passwords over loopback http and writes the
   app's password to `wp-content/blicks-design-credentials.json`. It does nothing unless
   `BLICKS_DESIGN_SANDBOX` is defined, which only the app does.
@@ -81,9 +81,9 @@ for 15 minutes, and frames that.
 
 Blicks hands these out itself (`GET /wp-json/blicks/v1/preview-link/<id>`, for an account that
 can edit the post, while MCP access is on), so a site with a current Blicks 2 needs nothing
-installed. For a site whose Blicks predates that, copy `wp/mu-plugins/blicks-design-preview.php`
-(only that file) into its `wp-content/mu-plugins/`; the app falls back to it. With neither, the
-pane offers **Open draft in browser** instead; everything else works.
+installed. A site connected through Blicks Connect gets them from Connect, part drafts included.
+The sandbox uses its own helper in `wp/sandbox/`. Without any of these, the pane offers **Open
+draft in browser** instead; everything else works.
 
 ## What the agent may do
 
@@ -131,7 +131,7 @@ site can switch the links off with the `blicks_mcp_editor_links` filter; the chi
 
 **Open in editor** never uses that link on a real site: it opens the normal edit URL in your own
 browser, where you are signed in as yourself. Only the sandbox, which has no password to type,
-signs your browser in on the way (`wp/mu-plugins/blicks-design-sandbox.php`, inert elsewhere).
+signs your browser in on the way (`wp/sandbox/blicks-design-sandbox.php`).
 
 ## Looking at other pages
 
@@ -156,8 +156,8 @@ cursor, a click adds it to your next message as a chip, Escape leaves. Up to eig
 along with one message. The agent is told each block's `uniqueId` — the same id it sees in the
 page's layout — its kind and its first words, so "make this bigger" has something to mean.
 
-The page side is `wp/mu-plugins/blicks-design-picker.php`: one script, printed only on a draft
-preview link (and in the sandbox), that answers only the window framing it and only when that
+The page side is `wp/sandbox/blicks-design-picker.php`, in the sandbox only for now: one script,
+printed only on a draft preview link, that answers only the window framing it and only when that
 window is on this computer.
 
 ## Variants
@@ -205,9 +205,10 @@ every page that uses it, and Undo in the turns menu puts the earlier version bac
 Publish, no Send to site and no variants here. The preview is a real page of the site: the home
 page, or for the Pages, Single Posts and 404 templates a page that uses them.
 
-Blicks keeps these closed to agents unless the site opts in. The sandbox does; on another site,
-copy `wp/mu-plugins/blicks-design-templates.php` into its `wp-content/mu-plugins/` (it turns on
-the filter Blicks provides, `blicks_mcp_post_types`). Without it the session will not open.
+On a real site these go through Blicks Connect: it drafts a header, footer or template as a
+private variant and puts it live on Publish, for a connection with site design set to write. The
+sandbox does the same with its own helper in `wp/sandbox/`. Without either, the session will not
+open.
 
 One that still comes from the theme's files is saved once as it stands when the session opens,
 which is what the Site Editor does on its first save; its Reset there undoes it.
@@ -292,7 +293,7 @@ text that comes from a Loop, the header or the theme, is marked "not plain text"
 What the app draws in the page (outlines, the "edited, not saved" tag) is one custom element,
 `<blicks-design-layer>`, with a closed shadow root, laid over the page. The page's blocks are
 never wrapped or restyled, so the preview stays what will be saved. It ships in
-`wp/mu-plugins/blicks-design-picker.php`, with the pointer.
+`wp/sandbox/blicks-design-picker.php`, with the pointer.
 
 ## Send to a site
 
@@ -324,11 +325,10 @@ counts the links that still point at the old site. Blocks from another plugin ar
 - Icons are Material Symbols Rounded, inline. `node scripts/gen-symbols.mjs` regenerates
   `src/ui/symbols.gen.ts` when the list in that script changes (it fetches, so it is not part of
   the build).
-- Pointing at a block needs the picker script in the page. The sandbox has it; on another site,
-  copy `wp/mu-plugins/blicks-design-picker.php` into its `wp-content/mu-plugins/`. Without it the
-  pointer button stays off.
+- Pointing at a block needs the picker script in the page. Only the sandbox has it so far;
+  Blicks Connect does not offer it yet, so on a real site the pointer button stays off.
 - Not built yet: showing the reference picture beside the result, taking the screenshot of an address for you, copying media along with a sent page, building from an Open Design template.
 
 ## Licence
 
-Apache-2.0. See [`LICENSE`](../LICENSE). The mu-plugins in `wp/mu-plugins/` are GPL-2.0-or-later, as code that runs inside WordPress.
+Apache-2.0. See [`LICENSE`](../LICENSE). The sandbox's helpers in `wp/sandbox/` are GPL-2.0-or-later, as code that runs inside WordPress.

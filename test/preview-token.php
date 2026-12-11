@@ -2,7 +2,7 @@
 // Checks the preview helper's token maths without WordPress: `php test/preview-token.php`.
 define( 'ABSPATH', __DIR__ );
 function add_action(): void {}
-require __DIR__ . '/../wp/mu-plugins/blicks-design-preview.php';
+require __DIR__ . '/../wp/sandbox/blicks-design-preview.php';
 
 $key = 'k';
 $now = 1000000;

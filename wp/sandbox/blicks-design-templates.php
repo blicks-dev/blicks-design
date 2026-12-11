@@ -15,8 +15,7 @@
  *
  * The account still needs to be allowed to edit the theme.
  *
- * Install: copy this file into wp-content/mu-plugins/. Remove it to close the door again.
- * The built-in sandbox loads it by itself.
+ * Loaded by the app's bundled sandbox only. Real sites connect through Blicks Connect instead.
  *
  * @license GPL-2.0-or-later
  * @package BlicksDesign

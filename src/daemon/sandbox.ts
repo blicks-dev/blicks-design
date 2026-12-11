@@ -77,7 +77,7 @@ export class Sandbox {
 			'--define-bool', 'BLICKS_DESIGN_SANDBOX', 'true',
 			'--mount-before-install', `${ wordpress }:/wordpress`,
 			...( plugin ? [ '--mount', `${ plugin }:/wordpress/wp-content/plugins/blicks` ] : [] ),
-			'--mount', `${ join( TOOL, 'wp', 'mu-plugins' ) }:/wordpress/wp-content/mu-plugins`,
+			'--mount', `${ join( TOOL, 'wp', 'sandbox' ) }:/wordpress/wp-content/mu-plugins`,
 		], { stdio: [ 'ignore', 'pipe', 'pipe' ] } );
 
 		const onOutput = ( chunk: Buffer ) => {

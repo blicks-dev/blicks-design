@@ -4,8 +4,7 @@
  * Description: Lets the private Blicks Design app point at Blicks blocks in its preview pane and try out new wording in place. Private tooling — not part of Blicks.
  * Version: 0.1.0
  *
- * Install: the app's own sandbox loads it by itself. On another site, copy this file into
- * wp-content/mu-plugins/.
+ * Loaded by the app's bundled sandbox only.
  *
  * It prints one small script on a page opened through a draft preview link (and on every page of
  * the app's sandbox). The script does nothing by itself: it answers only the window that frames

@@ -4,7 +4,7 @@
  * Description: Marks a post as being worked on by the private Blicks Design app, and tells anyone who opens it in the block editor meanwhile. Private tooling — not part of Blicks.
  * Version: 0.1.0
  *
- * Install: copy this file into wp-content/mu-plugins/.
+ * Loaded by the app's bundled sandbox only. Real sites connect through Blicks Connect instead.
  *
  * WordPress's own post lock (`_edit_lock`) is ignored for the user who holds it, and the app often
  * signs in as the same account the author uses. So the app's turn is marked separately, in

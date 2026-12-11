@@ -411,7 +411,7 @@ async function createSession( input: { siteId: string; restBase: string; restId?
 			throw new HttpError( 400, 'Pick a header, footer or template.' );
 		}
 		if ( ! await templatesOpen( siteId, restBase ) ) {
-			throw new HttpError( 400, 'This site\'s Blicks keeps headers, footers and templates closed to agents. To open them, copy wp/mu-plugins/blicks-design-templates.php from this app into the site\'s wp-content/mu-plugins/, then try again.' );
+			throw new HttpError( 400, 'Headers, footers and templates need Blicks Connect. Install it on the site, add a connection with design set to write under Settings → Blicks Connect, then add the site here again with that connection\'s username and password.' );
 		}
 		const part = await wp.adopt( restBase, restId );
 		const live = { siteId, postId: part.id, restBase, restId, slug: part.slug, title: part.title, ...family };

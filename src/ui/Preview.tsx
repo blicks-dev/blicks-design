@@ -137,7 +137,7 @@ export function Preview( props: {
 					{ info && ! info.previewUrl && (
 						<div class="bd-fallback">
 							<b>No inline preview on this site</b>
-							<p>This site's Blicks cannot hand out draft preview links yet, so a draft cannot load here. Update Blicks, or copy <code>wp/mu-plugins/blicks-design-preview.php</code> from this app into the site's <code>wp-content/mu-plugins/</code>, then Reload.</p>
+							<p>This site cannot hand out draft preview links, so a draft cannot load here. Install Blicks Connect on the site and connect it through a Blicks Connect connection, then Reload.</p>
 							<a class="bd-btn" href={ info.draftUrl } target="_blank" rel="noreferrer"><Icon name="open_in_new" />Open draft in browser</a>
 						</div>
 					) }

@@ -82,39 +82,29 @@ builds.
 
 ## Use your own site
 
-The sandbox is enough to try everything. To build on a real site:
+The sandbox is enough to try everything. A real site connects through
+**[Blicks Connect](https://github.com/blicks-dev/blicks-connect)**, a free WordPress plugin:
 
-1. Open the site picker at the top of the chat and choose **Add a site**.
-2. Enter the site's address and press **Connect**.
-3. Approve the app on the site's own sign-in screen.
+1. On the site, install Blicks Connect from its
+   [latest release](https://github.com/blicks-dev/blicks-connect/releases/latest).
+2. Open **Settings → Blicks Connect** and add a connection. Choose what it may do: content
+   (read, drafts or live) and site design (read or write). It shows a username and password once.
+3. In the app, open the site picker at the top of the chat, choose **Add a site**, and enter the
+   site's address with that username and password.
 
-You never type a password into the app. Its access is stored in your macOS Keychain, and you can
-revoke it from your site at any time.
+The password is stored in your macOS Keychain. Revoke the connection on the site at any time.
 
 ### What the site needs
 
 | Requirement | Why |
 |---|---|
-| **WordPress** with the REST API reachable | The app talks to the site through it. |
-| **[Blicks](https://wordpress.org/plugins/blicks/) 2** active | It builds and checks the pages the agent writes. |
-| **MCP access on**, under **Blicks → Settings** | It lets the app's agent connect. |
-| **HTTPS**, with application passwords allowed | They power the one-click approval. Without them, you can enter an application password by hand instead. |
-| **An account that can edit pages** | The app works as that account. |
-| **A block theme**, and an account that can edit it | Only for headers, footers and templates. |
+| **WordPress 6.9+** on PHP 8.1+, with the REST API reachable | The app talks to the site through it. |
+| **Blicks Connect** active, with a connection for the app | The app's one way in: one connection, limited to what you allowed. |
+| **[Blicks](https://wordpress.org/plugins/blicks/) 2** active (optional) | With it, pages are built from Blicks blocks; without it, from WordPress's own blocks. |
+| Content set to **drafts** or **live** | To change pages. At drafts, nothing goes live until you publish. |
+| Site design set to **write**, and a block theme | Only for headers, footers and templates. |
 
-The app checks each of these when you press **Connect** and tells you which one is missing.
-
-Two features need one small file copied into the site's `wp-content/mu-plugins/` folder. The
-sandbox already has both.
-
-| Feature | File to copy |
-|---|---|
-| Point at a block, edit text in place | [`wp/mu-plugins/blicks-design-picker.php`](wp/mu-plugins/blicks-design-picker.php) |
-| Edit headers, footers and templates | [`wp/mu-plugins/blicks-design-templates.php`](wp/mu-plugins/blicks-design-templates.php) |
-
-If the preview pane shows only an **Open draft in browser** link, your site's Blicks is too old
-to hand out preview links. Copy
-[`wp/mu-plugins/blicks-design-preview.php`](wp/mu-plugins/blicks-design-preview.php).
+The app checks the connection when you add the site and tells you what is missing.
 
 ## What the agent can and cannot do
 
@@ -138,6 +128,7 @@ pnpm typecheck    # check types
 | `src/daemon/` | The local server and the agent |
 | `src/ui/` | The interface (Preact) |
 | `agent/` | The agent's instructions |
+| `wp/sandbox/` | WordPress helpers loaded into the bundled sandbox site only |
 | `~/Library/Application Support/Blicks Design/` | Your sessions, saved sites and the sandbox |
 
 To reset the sandbox, delete the `sandbox/` folder in that last location.
@@ -153,4 +144,4 @@ How each part works, with measured timings → [docs/how-it-works.md](docs/how-i
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE). The WordPress files in [`wp/mu-plugins/`](wp/mu-plugins) run inside WordPress and are GPL-2.0-or-later, like WordPress itself.
+Apache-2.0. See [LICENSE](LICENSE). The sandbox's WordPress files in [`wp/sandbox/`](wp/sandbox) run inside WordPress and are GPL-2.0-or-later, like WordPress itself.
