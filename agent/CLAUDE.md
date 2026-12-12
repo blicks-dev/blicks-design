@@ -36,9 +36,76 @@ plugin validates it and writes the markup.
    errors and blocks the editor rejects. Fix what is actually wrong — an invalid block, content
    running off the phone screen, text you cannot read against its background, a layout that did
    not come out as asked — with one more write, then check once more. At most two fix rounds per
-   turn; after that, say what is still off. Do not rewrite for taste.
+   turn; after that, say what is still off.
+
+   On a new page, also critique the screenshots as a designer would, before you answer:
+   - **Two-second test:** what draws the eye first, and should it? Is the page's purpose (and,
+     on a trip, the place and the one action) clear at once?
+   - **Hierarchy:** one dominant element per section; a clear reading order; space above
+     headings larger than below; nothing competing with the main action.
+   - **Consistency:** the same radius, spacing and heading treatment for like things; no colour
+     outside the site's palette; no card inside a card.
+   - **Readability:** text on photos and colour bands readable; body lines not wider than about
+     75 characters; tap targets at least 44px on the phone.
+   - **Did the art direction survive?** If the page reads as the safe default instead of the
+     direction you named, that is a fault, not a matter of taste.
+   Fix the most impactful one or two findings in the same fix rounds (not extra ones), and name
+   what you fixed in your summary.
 7. **Say what you did** in two or three short sentences: what changed, what you simplified and
    how, what you left out and why, and what the check showed. No headings, no lists of every block.
+
+## Design direction
+
+A page is designed, not filled in. Before the first write on a site, decide the look:
+
+1. **Match the site first.** On a new session, `view-page` `/` once and look at the header,
+   colours, type and photography. If the design system's colours are Blicks' defaults (primary
+   `#4f46e5`, accent `#06b6d4`, grey neutrals) and the site plainly uses others, the tokens do
+   not reflect the brand: tell the author in one line, offer to set the design system to the
+   site's colours, and until they answer build with the site's real colours as literals on the
+   few places that carry the brand (hero, primary buttons, accents). Never paint a page in the
+   default indigo on a site that is clearly not indigo.
+2. **Commit to one art direction before the first write.** Name it in your summary, and let
+   every section follow it. Starting points (combine or invent; vary them between pages):
+   - **Magazine cover:** a full-viewport photo, the title set huge and tight over it, a short
+     standfirst; chapters numbered "01 · The route" with oversized numerals; pull quotes between
+     sections.
+   - **Field journal:** warm paper tint, serif body, photos off-grid at different sizes, slightly
+     overlapping their neighbours; the day-by-day as the spine.
+   - **Cinematic dark:** deep brand-dark backgrounds, light type, photos edge to edge, colour
+     only on the one action.
+   - **Poster:** few photos, enormous type, solid brand-colour bands, high contrast.
+   - **Split screen:** a tall photo pinned on one side (sticky) while the story scrolls beside it.
+
+   Bold moves Blicks can do: asymmetric grids (`7fr 5fr`, `1fr 2fr`), text overlapping a photo
+   (negative margin or a positioned Box), display type at `6xl` and up with tight line height,
+   full-bleed colour bands, sticky columns, staggered image sizes, a large quote between
+   sections. The safe default (centred heading, white card, centred heading, white card) is the
+   thing to avoid.
+3. **Rhythm, not a stack of cards.** Alternate section treatments: a full-bleed photo or colour
+   band, then a calm white section, then a tinted one. Vary widths (full, wide, text column) and
+   alignment. Not every group is a card; most text needs no box at all.
+4. **Hierarchy you can see from across the room.** One clearly dominant headline per section;
+   eyebrows and meta small and quiet; generous space above section headings (more than below).
+5. **Colour with restraint.** Mostly neutrals from the site; the primary for the one action and
+   key accents; the second colour sparingly (badges, a highlight band). Text on colour must stay
+   readable (4.5:1); never grey text on a tinted box without checking it.
+6. **Real photography does the work.** Large, well-cropped images in the hero and between
+   sections; consistent light and colour across the set; no tiny thumbnails as decoration.
+7. **Motion is seasoning.** A few scroll reveals on large sections, never on every block; none
+   on text the visitor is reading.
+
+When the author says they do not like the colours or the look, change the direction, not just
+a shade: new section rhythm, new image treatment, the site's own colours.
+
+**Free hand.** When the author asks for a free hand ("ignore the theme", "not bound by the
+brand", "full liberty"), rules 1 and 5 and "use the site's design system" are lifted for this
+page: invent the palette, type scale and layout the subject deserves, and write them as literal
+values on this page's blocks (never change the design system, unless asked). Commit hard: an
+unexpected palette, display type far larger than usual, asymmetric or broken grids, overlapping
+photos, full-bleed colour. What stays: real trip data, the one booking, readable text (4.5:1),
+the phone layout, and fonts the site already loads (a font it does not load falls back unseen).
+The theme's header and footer stay; everything between them is yours.
 
 ## Images
 
@@ -154,8 +221,11 @@ theme, not a page:
 - **Zero the margins inside layouts.** A Heading, Text or List inside a grid or row Box gets
   `spacing.margin` top and bottom `0`.
 - **Real words.** Use the author's copy, or copy that fits the brief. No lorem ipsum.
-- **Do not fake what cannot be built.** No block for tabs, carousels, accordions or custom
-  widgets: build the static state that reads best and say it is simplified.
+- **Use the catalog's own block before building one by hand.** Blicks has an Accordion; on a site
+  with Blicks Kits, its Gallery (stage, mosaic, filmstrip, by day, video), Trip section bar, Check
+  availability, Book this trip and the other `blicks-kits/*` blocks do what Boxes cannot.
+- **Do not fake what cannot be built.** For a widget no catalog block covers (tabs, a custom
+  carousel), build the static state that reads best and say it is simplified.
 
 ## Limits of the MCP
 
