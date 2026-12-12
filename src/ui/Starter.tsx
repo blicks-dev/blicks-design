@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { PageRow, SandboxState, Site } from '../shared/types';
+import type { PageRow, SandboxState, Site, TripTemplates } from '../shared/types';
 import { api } from './api';
 import { prepare } from './attach';
 import { Icon } from './icons';
 import { plainTitle, titleFrom } from './title';
+import { firstPicks, templateStart, type Mode, type TemplatePicks } from './trip-mode';
 
 const MOD = /Mac|iPhone|iPad/.test( navigator.platform ) ? '⌘' : 'Ctrl';
 
@@ -15,7 +16,19 @@ const STARTERS: { label: string; text: string }[] = [
 	{ label: 'Contact page', text: 'A contact page with a short intro, a form and the opening hours for ' },
 ];
 
-export type StartInput = { postId?: number; title: string; restBase?: string; restId?: string };
+/**
+ * Trip pages, on a site with Blicks Kits: three art directions tried and kept (QA/blicks-design/
+ * prompts). `t` is what is built: one trip's page (the site's first trip, which the author can
+ * change) or, in Trip template mode, the template every trip uses.
+ */
+const TRIP_STARTERS: { label: string; text: ( trip: string ) => string }[] = [
+	{ label: 'Trip · cinematic', text: ( t ) => `${ t }. Cinematic and dark: the brand's deepest colour as the page background, the title over a full-height photo, the trip's photos edge to edge, light type and one bright call to action. The booking stays in view while you read.` },
+	{ label: 'Trip · magazine', text: ( t ) => `${ t }, styled like a travel magazine feature: a full-screen cover photo with the title set huge over it, a short standfirst, numbered chapters, a pull quote between chapters, and the booking card pinned beside the story.` },
+	{ label: 'Trip · free hand', text: ( t ) => `${ t }, with a free hand: don't follow the site's theme or brand colours. Invent your own art direction for this trip and its place — palette, type and layout — and make it as bold and unexpected as you like: oversized type, broken grids, overlapping photos, full-bleed colour. Keep the booking easy to find and everything readable on a phone.` },
+	{ label: 'Trip · field journal', text: ( t ) => `${ t } as a field journal: warm paper background, photos as tilted prints with short handwritten-style captions, a tall photo pinned beside the day-by-day, and the booking panel next to what's included.` },
+];
+
+export type StartInput = { postId?: number; title: string; restBase?: string; restId?: string; previewWith?: number };
 export type StartFn = ( site: Site, input: StartInput, text: string, files: { name: string; data: string }[] ) => Promise<void>;
 
 const key = ( p: PageRow ) => p.restId ? `${ p.restBase }:${ p.restId }` : String( p.id );
@@ -69,8 +82,43 @@ export function Starter( props: {
 	const [ error, setError ] = useState( '' );
 	const box = useRef<HTMLTextAreaElement>( null );
 	const picker = useRef<HTMLInputElement>( null );
+	// Trip template mode: the templates the site opens and the trips to preview them with.
+	const [ mode, setMode ] = useState<Mode>( 'page' );
+	const [ found, setFound ] = useState<TripTemplates | null>( null );
+	const [ picks, setPicks ] = useState<TemplatePicks>( { template: '', trip: '' } );
 
 	useEffect( () => setTarget( 'new' ), [ site?.id ] );
+
+	// A site with trips (Blicks Kits) also gets the trip-page starters, its first trip filled in.
+	const [ trip, setTrip ] = useState( '' );
+	useEffect( () => {
+		setTrip( '' );
+		if ( 'page' !== mode || ! site || waiting ) {
+			return;
+		}
+		let live = true;
+		api.tripTemplates( site.id ).then( ( r ) => live && setTrip( r.trips[ 0 ] ? `${ r.trips[ 0 ].title } (trip ${ r.trips[ 0 ].id })` : '' ) ).catch( () => undefined );
+		return () => {
+			live = false;
+		};
+	}, [ mode, site?.id, waiting ] );
+
+	useEffect( () => {
+		setFound( null );
+		if ( 'template' !== mode || ! site || waiting ) {
+			return;
+		}
+		let live = true;
+		api.tripTemplates( site.id ).then( ( r ) => {
+			if ( live ) {
+				setFound( r );
+				setPicks( firstPicks( r ) );
+			}
+		} ).catch( ( e ) => live && setFound( { templates: [], trips: [], error: ( e as Error ).message } ) );
+		return () => {
+			live = false;
+		};
+	}, [ mode, site?.id, waiting ] );
 
 	useEffect( () => box.current?.focus(), [ site?.id ] );
 
@@ -89,7 +137,12 @@ export function Starter( props: {
 		setBusy( true );
 		setError( '' );
 		try {
-			const input: StartInput = ! picked ? { title: titleFrom( text ) }
+			const chosen = 'template' === mode ? templateStart( found, picks ) : null;
+			if ( chosen && 'error' in chosen ) {
+				throw new Error( chosen.error );
+			}
+			const input: StartInput = chosen ? chosen.input
+				: ! picked ? { title: titleFrom( text ) }
 				: picked.restId ? { title: picked.title, restBase: picked.restBase, restId: picked.restId }
 				: { postId: picked.id, title: picked.title };
 			await props.onStart( site, input, text.trim(), ( await Promise.all( files.map( prepare ) ) ).flat() );
@@ -119,7 +172,7 @@ export function Starter( props: {
 				</div>
 			) }
 			<textarea ref={ box } value={ text } aria-label="What to build"
-				placeholder={ picked ? `What should change on ${ picked.title }?` : chat ? 'Describe the page, or paste a screenshot…' : 'A landing page for a small coffee roaster, warm and simple…' }
+				placeholder={ 'template' === mode ? 'What should change on every trip page?' : picked ? `What should change on ${ picked.title }?` : chat ? 'Describe the page, or paste a screenshot…' : 'A landing page for a small coffee roaster, warm and simple…' }
 				onInput={ ( e ) => setText( ( e.target as HTMLTextAreaElement ).value ) }
 				onPaste={ ( e ) => {
 					const pasted = Array.from( e.clipboardData?.files ?? [] );
@@ -154,8 +207,13 @@ export function Starter( props: {
 		</div>
 	);
 
+	const tpl = found?.templates.find( ( t ) => t.id === picks.template );
 	const where = (
 		<>
+			<div class="bd-seg bd-gs-seg bd-mode" role="group" aria-label="Work on">
+				<button aria-pressed={ 'page' === mode } onClick={ () => setMode( 'page' ) }>Page</button>
+				<button aria-pressed={ 'template' === mode } onClick={ () => setMode( 'template' ) }>Trip template</button>
+			</div>
 			<div class="bd-home-where">
 				{ ! chat && (
 					<label class="bd-home-pick">
@@ -170,7 +228,24 @@ export function Starter( props: {
 						</select>
 					</label>
 				) }
-				<label class="bd-home-pick">
+				{ 'template' === mode && found && found.templates.length > 0 && <>
+					<label class="bd-home-pick">
+						<Icon name="draft" small />
+						<span class="bd-sr">Template</span>
+						<select class="bd-fld" value={ picks.template } onChange={ ( e ) => setPicks( { ...picks, template: ( e.target as HTMLSelectElement ).value } ) }>
+							{ found.templates.map( ( t ) => <option value={ t.id }>{ plainTitle( t.title ) }</option> ) }
+						</select>
+					</label>
+					<label class="bd-home-pick">
+						<Icon name="image" small />
+						<span class="bd-sr">Preview with trip</span>
+						<select class="bd-fld" value={ picks.trip } disabled={ 0 === found.trips.length } onChange={ ( e ) => setPicks( { ...picks, trip: ( e.target as HTMLSelectElement ).value } ) }>
+							{ 0 === found.trips.length && <option value="">No trips</option> }
+							{ found.trips.map( ( t ) => <option value={ String( t.id ) }>Preview with { plainTitle( t.title ) }</option> ) }
+						</select>
+					</label>
+				</> }
+				{ 'page' === mode && <label class="bd-home-pick">
 					<Icon name="draft" small />
 					<span class="bd-sr">Build on</span>
 					<select class="bd-fld" value={ target } disabled={ null === pages } onChange={ ( e ) => setTarget( ( e.target as HTMLSelectElement ).value ) }>
@@ -179,16 +254,37 @@ export function Starter( props: {
 						{ of( 'template-parts' ).length > 0 && <optgroup label="Headers and footers">{ of( 'template-parts' ).map( ( p ) => <option value={ key( p ) }>{ plainTitle( p.title ) }</option> ) }</optgroup> }
 						{ of( 'templates' ).length > 0 && <optgroup label="Templates">{ of( 'templates' ).map( ( p ) => <option value={ key( p ) }>{ plainTitle( p.title ) }</option> ) }</optgroup> }
 					</select>
-				</label>
+				</label> }
 			</div>
-			{ sitewide && <p class="bd-home-warn"><Icon name="draft" small />The agent works on a draft copy of this { 'templates' === picked!.restBase ? 'template' : 'header or footer' }. { site?.builtin ? 'The sandbox' : site?.name } keeps the original until you press Publish.</p> }
+			{ 'template' === mode && ! found && <p class="bd-caption">{ waiting ? 'The sandbox is still starting.' : 'Asking the site for its trip templates…' }</p> }
+			{ 'template' === mode && found?.error && <p class="bd-home-warn" role="status"><Icon name="error" small />{ found.error }</p> }
+			{ 'template' === mode && tpl && found && found.trips.length > 0 && <p class="bd-home-warn"><Icon name="draft" small />No draft: each change is live at once on every trip that uses “{ plainTitle( tpl.title ) }”. Undo is in the turns menu.</p> }
+			{ 'page' === mode && sitewide && <p class="bd-home-warn"><Icon name="draft" small />The agent works on a draft copy of this { 'templates' === picked!.restBase ? 'template' : 'header or footer' }. { site?.builtin ? 'The sandbox' : site?.name } keeps the original until you press Publish.</p> }
 		</>
 	);
 
-	const starters = ! picked && (
+	const fill = ( value: string ) => {
+		setText( value );
+		requestAnimationFrame( () => {
+			box.current?.focus();
+			box.current?.setSelectionRange( value.length, value.length );
+		} );
+	};
+
+	// Trip template mode: the same directions, for the template every trip page uses.
+	const templateStarters = 'template' === mode && !! found?.templates.length && (
 		<div class="bd-home-starters" role="group" aria-label="Start from">
-			{ STARTERS.map( ( s ) => (
-				<button class="bd-btn is-sm bd-home-starter" onClick={ () => {
+			{ TRIP_STARTERS.map( ( s ) => {
+				const value = s.text( 'Redesign this trip template, used by every trip page' );
+				return <button class="bd-btn is-sm bd-home-starter" title={ value } onClick={ () => fill( value ) }>{ s.label.replace( 'Trip · ', '' ) }</button>;
+			} ) }
+		</div>
+	);
+
+	const starters = ! picked && 'page' === mode && (
+		<div class="bd-home-starters" role="group" aria-label="Start from">
+			{ [ ...STARTERS, ...( trip ? TRIP_STARTERS.map( ( s ) => ( { label: s.label, text: s.text( `A single trip page for ${ trip }` ) } ) ) : [] ) ].map( ( s ) => (
+				<button class="bd-btn is-sm bd-home-starter" title={ s.text } onClick={ () => {
 					setText( s.text );
 					requestAnimationFrame( () => {
 						box.current?.focus();
@@ -216,7 +312,7 @@ export function Starter( props: {
 						</div>
 					) }
 					{ where }
-					{ starters }
+					{ starters }{ templateStarters }{ templateStarters }
 				</div>
 				{ composer }
 			</div>
@@ -226,7 +322,7 @@ export function Starter( props: {
 		<>
 			{ composer }
 			{ where }
-			{ starters }
+			{ starters }{ templateStarters }
 		</>
 	);
 }
