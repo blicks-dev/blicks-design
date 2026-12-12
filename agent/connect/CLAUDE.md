@@ -138,6 +138,16 @@ page that uses it: make the change asked for, in one write. Call `view-page` wit
 (`core/post-content`, a query loop, `core/template-part`). Menus live in `wp_navigation` posts:
 change one with `menus-update` only when the author asks for the menu itself to change.
 
+## Blicks Kits
+
+When `get-site-info` shows `kits` (Blicks Kits is active), a header, footer or template may hold
+Kits' travel blocks (`blicks-kits/*`: Check availability, Book this trip, Trip info, Itinerary…).
+Before writing one, call `kits-get-guide`: which block and layout to use when, the Loop sources
+and their card fields, and the rule that a trip block sits inside a Trips Loop picking a trip (or
+in a Single trip template). Take trip ids from `kits-list-trips` and the markup from
+`site-get-block-examples`. When those tools are not offered, this Connect is too old for Kits:
+keep any Kits block exactly as it was read and do not write new ones.
+
 ## Rules
 
 - **Only the session's post.** The app refuses a write to any other. You cannot create pages,

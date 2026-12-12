@@ -39,6 +39,15 @@ Needs Claude Code signed in on this machine (the Agent SDK runs on that login).
   `vendor/`); an unzipped release works as it is. With neither set, the released plugin is
   installed from WordPress.org on the first launch. The agent needs Blicks 2 (the MCP server):
   until that is the WordPress.org release, the sandbox stops with a message saying so.
+- **Blicks Kits** (optional, off by default) is mounted and activated the same way when a built
+  copy is named: `BLICKS_DESIGN_KITS`, or `{ "kits": "/path/to/blicks-kits" }` in `config.json`
+  (`build/` and `vendor/` present). The sandbox sets Kits' demo trips (`blicks_kits_travel_adapter`
+  = `static`, trips 101–106), so trip Loops have data without a travel plugin. When a site's
+  catalog shows Kits' Loop sources, the agent also gets `agent/references/kits.md`: build trip
+  pages from Loops over those sources. Kits' own blocks can be written through Blicks' MCP only
+  from Blicks 2.1 (companion namespaces); 2.0 refuses them, so there the agent builds from Loops.
+  With them listed, the guide's two single-trip recipes apply (Classic + sticky booking,
+  Planner-first); `test/fixtures/kits-trip-page-*.json` are those recipes as written live.
 - **`wp/sandbox/`** is mounted whole as the sandbox's mu-plugins: the preview helper, and `blicks-design-sandbox.php`, which
   turns on Blicks MCP access, allows application passwords over loopback http and writes the
   app's password to `wp-content/blicks-design-credentials.json`. It does nothing unless

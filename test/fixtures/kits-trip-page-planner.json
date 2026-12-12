@@ -1,0 +1,2551 @@
+{
+	"blocks": [
+		{
+			"name": "blicks/section",
+			"attributes": {
+				"contentMaxWidth": "100%",
+				"sectionSpace": "none"
+			},
+			"innerBlocks": [
+				{
+					"name": "blicks/loop",
+					"attributes": {
+						"source": "blicks-kits/trips",
+						"sourceArgs": {
+							"which": "pick",
+							"trip": 101
+						},
+						"limit": 1,
+						"layout": "list"
+					},
+					"innerBlocks": [
+						{
+							"name": "blicks/section",
+							"attributes": {
+								"contentMaxWidth": "var(--wp--style--global--wide-size, 1200px)"
+							},
+							"innerBlocks": [
+								{
+									"name": "blicks/box",
+									"blicks": {
+										"layout.display": {
+											"default": {
+												"base": "grid"
+											}
+										},
+										"layout.gridColumns": {
+											"default": {
+												"base": "minmax(0, 6fr) minmax(0, 5fr)",
+												"tablet": "minmax(0, 1fr)"
+											}
+										},
+										"layout.gapColumn": {
+											"default": {
+												"base": "2xl"
+											}
+										},
+										"layout.gapRow": {
+											"default": {
+												"base": "lg"
+											}
+										},
+										"layout.alignItems": {
+											"default": {
+												"base": "center"
+											}
+										}
+									},
+									"innerBlocks": [
+										{
+											"name": "blicks/box",
+											"blicks": {
+												"layout.display": {
+													"default": {
+														"base": "flex"
+													}
+												},
+												"layout.flexDirection": {
+													"default": {
+														"base": "column"
+													}
+												},
+												"layout.gapRow": {
+													"default": {
+														"base": "md"
+													}
+												}
+											},
+											"innerBlocks": [
+												{
+													"name": "blicks/box",
+													"blicks": {
+														"layout.display": {
+															"default": {
+																"base": "flex"
+															}
+														},
+														"layout.flexDirection": {
+															"default": {
+																"base": "row"
+															}
+														},
+														"layout.flexWrap": {
+															"default": {
+																"base": "wrap"
+															}
+														},
+														"layout.alignItems": {
+															"default": {
+																"base": "center"
+															}
+														},
+														"layout.gapColumn": {
+															"default": {
+																"base": "xs"
+															}
+														},
+														"layout.gapRow": {
+															"default": {
+																"base": "xs"
+															}
+														}
+													},
+													"innerBlocks": [
+														{
+															"name": "blicks/box",
+															"attributes": {
+																"kind": "badge",
+																"text": "Destination",
+																"metadata": {
+																	"bindings": {
+																		"text": {
+																			"source": "blicks/item",
+																			"args": {
+																				"key": "destination"
+																			}
+																		}
+																	}
+																}
+															},
+															"blicks": {
+																"colors.background": {
+																	"default": {
+																		"base": "secondary"
+																	}
+																},
+																"colors.text": {
+																	"default": {
+																		"base": "secondary-foreground"
+																	}
+																},
+																"border.radius": {
+																	"default": {
+																		"base": "full"
+																	}
+																},
+																"spacing.padding": {
+																	"default": {
+																		"base": {
+																			"top": "2px",
+																			"bottom": "2px",
+																			"left": "sm",
+																			"right": "sm"
+																		}
+																	}
+																},
+																"typography.fontSize": {
+																	"default": {
+																		"base": "sm"
+																	}
+																}
+															}
+														},
+														{
+															"name": "blicks/box",
+															"attributes": {
+																"kind": "badge",
+																"text": "Length",
+																"metadata": {
+																	"bindings": {
+																		"text": {
+																			"source": "blicks/item",
+																			"args": {
+																				"key": "duration_label"
+																			}
+																		}
+																	}
+																}
+															},
+															"blicks": {
+																"colors.background": {
+																	"default": {
+																		"base": "secondary"
+																	}
+																},
+																"colors.text": {
+																	"default": {
+																		"base": "secondary-foreground"
+																	}
+																},
+																"border.radius": {
+																	"default": {
+																		"base": "full"
+																	}
+																},
+																"spacing.padding": {
+																	"default": {
+																		"base": {
+																			"top": "2px",
+																			"bottom": "2px",
+																			"left": "sm",
+																			"right": "sm"
+																		}
+																	}
+																},
+																"typography.fontSize": {
+																	"default": {
+																		"base": "sm"
+																	}
+																}
+															}
+														},
+														{
+															"name": "blicks/box",
+															"attributes": {
+																"kind": "badge",
+																"text": "Group",
+																"metadata": {
+																	"bindings": {
+																		"text": {
+																			"source": "blicks/item",
+																			"args": {
+																				"key": "group_label"
+																			}
+																		}
+																	}
+																}
+															},
+															"blicks": {
+																"colors.background": {
+																	"default": {
+																		"base": "secondary"
+																	}
+																},
+																"colors.text": {
+																	"default": {
+																		"base": "secondary-foreground"
+																	}
+																},
+																"border.radius": {
+																	"default": {
+																		"base": "full"
+																	}
+																},
+																"spacing.padding": {
+																	"default": {
+																		"base": {
+																			"top": "2px",
+																			"bottom": "2px",
+																			"left": "sm",
+																			"right": "sm"
+																		}
+																	}
+																},
+																"typography.fontSize": {
+																	"default": {
+																		"base": "sm"
+																	}
+																}
+															}
+														}
+													]
+												},
+												{
+													"name": "blicks/heading",
+													"attributes": {
+														"level": 1,
+														"content": "Trip name",
+														"metadata": {
+															"bindings": {
+																"content": {
+																	"source": "blicks/item",
+																	"args": {
+																		"key": "title"
+																	}
+																}
+															}
+														}
+													},
+													"blicks": {
+														"typography.fontSize": {
+															"default": {
+																"base": "4xl",
+																"mobile": "3xl"
+															}
+														},
+														"spacing.margin": {
+															"default": {
+																"base": {
+																	"top": "0",
+																	"bottom": "0"
+																}
+															}
+														}
+													}
+												},
+												{
+													"name": "blicks/text",
+													"attributes": {
+														"content": "Excerpt",
+														"metadata": {
+															"bindings": {
+																"content": {
+																	"source": "blicks/item",
+																	"args": {
+																		"key": "excerpt"
+																	}
+																}
+															}
+														}
+													},
+													"blicks": {
+														"spacing.margin": {
+															"default": {
+																"base": {
+																	"top": "0",
+																	"bottom": "0"
+																}
+															}
+														},
+														"typography.fontSize": {
+															"default": {
+																"base": "lg"
+															}
+														},
+														"colors.text": {
+															"default": {
+																"base": "muted-foreground"
+															}
+														}
+													}
+												},
+												{
+													"name": "blicks/buttons",
+													"innerBlocks": [
+														{
+															"name": "blicks/button",
+															"attributes": {
+																"text": "Pick a date",
+																"url": "#dates",
+																"icon": "calendar"
+															}
+														},
+														{
+															"name": "blicks/button",
+															"attributes": {
+																"text": "Day by day",
+																"url": "#itinerary",
+																"variant": "outline"
+															}
+														}
+													]
+												}
+											]
+										},
+										{
+											"name": "blicks/image",
+											"attributes": {
+												"aspectRatio": "4/3",
+												"objectFit": "cover",
+												"metadata": {
+													"bindings": {
+														"url": {
+															"source": "blicks/item",
+															"args": {
+																"key": "featured_image"
+															}
+														},
+														"alt": {
+															"source": "blicks/item",
+															"args": {
+																"key": "featured_image_alt"
+															}
+														}
+													}
+												}
+											},
+											"blicks": {
+												"border.radius": {
+													"default": {
+														"base": "xl"
+													}
+												},
+												"animation.name": {
+													"default": {
+														"base": "bl-zoom-in"
+													}
+												},
+												"animation.fillMode": {
+													"default": {
+														"base": "both"
+													}
+												}
+											}
+										}
+									]
+								}
+							]
+						},
+						{
+							"name": "blicks/section",
+							"attributes": {
+								"contentMaxWidth": "var(--wp--style--global--wide-size, 1200px)",
+								"htmlAttributes": [
+									{
+										"name": "id",
+										"value": "dates"
+									}
+								]
+							},
+							"blicks": {
+								"colors.background": {
+									"default": {
+										"base": "muted"
+									}
+								}
+							},
+							"innerBlocks": [
+								{
+									"name": "blicks/box",
+									"blicks": {
+										"layout.display": {
+											"default": {
+												"base": "flex"
+											}
+										},
+										"layout.flexDirection": {
+											"default": {
+												"base": "column"
+											}
+										},
+										"layout.gapRow": {
+											"default": {
+												"base": "xl"
+											}
+										}
+									},
+									"innerBlocks": [
+										{
+											"name": "blicks/heading",
+											"attributes": {
+												"level": 2,
+												"content": "Pick your date"
+											}
+										},
+										{
+											"name": "blicks/box",
+											"blicks": {
+												"layout.display": {
+													"default": {
+														"base": "grid"
+													}
+												},
+												"layout.gridColumns": {
+													"default": {
+														"base": "minmax(0, 1fr) minmax(0, 1fr)",
+														"tablet": "minmax(0, 1fr)"
+													}
+												},
+												"layout.gapColumn": {
+													"default": {
+														"base": "xl"
+													}
+												},
+												"layout.gapRow": {
+													"default": {
+														"base": "xl"
+													}
+												},
+												"layout.alignItems": {
+													"default": {
+														"base": "start"
+													}
+												}
+											},
+											"innerBlocks": [
+												{
+													"name": "blicks/box",
+													"attributes": {
+														"kind": "card"
+													},
+													"blicks": {
+														"spacing.padding": {
+															"default": {
+																"base": "lg"
+															}
+														}
+													},
+													"innerBlocks": [
+														{
+															"name": "blicks-kits/trip-dates",
+															"innerBlocks": [
+																{
+																	"name": "blicks/loop",
+																	"attributes": {
+																		"source": "blicks-kits/departures",
+																		"limit": 24,
+																		"layout": "list",
+																		"rules": [
+																			{
+																				"by": "blicks-kits/trip-dates",
+																				"when": {
+																					"field": "seats_left",
+																					"op": "lt",
+																					"value": "6"
+																				},
+																				"then": [
+																					{
+																						"badge": "warn"
+																					}
+																				]
+																			},
+																			{
+																				"by": "blicks-kits/trip-dates",
+																				"when": {
+																					"field": "status",
+																					"op": "is",
+																					"value": "full"
+																				},
+																				"then": [
+																					{
+																						"card": "muted"
+																					},
+																					{
+																						"badge": "danger"
+																					}
+																				]
+																			}
+																		],
+																		"emptyText": "Dates on request"
+																	},
+																	"innerBlocks": [
+																		{
+																			"name": "blicks/box",
+																			"blicks": {
+																				"layout.group": {
+																					"default": {
+																						"base": "card"
+																					}
+																				},
+																				"colors.background": {
+																					"default": {
+																						"base": "muted"
+																					},
+																					"on": {
+																						"base": "background"
+																					}
+																				},
+																				"border.width": {
+																					"default": {
+																						"base": {
+																							"top": "2px",
+																							"right": "2px",
+																							"bottom": "2px",
+																							"left": "2px"
+																						}
+																					}
+																				},
+																				"border.style": {
+																					"default": {
+																						"base": "solid"
+																					}
+																				},
+																				"border.color": {
+																					"default": {
+																						"base": "muted"
+																					},
+																					"on": {
+																						"base": "primary"
+																					}
+																				},
+																				"effects.cursor": {
+																					"default": {
+																						"base": "pointer"
+																					}
+																				},
+																				"layout.display": {
+																					"default": {
+																						"base": "flex"
+																					}
+																				},
+																				"layout.flexDirection": {
+																					"default": {
+																						"base": "row"
+																					}
+																				},
+																				"layout.alignItems": {
+																					"default": {
+																						"base": "center"
+																					}
+																				},
+																				"layout.justifyContent": {
+																					"default": {
+																						"base": "space-between"
+																					}
+																				},
+																				"layout.gapColumn": {
+																					"default": {
+																						"base": "sm"
+																					}
+																				},
+																				"spacing.padding": {
+																					"default": {
+																						"base": {
+																							"top": "10px",
+																							"right": "14px",
+																							"bottom": "10px",
+																							"left": "14px"
+																						}
+																					}
+																				},
+																				"border.radius": {
+																					"default": {
+																						"base": {
+																							"topLeft": "12px",
+																							"topRight": "12px",
+																							"bottomRight": "12px",
+																							"bottomLeft": "12px"
+																						}
+																					}
+																				},
+																				"colors.text": {
+																					"default": {
+																						"base": "foreground"
+																					},
+																					"on": {
+																						"base": "foreground"
+																					}
+																				}
+																			},
+																			"attributes": {
+																				"kind": "card",
+																				"tag": "div"
+																			},
+																			"innerBlocks": [
+																				{
+																					"name": "blicks/text",
+																					"blicks": {
+																						"spacing.margin": {
+																							"default": {
+																								"base": {
+																									"top": "0",
+																									"right": "0",
+																									"bottom": "0",
+																									"left": "0"
+																								}
+																							}
+																						},
+																						"typography.fontSize": {
+																							"default": {
+																								"base": "15px"
+																							}
+																						},
+																						"typography.fontWeight": {
+																							"default": {
+																								"base": "700"
+																							}
+																						}
+																					},
+																					"attributes": {
+																						"content": "Date",
+																						"metadata": {
+																							"bindings": {
+																								"content": {
+																									"source": "blicks/item",
+																									"args": {
+																										"key": "date_label"
+																									}
+																								}
+																							}
+																						}
+																					}
+																				},
+																				{
+																					"name": "blicks/text",
+																					"blicks": {
+																						"spacing.margin": {
+																							"default": {
+																								"base": {
+																									"top": "0",
+																									"right": "0",
+																									"bottom": "0",
+																									"left": "0"
+																								}
+																							}
+																						},
+																						"typography.fontSize": {
+																							"default": {
+																								"base": "14px"
+																							}
+																						},
+																						"typography.fontWeight": {
+																							"default": {
+																								"base": "600"
+																							}
+																						},
+																						"colors.text": {
+																							"default": {
+																								"base": "primary"
+																							},
+																							"groupOn": {
+																								"base": "primary"
+																							}
+																						}
+																					},
+																					"attributes": {
+																						"content": "Price",
+																						"metadata": {
+																							"bindings": {
+																								"content": {
+																									"source": "blicks/item",
+																									"args": {
+																										"key": "price_label"
+																									}
+																								}
+																							}
+																						}
+																					}
+																				},
+																				{
+																					"name": "blicks/box",
+																					"blicks": {
+																						"layout.display": {
+																							"default": {
+																								"base": "inline-flex"
+																							}
+																						},
+																						"layout.alignItems": {
+																							"default": {
+																								"base": "center"
+																							}
+																						},
+																						"border.radius": {
+																							"default": {
+																								"base": {
+																									"topLeft": "full",
+																									"topRight": "full",
+																									"bottomRight": "full",
+																									"bottomLeft": "full"
+																								}
+																							}
+																						},
+																						"spacing.padding": {
+																							"default": {
+																								"base": {
+																									"top": "3px",
+																									"right": "8px",
+																									"bottom": "3px",
+																									"left": "8px"
+																								}
+																							}
+																						},
+																						"typography.fontSize": {
+																							"default": {
+																								"base": "12px"
+																							}
+																						},
+																						"typography.fontWeight": {
+																							"default": {
+																								"base": "600"
+																							}
+																						}
+																					},
+																					"attributes": {
+																						"kind": "badge",
+																						"text": "Seats",
+																						"metadata": {
+																							"bindings": {
+																								"text": {
+																									"source": "blicks/item",
+																									"args": {
+																										"key": "seats_label"
+																									}
+																								}
+																							}
+																						}
+																					}
+																				}
+																			]
+																		}
+																	]
+																}
+															],
+															"attributes": {
+																"show": "month",
+																"months": 4
+															}
+														}
+													]
+												},
+												{
+													"name": "blicks/box",
+													"attributes": {
+														"kind": "card"
+													},
+													"blicks": {
+														"spacing.padding": {
+															"default": {
+																"base": "lg"
+															}
+														}
+													},
+													"innerBlocks": [
+														{
+															"name": "blicks-kits/book-trip",
+															"innerBlocks": [
+																{
+																	"name": "blicks/button",
+																	"blicks": {
+																		"layout.width": {
+																			"default": {
+																				"base": "100%"
+																			}
+																		}
+																	},
+																	"attributes": {
+																		"text": "Book this trip",
+																		"metadata": {
+																			"bindings": {
+																				"url": {
+																					"source": "blicks/item",
+																					"args": {
+																						"key": "url"
+																					}
+																				}
+																			}
+																		}
+																	}
+																}
+															],
+															"attributes": {
+																"layout": "form",
+																"noDate": "ask"
+															}
+														}
+													]
+												}
+											]
+										},
+										{
+											"name": "blicks/steps",
+											"attributes": {
+												"layout": "across",
+												"labels": true
+											},
+											"innerBlocks": [
+												{
+													"name": "blicks/step",
+													"attributes": {
+														"label": "Pick a date"
+													},
+													"innerBlocks": [
+														{
+															"name": "blicks/text",
+															"attributes": {
+																"content": "Any open departure above."
+															},
+															"blicks": {
+																"spacing.margin": {
+																	"default": {
+																		"base": {
+																			"top": "0",
+																			"bottom": "0"
+																		}
+																	}
+																}
+															}
+														}
+													]
+												},
+												{
+													"name": "blicks/step",
+													"attributes": {
+														"label": "Pay the deposit"
+													},
+													"innerBlocks": [
+														{
+															"name": "blicks/text",
+															"attributes": {
+																"content": "20% now, the rest 60 days out."
+															},
+															"blicks": {
+																"spacing.margin": {
+																	"default": {
+																		"base": {
+																			"top": "0",
+																			"bottom": "0"
+																		}
+																	}
+																}
+															}
+														}
+													]
+												},
+												{
+													"name": "blicks/step",
+													"attributes": {
+														"label": "We confirm"
+													},
+													"innerBlocks": [
+														{
+															"name": "blicks/text",
+															"attributes": {
+																"content": "Within 24 hours, with your guide’s name."
+															},
+															"blicks": {
+																"spacing.margin": {
+																	"default": {
+																		"base": {
+																			"top": "0",
+																			"bottom": "0"
+																		}
+																	}
+																}
+															}
+														}
+													]
+												}
+											]
+										}
+									]
+								}
+							]
+						},
+						{
+							"name": "blicks/section",
+							"attributes": {
+								"contentMaxWidth": "var(--wp--style--global--wide-size, 1200px)"
+							},
+							"innerBlocks": [
+								{
+									"name": "blicks-kits/trip-info",
+									"attributes": {
+										"layout": "classic"
+									},
+									"innerBlocks": [
+										{
+											"name": "blicks/heading",
+											"attributes": {
+												"level": 2,
+												"content": "Trip info"
+											}
+										},
+										{
+											"name": "blicks/loop",
+											"attributes": {
+												"source": "blicks-kits/facts",
+												"limit": 50,
+												"layout": "list",
+												"gap": "sm"
+											},
+											"innerBlocks": [
+												{
+													"name": "blicks/box",
+													"blicks": {
+														"layout.display": {
+															"default": {
+																"base": "flex"
+															}
+														},
+														"layout.flexDirection": {
+															"default": {
+																"base": "row"
+															}
+														},
+														"layout.alignItems": {
+															"default": {
+																"base": "start"
+															}
+														},
+														"layout.justifyContent": {
+															"default": {
+																"base": "space-between"
+															}
+														},
+														"layout.gapColumn": {
+															"default": {
+																"base": "24px"
+															}
+														},
+														"spacing.padding": {
+															"default": {
+																"base": {
+																	"top": "11px",
+																	"right": "2px",
+																	"bottom": "11px",
+																	"left": "2px"
+																}
+															}
+														},
+														"border.width": {
+															"default": {
+																"base": {
+																	"top": "0",
+																	"right": "0",
+																	"bottom": "1px",
+																	"left": "0"
+																}
+															}
+														},
+														"border.style": {
+															"default": {
+																"base": "solid"
+															}
+														},
+														"border.color": {
+															"default": {
+																"base": "border"
+															}
+														}
+													},
+													"attributes": {
+														"kind": "plain",
+														"tag": "div"
+													},
+													"innerBlocks": [
+														{
+															"name": "blicks/box",
+															"blicks": {
+																"layout.display": {
+																	"default": {
+																		"base": "flex"
+																	}
+																},
+																"layout.flexDirection": {
+																	"default": {
+																		"base": "row"
+																	}
+																},
+																"layout.alignItems": {
+																	"default": {
+																		"base": "center"
+																	}
+																},
+																"layout.gapColumn": {
+																	"default": {
+																		"base": "8px"
+																	}
+																}
+															},
+															"attributes": {
+																"kind": "plain",
+																"tag": "div"
+															},
+															"innerBlocks": [
+																{
+																	"name": "blicks/icon",
+																	"blicks": {
+																		"colors.text": {
+																			"default": {
+																				"base": "muted-foreground"
+																			}
+																		},
+																		"flexChild.shrink": {
+																			"default": {
+																				"base": "0"
+																			}
+																		}
+																	},
+																	"attributes": {
+																		"icon": "circle-check",
+																		"size": "17px"
+																	}
+																},
+																{
+																	"name": "blicks/text",
+																	"blicks": {
+																		"spacing.margin": {
+																			"default": {
+																				"base": {
+																					"top": "0",
+																					"right": "0",
+																					"bottom": "0",
+																					"left": "0"
+																				}
+																			}
+																		},
+																		"typography.fontSize": {
+																			"default": {
+																				"base": "14px"
+																			}
+																		},
+																		"colors.text": {
+																			"default": {
+																				"base": "muted-foreground"
+																			}
+																		}
+																	},
+																	"attributes": {
+																		"content": "Label",
+																		"metadata": {
+																			"bindings": {
+																				"content": {
+																					"source": "blicks/item",
+																					"args": {
+																						"key": "label"
+																					}
+																				}
+																			}
+																		}
+																	}
+																}
+															]
+														},
+														{
+															"name": "blicks/text",
+															"blicks": {
+																"spacing.margin": {
+																	"default": {
+																		"base": {
+																			"top": "0",
+																			"right": "0",
+																			"bottom": "0",
+																			"left": "0"
+																		}
+																	}
+																},
+																"typography.fontSize": {
+																	"default": {
+																		"base": "15px"
+																	}
+																},
+																"typography.fontWeight": {
+																	"default": {
+																		"base": "600"
+																	}
+																},
+																"typography.textAlign": {
+																	"default": {
+																		"base": "right"
+																	}
+																}
+															},
+															"attributes": {
+																"content": "Value",
+																"metadata": {
+																	"bindings": {
+																		"content": {
+																			"source": "blicks/item",
+																			"args": {
+																				"key": "value"
+																			}
+																		}
+																	}
+																}
+															}
+														}
+													]
+												}
+											]
+										}
+									]
+								}
+							]
+						},
+						{
+							"name": "blicks-kits/trip-sections",
+							"attributes": {
+								"links": [
+									{
+										"label": "Dates",
+										"target": "dates"
+									},
+									{
+										"label": "Day by day",
+										"target": "itinerary"
+									},
+									{
+										"label": "What’s included",
+										"target": "included"
+									},
+									{
+										"label": "Night by night",
+										"target": "map"
+									},
+									{
+										"label": "Reviews",
+										"target": "reviews"
+									}
+								]
+							}
+						},
+						{
+							"name": "blicks/section",
+							"attributes": {
+								"contentMaxWidth": "var(--wp--style--global--wide-size, 1200px)",
+								"htmlAttributes": [
+									{
+										"name": "id",
+										"value": "itinerary"
+									}
+								]
+							},
+							"innerBlocks": [
+								{
+									"name": "blicks-kits/itinerary",
+									"attributes": {
+										"layout": "ascent"
+									},
+									"innerBlocks": [
+										{
+											"name": "blicks/heading",
+											"attributes": {
+												"level": 2,
+												"content": "Itinerary"
+											}
+										},
+										{
+											"name": "blicks/loop",
+											"attributes": {
+												"source": "blicks-kits/days",
+												"limit": 50,
+												"layout": "list"
+											},
+											"innerBlocks": [
+												{
+													"name": "blicks/box",
+													"blicks": {
+														"layout.display": {
+															"default": {
+																"base": "flex"
+															}
+														},
+														"layout.flexDirection": {
+															"default": {
+																"base": "column"
+															}
+														},
+														"layout.gapRow": {
+															"default": {
+																"base": "sm"
+															}
+														}
+													},
+													"attributes": {
+														"kind": "plain",
+														"tag": "div"
+													},
+													"innerBlocks": [
+														{
+															"name": "blicks/text",
+															"blicks": {
+																"spacing.margin": {
+																	"default": {
+																		"base": {
+																			"top": "0",
+																			"right": "0",
+																			"bottom": "0",
+																			"left": "0"
+																		}
+																	}
+																},
+																"typography.fontSize": {
+																	"default": {
+																		"base": "16px"
+																	}
+																},
+																"typography.lineHeight": {
+																	"default": {
+																		"base": "1.6"
+																	}
+																},
+																"layout.maxWidth": {
+																	"default": {
+																		"base": "68ch"
+																	}
+																}
+															},
+															"attributes": {
+																"content": "What the day holds.",
+																"metadata": {
+																	"bindings": {
+																		"content": {
+																			"source": "blicks/item",
+																			"args": {
+																				"key": "content"
+																			}
+																		}
+																	}
+																}
+															}
+														},
+														{
+															"name": "blicks/image",
+															"blicks": {
+																"border.radius": {
+																	"default": {
+																		"base": {
+																			"topLeft": "md",
+																			"topRight": "md",
+																			"bottomRight": "md",
+																			"bottomLeft": "md"
+																		}
+																	}
+																},
+																"layout.maxWidth": {
+																	"default": {
+																		"base": "420px"
+																	}
+																}
+															},
+															"attributes": {
+																"aspectRatio": "4/3",
+																"metadata": {
+																	"bindings": {
+																		"url": {
+																			"source": "blicks/item",
+																			"args": {
+																				"key": "image"
+																			}
+																		},
+																		"alt": {
+																			"source": "blicks/item",
+																			"args": {
+																				"key": "image_alt"
+																			}
+																		}
+																	}
+																}
+															}
+														}
+													]
+												}
+											]
+										}
+									]
+								}
+							]
+						},
+						{
+							"name": "blicks/section",
+							"attributes": {
+								"contentMaxWidth": "var(--wp--style--global--wide-size, 1200px)",
+								"htmlAttributes": [
+									{
+										"name": "id",
+										"value": "included"
+									}
+								]
+							},
+							"blicks": {
+								"colors.background": {
+									"default": {
+										"base": "muted"
+									}
+								}
+							},
+							"innerBlocks": [
+								{
+									"name": "blicks-kits/whats-included",
+									"attributes": {
+										"layout": "value"
+									},
+									"innerBlocks": [
+										{
+											"name": "blicks/heading",
+											"attributes": {
+												"level": 2,
+												"content": "What’s included"
+											}
+										},
+										{
+											"name": "blicks/loop",
+											"attributes": {
+												"source": "blicks-kits/lines",
+												"limit": 50,
+												"layout": "list",
+												"gap": "sm"
+											},
+											"innerBlocks": [
+												{
+													"name": "blicks/box",
+													"blicks": {
+														"layout.display": {
+															"default": {
+																"base": "flex"
+															}
+														},
+														"layout.flexDirection": {
+															"default": {
+																"base": "row"
+															}
+														},
+														"layout.alignItems": {
+															"default": {
+																"base": "start"
+															}
+														},
+														"layout.gapColumn": {
+															"default": {
+																"base": "xs"
+															}
+														},
+														"layout.gapRow": {
+															"default": {
+																"base": "xs"
+															}
+														},
+														"spacing.padding": {
+															"default": {
+																"base": {
+																	"top": "4px",
+																	"right": "0",
+																	"bottom": "4px",
+																	"left": "0"
+																}
+															}
+														}
+													},
+													"attributes": {
+														"kind": "plain",
+														"tag": "div"
+													},
+													"innerBlocks": [
+														{
+															"name": "blicks/icon",
+															"blicks": {
+																"colors.text": {
+																	"default": {
+																		"base": "primary"
+																	}
+																},
+																"flexChild.shrink": {
+																	"default": {
+																		"base": "0"
+																	}
+																}
+															},
+															"attributes": {
+																"icon": "circle-check",
+																"size": "18px"
+															}
+														},
+														{
+															"name": "blicks/text",
+															"blicks": {
+																"typography.fontSize": {
+																	"default": {
+																		"base": "15px"
+																	}
+																},
+																"spacing.margin": {
+																	"default": {
+																		"base": {
+																			"top": "0",
+																			"right": "0",
+																			"bottom": "0",
+																			"left": "0"
+																		}
+																	}
+																}
+															},
+															"attributes": {
+																"content": "A line",
+																"metadata": {
+																	"bindings": {
+																		"content": {
+																			"source": "blicks/item",
+																			"args": {
+																				"key": "text"
+																			}
+																		}
+																	}
+																}
+															}
+														}
+													]
+												}
+											]
+										}
+									]
+								}
+							]
+						},
+						{
+							"name": "blicks/section",
+							"attributes": {
+								"contentMaxWidth": "var(--wp--style--global--wide-size, 1200px)",
+								"htmlAttributes": [
+									{
+										"name": "id",
+										"value": "map"
+									}
+								]
+							},
+							"innerBlocks": [
+								{
+									"name": "blicks/box",
+									"blicks": {
+										"layout.display": {
+											"default": {
+												"base": "flex"
+											}
+										},
+										"layout.flexDirection": {
+											"default": {
+												"base": "column"
+											}
+										},
+										"layout.gapRow": {
+											"default": {
+												"base": "lg"
+											}
+										}
+									},
+									"innerBlocks": [
+										{
+											"name": "blicks/heading",
+											"attributes": {
+												"level": 2,
+												"content": "Where you sleep, night by night"
+											},
+											"blicks": {
+												"animation.name": {
+													"default": {
+														"base": "bl-rise"
+													}
+												},
+												"animation.timeline": {
+													"default": {
+														"base": "view()"
+													}
+												},
+												"animation.range": {
+													"default": {
+														"base": "entry 0% cover 25%"
+													}
+												},
+												"animation.fillMode": {
+													"default": {
+														"base": "both"
+													}
+												}
+											}
+										},
+										{
+											"name": "blicks-kits/trip-map",
+											"attributes": {
+												"layout": "dates"
+											}
+										}
+									]
+								}
+							]
+						},
+						{
+							"name": "blicks/section",
+							"attributes": {
+								"contentMaxWidth": "var(--wp--style--global--wide-size, 1200px)",
+								"htmlAttributes": [
+									{
+										"name": "id",
+										"value": "reviews"
+									}
+								]
+							},
+							"innerBlocks": [
+								{
+									"name": "blicks/box",
+									"blicks": {
+										"layout.display": {
+											"default": {
+												"base": "flex"
+											}
+										},
+										"layout.flexDirection": {
+											"default": {
+												"base": "column"
+											}
+										},
+										"layout.gapRow": {
+											"default": {
+												"base": "md"
+											}
+										}
+									},
+									"innerBlocks": [
+										{
+											"name": "blicks/heading",
+											"attributes": {
+												"level": 2,
+												"content": "Reviews"
+											}
+										},
+										{
+											"name": "blicks/text",
+											"attributes": {
+												"content": "Rating",
+												"metadata": {
+													"bindings": {
+														"content": {
+															"source": "blicks/item",
+															"args": {
+																"key": "reviews_label"
+															}
+														}
+													}
+												}
+											},
+											"blicks": {
+												"spacing.margin": {
+													"default": {
+														"base": {
+															"top": "0",
+															"bottom": "0"
+														}
+													}
+												},
+												"colors.text": {
+													"default": {
+														"base": "muted-foreground"
+													}
+												}
+											}
+										},
+										{
+											"name": "blicks/loop",
+											"attributes": {
+												"source": "item",
+												"path": "reviews",
+												"limit": 4,
+												"columns": {
+													"desktop": 2,
+													"tablet": 2,
+													"phone": 1
+												}
+											},
+											"innerBlocks": [
+												{
+													"name": "blicks/box",
+													"blicks": {
+														"layout.display": {
+															"default": {
+																"base": "flex"
+															}
+														},
+														"layout.flexDirection": {
+															"default": {
+																"base": "column"
+															}
+														},
+														"layout.gapRow": {
+															"default": {
+																"base": "xs"
+															}
+														},
+														"colors.background": {
+															"default": {
+																"base": "card"
+															}
+														},
+														"border.radius": {
+															"default": {
+																"base": {
+																	"topLeft": "14px",
+																	"topRight": "14px",
+																	"bottomRight": "14px",
+																	"bottomLeft": "14px"
+																}
+															}
+														},
+														"spacing.padding": {
+															"default": {
+																"base": {
+																	"top": "16px",
+																	"right": "16px",
+																	"bottom": "16px",
+																	"left": "16px"
+																}
+															}
+														}
+													},
+													"innerBlocks": [
+														{
+															"name": "blicks/text",
+															"blicks": {
+																"typography.fontSize": {
+																	"default": {
+																		"base": "14px"
+																	}
+																},
+																"spacing.margin": {
+																	"default": {
+																		"base": {
+																			"top": "0",
+																			"right": "0",
+																			"bottom": "0",
+																			"left": "0"
+																		}
+																	}
+																},
+																"colors.text": {
+																	"default": {
+																		"base": "primary"
+																	}
+																},
+																"typography.letterSpacing": {
+																	"default": {
+																		"base": "0.08em"
+																	}
+																}
+															},
+															"attributes": {
+																"content": "★★★★★",
+																"metadata": {
+																	"bindings": {
+																		"content": {
+																			"source": "blicks/item",
+																			"args": {
+																				"key": "stars_label"
+																			}
+																		}
+																	}
+																}
+															}
+														},
+														{
+															"name": "blicks/heading",
+															"blicks": {
+																"typography.fontSize": {
+																	"default": {
+																		"base": "15px"
+																	}
+																},
+																"typography.fontWeight": {
+																	"default": {
+																		"base": "800"
+																	}
+																},
+																"typography.lineHeight": {
+																	"default": {
+																		"base": "1.25"
+																	}
+																},
+																"spacing.margin": {
+																	"default": {
+																		"base": {
+																			"top": "0",
+																			"right": "0",
+																			"bottom": "0",
+																			"left": "0"
+																		}
+																	}
+																}
+															},
+															"attributes": {
+																"level": 3,
+																"content": "Review title",
+																"metadata": {
+																	"bindings": {
+																		"content": {
+																			"source": "blicks/item",
+																			"args": {
+																				"key": "title"
+																			}
+																		}
+																	}
+																}
+															}
+														},
+														{
+															"name": "blicks/text",
+															"blicks": {
+																"typography.fontSize": {
+																	"default": {
+																		"base": "14px"
+																	}
+																},
+																"spacing.margin": {
+																	"default": {
+																		"base": {
+																			"top": "0",
+																			"right": "0",
+																			"bottom": "0",
+																			"left": "0"
+																		}
+																	}
+																},
+																"colors.text": {
+																	"default": {
+																		"base": "muted-foreground"
+																	}
+																},
+																"typography.lineHeight": {
+																	"default": {
+																		"base": "1.5"
+																	}
+																}
+															},
+															"attributes": {
+																"content": "What they said.",
+																"metadata": {
+																	"bindings": {
+																		"content": {
+																			"source": "blicks/item",
+																			"args": {
+																				"key": "content"
+																			}
+																		}
+																	}
+																}
+															}
+														},
+														{
+															"name": "blicks/box",
+															"blicks": {
+																"layout.display": {
+																	"default": {
+																		"base": "flex"
+																	}
+																},
+																"layout.flexDirection": {
+																	"default": {
+																		"base": "row"
+																	}
+																},
+																"layout.alignItems": {
+																	"default": {
+																		"base": "center"
+																	}
+																},
+																"layout.gapColumn": {
+																	"default": {
+																		"base": "xs"
+																	}
+																},
+																"layout.gapRow": {
+																	"default": {
+																		"base": "xs"
+																	}
+																},
+																"layout.flexWrap": {
+																	"default": {
+																		"base": "wrap"
+																	}
+																}
+															},
+															"innerBlocks": [
+																{
+																	"name": "blicks/text",
+																	"blicks": {
+																		"typography.fontSize": {
+																			"default": {
+																				"base": "13px"
+																			}
+																		},
+																		"spacing.margin": {
+																			"default": {
+																				"base": {
+																					"top": "0",
+																					"right": "0",
+																					"bottom": "0",
+																					"left": "0"
+																				}
+																			}
+																		},
+																		"typography.fontWeight": {
+																			"default": {
+																				"base": "700"
+																			}
+																		}
+																	},
+																	"attributes": {
+																		"content": "Name",
+																		"metadata": {
+																			"bindings": {
+																				"content": {
+																					"source": "blicks/item",
+																					"args": {
+																						"key": "author"
+																					}
+																				}
+																			}
+																		}
+																	}
+																},
+																{
+																	"name": "blicks/text",
+																	"blicks": {
+																		"typography.fontSize": {
+																			"default": {
+																				"base": "13px"
+																			}
+																		},
+																		"spacing.margin": {
+																			"default": {
+																				"base": {
+																					"top": "0",
+																					"right": "0",
+																					"bottom": "0",
+																					"left": "0"
+																				}
+																			}
+																		},
+																		"colors.text": {
+																			"default": {
+																				"base": "muted-foreground"
+																			}
+																		}
+																	},
+																	"attributes": {
+																		"content": "Month",
+																		"metadata": {
+																			"bindings": {
+																				"content": {
+																					"source": "blicks/item",
+																					"args": {
+																						"key": "date_label"
+																					}
+																				}
+																			}
+																		}
+																	}
+																}
+															]
+														}
+													]
+												}
+											],
+											"blicks": {
+												"animation.name": {
+													"default": {
+														"base": "bl-rise"
+													}
+												},
+												"animation.timeline": {
+													"default": {
+														"base": "view()"
+													}
+												},
+												"animation.range": {
+													"default": {
+														"base": "entry 0% cover 25%"
+													}
+												},
+												"animation.fillMode": {
+													"default": {
+														"base": "both"
+													}
+												}
+											}
+										},
+										{
+											"name": "blicks/heading",
+											"attributes": {
+												"level": 2,
+												"content": "Questions"
+											}
+										},
+										{
+											"name": "blicks/loop",
+											"attributes": {
+												"source": "item",
+												"path": "faq",
+												"limit": 8,
+												"layout": "accordion"
+											},
+											"innerBlocks": [
+												{
+													"name": "blicks/accordion-title",
+													"innerBlocks": [
+														{
+															"name": "blicks/heading",
+															"attributes": {
+																"level": 3,
+																"content": "Question",
+																"metadata": {
+																	"bindings": {
+																		"content": {
+																			"source": "blicks/item",
+																			"args": {
+																				"key": "question"
+																			}
+																		}
+																	}
+																}
+															},
+															"blicks": {
+																"typography.fontSize": {
+																	"default": {
+																		"base": "lg"
+																	}
+																}
+															}
+														}
+													]
+												},
+												{
+													"name": "blicks/accordion-panel",
+													"innerBlocks": [
+														{
+															"name": "blicks/text",
+															"attributes": {
+																"content": "Answer",
+																"metadata": {
+																	"bindings": {
+																		"content": {
+																			"source": "blicks/item",
+																			"args": {
+																				"key": "answer"
+																			}
+																		}
+																	}
+																}
+															},
+															"blicks": {
+																"spacing.margin": {
+																	"default": {
+																		"base": {
+																			"top": "0",
+																			"bottom": "0"
+																		}
+																	}
+																},
+																"colors.text": {
+																	"default": {
+																		"base": "muted-foreground"
+																	}
+																}
+															}
+														}
+													]
+												}
+											]
+										}
+									]
+								}
+							]
+						},
+						{
+							"name": "blicks/section",
+							"attributes": {
+								"contentMaxWidth": "var(--wp--style--global--wide-size, 1200px)",
+								"htmlAttributes": [
+									{
+										"name": "data-bk-needs-items",
+										"value": "1"
+									}
+								]
+							},
+							"innerBlocks": [
+								{
+									"name": "blicks/box",
+									"blicks": {
+										"layout.display": {
+											"default": {
+												"base": "flex"
+											}
+										},
+										"layout.flexDirection": {
+											"default": {
+												"base": "column"
+											}
+										},
+										"layout.gapRow": {
+											"default": {
+												"base": "lg"
+											}
+										}
+									},
+									"innerBlocks": [
+										{
+											"name": "blicks/heading",
+											"attributes": {
+												"level": 2,
+												"content": "You might also like"
+											}
+										},
+										{
+											"name": "blicks/loop",
+											"attributes": {
+												"source": "blicks-kits/trips",
+												"sourceArgs": {
+													"which": "related"
+												},
+												"limit": 3,
+												"columns": {
+													"desktop": 3,
+													"tablet": 2,
+													"phone": 1
+												},
+												"gap": "md"
+											},
+											"blicks": {
+												"animation.name": {
+													"default": {
+														"base": "bl-rise"
+													}
+												},
+												"animation.timeline": {
+													"default": {
+														"base": "view()"
+													}
+												},
+												"animation.range": {
+													"default": {
+														"base": "entry 0% cover 25%"
+													}
+												},
+												"animation.fillMode": {
+													"default": {
+														"base": "both"
+													}
+												}
+											},
+											"innerBlocks": [
+												{
+													"name": "blicks/box",
+													"blicks": {
+														"colors.background": {
+															"default": {
+																"base": "background"
+															}
+														},
+														"border.radius": {
+															"default": {
+																"base": {
+																	"topLeft": "16px",
+																	"topRight": "16px",
+																	"bottomRight": "16px",
+																	"bottomLeft": "16px"
+																}
+															}
+														},
+														"layout.overflow": {
+															"default": {
+																"base": "hidden"
+															}
+														},
+														"layout.gapRow": {
+															"default": {
+																"base": "0px"
+															}
+														},
+														"effects.boxShadow": {
+															"default": {
+																"base": "md"
+															}
+														}
+													},
+													"attributes": {
+														"kind": "card",
+														"tag": "article"
+													},
+													"innerBlocks": [
+														{
+															"name": "blicks/image",
+															"attributes": {
+																"metadata": {
+																	"bindings": {
+																		"url": {
+																			"source": "blicks/item",
+																			"args": {
+																				"key": "featured_image"
+																			}
+																		},
+																		"alt": {
+																			"source": "blicks/item",
+																			"args": {
+																				"key": "featured_image_alt"
+																			}
+																		}
+																	}
+																},
+																"aspectRatio": "4/3"
+															}
+														},
+														{
+															"name": "blicks/box",
+															"blicks": {
+																"spacing.padding": {
+																	"default": {
+																		"base": {
+																			"top": "16px",
+																			"right": "18px",
+																			"bottom": "18px",
+																			"left": "18px"
+																		}
+																	}
+																},
+																"layout.gapRow": {
+																	"default": {
+																		"base": "sm"
+																	}
+																}
+															},
+															"attributes": {
+																"kind": "plain",
+																"tag": "div"
+															},
+															"innerBlocks": [
+																{
+																	"name": "blicks/text",
+																	"blicks": {
+																		"typography.fontSize": {
+																			"default": {
+																				"base": "12px"
+																			}
+																		},
+																		"typography.fontWeight": {
+																			"default": {
+																				"base": "700"
+																			}
+																		},
+																		"typography.textTransform": {
+																			"default": {
+																				"base": "uppercase"
+																			}
+																		},
+																		"typography.letterSpacing": {
+																			"default": {
+																				"base": "0.06em"
+																			}
+																		},
+																		"colors.text": {
+																			"default": {
+																				"base": "primary"
+																			}
+																		},
+																		"spacing.margin": {
+																			"default": {
+																				"base": {
+																					"top": "0",
+																					"right": "0",
+																					"bottom": "0",
+																					"left": "0"
+																				}
+																			}
+																		}
+																	},
+																	"attributes": {
+																		"content": "Destination",
+																		"metadata": {
+																			"bindings": {
+																				"content": {
+																					"source": "blicks/item",
+																					"args": {
+																						"key": "destination"
+																					}
+																				}
+																			}
+																		}
+																	}
+																},
+																{
+																	"name": "blicks/heading",
+																	"blicks": {
+																		"typography.fontSize": {
+																			"default": {
+																				"base": "20px"
+																			}
+																		},
+																		"typography.fontWeight": {
+																			"default": {
+																				"base": "800"
+																			}
+																		},
+																		"typography.lineHeight": {
+																			"default": {
+																				"base": "1.25"
+																			}
+																		},
+																		"spacing.margin": {
+																			"default": {
+																				"base": {
+																					"top": "0",
+																					"right": "0",
+																					"bottom": "0",
+																					"left": "0"
+																				}
+																			}
+																		}
+																	},
+																	"attributes": {
+																		"level": 3,
+																		"content": "Trip name",
+																		"metadata": {
+																			"bindings": {
+																				"content": {
+																					"source": "blicks/item",
+																					"args": {
+																						"key": "title"
+																					}
+																				}
+																			}
+																		}
+																	}
+																},
+																{
+																	"name": "blicks/text",
+																	"blicks": {
+																		"typography.fontSize": {
+																			"default": {
+																				"base": "14px"
+																			}
+																		},
+																		"colors.text": {
+																			"default": {
+																				"base": "muted-foreground"
+																			}
+																		},
+																		"spacing.margin": {
+																			"default": {
+																				"base": {
+																					"top": "0",
+																					"right": "0",
+																					"bottom": "0",
+																					"left": "0"
+																				}
+																			}
+																		}
+																	},
+																	"attributes": {
+																		"content": "Duration",
+																		"metadata": {
+																			"bindings": {
+																				"content": {
+																					"source": "blicks/item",
+																					"args": {
+																						"key": "duration_label"
+																					}
+																				}
+																			}
+																		}
+																	}
+																},
+																{
+																	"name": "blicks/text",
+																	"blicks": {
+																		"typography.fontSize": {
+																			"default": {
+																				"base": "14px"
+																			}
+																		},
+																		"colors.text": {
+																			"default": {
+																				"base": "muted-foreground"
+																			}
+																		},
+																		"spacing.margin": {
+																			"default": {
+																				"base": {
+																					"top": "0",
+																					"right": "0",
+																					"bottom": "0",
+																					"left": "0"
+																				}
+																			}
+																		}
+																	},
+																	"attributes": {
+																		"content": "Reviews",
+																		"metadata": {
+																			"bindings": {
+																				"content": {
+																					"source": "blicks/item",
+																					"args": {
+																						"key": "reviews_label"
+																					}
+																				}
+																			}
+																		}
+																	}
+																},
+																{
+																	"name": "blicks/text",
+																	"blicks": {
+																		"typography.fontSize": {
+																			"default": {
+																				"base": "14px"
+																			}
+																		},
+																		"colors.text": {
+																			"default": {
+																				"base": "muted-foreground"
+																			}
+																		},
+																		"spacing.margin": {
+																			"default": {
+																				"base": {
+																					"top": "0",
+																					"right": "0",
+																					"bottom": "0",
+																					"left": "0"
+																				}
+																			}
+																		}
+																	},
+																	"attributes": {
+																		"content": "Next departure",
+																		"metadata": {
+																			"bindings": {
+																				"content": {
+																					"source": "blicks/item",
+																					"args": {
+																						"key": "departure_line"
+																					}
+																				}
+																			}
+																		}
+																	}
+																},
+																{
+																	"name": "blicks/box",
+																	"blicks": {
+																		"layout.display": {
+																			"default": {
+																				"base": "flex"
+																			}
+																		},
+																		"layout.flexDirection": {
+																			"default": {
+																				"base": "row"
+																			}
+																		},
+																		"layout.flexWrap": {
+																			"default": {
+																				"base": "wrap"
+																			}
+																		},
+																		"layout.alignItems": {
+																			"default": {
+																				"base": "baseline"
+																			}
+																		},
+																		"layout.gapColumn": {
+																			"default": {
+																				"base": "xs"
+																			}
+																		},
+																		"layout.gapRow": {
+																			"default": {
+																				"base": "0px"
+																			}
+																		}
+																	},
+																	"innerBlocks": [
+																		{
+																			"name": "blicks/text",
+																			"blicks": {
+																				"typography.fontSize": {
+																					"default": {
+																						"base": "18px"
+																					}
+																				},
+																				"typography.fontWeight": {
+																					"default": {
+																						"base": "700"
+																					}
+																				},
+																				"spacing.margin": {
+																					"default": {
+																						"base": {
+																							"top": "0",
+																							"right": "0",
+																							"bottom": "0",
+																							"left": "0"
+																						}
+																					}
+																				}
+																			},
+																			"attributes": {
+																				"content": "From $0",
+																				"metadata": {
+																					"bindings": {
+																						"content": {
+																							"source": "blicks/item",
+																							"args": {
+																								"key": "price",
+																								"before": "From ",
+																								"format": "currency",
+																								"opts": {
+																									"currencyField": "currency"
+																								}
+																							}
+																						}
+																					}
+																				}
+																			}
+																		},
+																		{
+																			"name": "blicks/text",
+																			"blicks": {
+																				"typography.fontSize": {
+																					"default": {
+																						"base": "13px"
+																					}
+																				},
+																				"spacing.margin": {
+																					"default": {
+																						"base": {
+																							"top": "0",
+																							"right": "0",
+																							"bottom": "0",
+																							"left": "0"
+																						}
+																					}
+																				},
+																				"colors.text": {
+																					"default": {
+																						"base": "muted-foreground"
+																					}
+																				}
+																			},
+																			"attributes": {
+																				"content": "per person",
+																				"metadata": {
+																					"bindings": {
+																						"content": {
+																							"source": "blicks/item",
+																							"args": {
+																								"key": "per_label"
+																							}
+																						}
+																					}
+																				}
+																			}
+																		}
+																	]
+																},
+																{
+																	"name": "blicks/button",
+																	"attributes": {
+																		"text": "View trip",
+																		"metadata": {
+																			"bindings": {
+																				"url": {
+																					"source": "blicks/item",
+																					"args": {
+																						"key": "url"
+																					}
+																				}
+																			}
+																		}
+																	}
+																}
+															]
+														}
+													]
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				}
+			]
+		}
+	]
+}

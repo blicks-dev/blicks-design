@@ -76,7 +76,7 @@ async function call( door: Door, name: string, args: Record<string, unknown> ): 
 	const full = mine ? `mcp__app__${ name }` : sitePrefix( door.base.site ) + name;
 	const id = `gw_${ randomBytes( 8 ).toString( 'hex' ) }`;
 	const asked = { type: 'assistant', message: { content: [ { type: 'tool_use', id, name: full, input: args } ] } };
-	noteLayout( asked, door.hands, door.base.session.postId );
+	noteLayout( asked, door.hands, door.base.session );
 	door.mapper.map( asked ).forEach( door.onEvent );
 
 	let result: Json;
@@ -96,7 +96,7 @@ async function call( door: Door, name: string, args: Record<string, unknown> ): 
 		result = said( ( e as Error ).message );
 	}
 	const answered = { type: 'user', message: { content: [ { type: 'tool_result', tool_use_id: id, content: result?.content ?? [], is_error: true === result?.isError } ] } };
-	noteLayout( answered, door.hands, door.base.session.postId );
+	noteLayout( answered, door.hands, door.base.session );
 	door.mapper.map( answered ).forEach( door.onEvent );
 	// Structured output is left out: a client that checks it against a schema it was not given would refuse it.
 	return { content: result?.content ?? [], ...( result?.isError ? { isError: true } : {} ) };

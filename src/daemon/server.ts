@@ -22,6 +22,8 @@ import { binOf, detect, specOf } from './providers';
 import { relaunchWithTrust, trustSystemCas } from './trust';
 import { Sandbox, SANDBOX_ID } from './sandbox';
 import { blicksMcp, catalogFor, catalogStale, Mcp } from './catalog';
+import { RULE_FILES, ruleSets, type RuleSet } from './rules';
+import { keepSnapshot, listTripTemplates, readSnapshot, writeTemplate } from './trip-template';
 import { outline } from './markup';
 import { Approvals, authHeader, fresh } from './oauth';
 import { checkPage, closeBrowser } from './check';
@@ -30,7 +32,7 @@ import { applyVariant, variantCount, variantPrompt, variantsSummary } from './va
 import { cleanRefs, refsNote } from './refs';
 import { FRESH_OVER, handover, recap } from './recap';
 import { readTexts, rephrase, saveEdits, tidy } from './quick';
-import { buildsBlicks, onDraft, siteWide, type SubTarget, type TextEdit, type PageRef, type PreviewInfo, type Site, type VariantOption, type VariantSet } from '../shared/types';
+import { buildsBlicks, layoutArgs, onDraft, siteWide, tripTemplate, type SubTarget, type TripTemplates, type TextEdit, type PageRef, type PreviewInfo, type Site, type VariantOption, type VariantSet } from '../shared/types';
 
 const HERE = dirname( fileURLToPath( import.meta.url ) );
 const PORT = Number( process.env.BLICKS_DESIGN_PORT ) || 4319;
@@ -103,14 +105,13 @@ const live = new Map<string, { abort: AbortController | null; since: number; cli
 
 /**
  * The agent's instructions: the rules for working on a live site, then the block JSON reference
- * and the design-to-blocks mapping. All three ship with the app, in `agent/`.
+ * and the design-to-blocks mapping; Kits' trip-page guide on a site that has Blicks Kits. All ship
+ * with the app, in `agent/`.
  */
 const rulesRead = new Map<string, { stamp: string; text: string }>();
 
-function rules( kind: 'blicks' | 'connect' = 'blicks' ): string {
-	const files = ( 'connect' === kind
-		? [ join( 'connect', 'CLAUDE.md' ) ]
-		: [ 'CLAUDE.md', join( 'references', 'spec.md' ), join( 'references', 'mapping.md' ) ] ).map( ( name ) => join( HERE, '..', 'agent', name ) );
+function rules( kind: RuleSet = 'blicks' ): string {
+	const files = RULE_FILES[ kind ].map( ( name ) => join( HERE, '..', 'agent', name ) );
 	// Read again only when a file changed: an edit to the rules reaches the next turn without a restart.
 	const stamp = files.map( ( f ) => statSync( f ).mtimeMs ).join( ',' );
 	const had = rulesRead.get( kind );
@@ -198,6 +199,9 @@ async function wpFor( siteId: string ): Promise<{ wp: SiteApi; password: string 
  * template, a real page of the site, showing the draft copy (or the original, on a live session).
  */
 async function previewOf( wp: SiteApi, session: Session ): Promise<PreviewInfo> {
+	if ( tripTemplate( session ) ) {
+		return templatePreview( session );
+	}
 	if ( ! siteWide( session ) ) {
 		return withSubtasks( wp, session, await wp.preview( session.postId ) );
 	}
@@ -207,6 +211,35 @@ async function previewOf( wp: SiteApi, session: Session ): Promise<PreviewInfo> 
 	return onDraft( session )
 		? wp.previewPart( session.restBase, session.restId, session.slug ?? '', session.postId )
 		: wp.previewSiteWide( session.restBase, session.restId, session.slug ?? '' );
+}
+
+/** The template's MCP client, on the session's site. */
+async function templateMcp( session: Session ): Promise<Mcp> {
+	const site = siteOf( session.siteId );
+	if ( ! site ) {
+		throw new HttpError( 404, 'That site is no longer saved.' );
+	}
+	const mcp = blicksMcp( site, await passwordOf( site.id ) );
+	await mcp.open();
+	return mcp;
+}
+
+/** A trip template drawn with its preview trip: the link Blicks gives with `previewWith` (Kits can make it force this template). */
+async function templatePreview( session: Session ): Promise<PreviewInfo> {
+	const read = await ( await templateMcp( session ) ).call( 'blicks-get-post-layout', layoutArgs( session ) );
+	const url = String( read?.preview?.url ?? '' ) || null;
+	const site = siteOf( session.siteId );
+	return { previewUrl: url, editUrl: `${ site?.url ?? '' }/wp-admin/${ Wp.siteEditor( 'templates', session.restId ?? '' ) }`, draftUrl: url ?? '' };
+}
+
+/** Whether the account can edit templates (`edit_theme_options`). Null when that cannot be asked: a Connect password works only on Connect. */
+async function canEditTemplates( site: Site, password: string ): Promise<boolean | null> {
+	if ( 'connect' === site.kind ) {
+		return null;
+	}
+	const res = await fetch( `${ site.url }/wp-json/wp/v2/users/me?context=edit&_fields=capabilities`, { headers: { authorization: authHeader( site.username, password ) } } );
+	const me = res.ok ? await res.json() : null;
+	return me?.capabilities ? true === me.capabilities.edit_theme_options : null;
 }
 
 /**
@@ -263,7 +296,7 @@ async function templatesOpen( siteId: string, restBase: string ): Promise<boolea
 }
 
 /** Applies one agent event to the stored session and tells every open tab. */
-function apply( session: Session, prompt: string, state: { wrote: boolean; context?: number }, event: AgentEvent ): void {
+function apply( session: Session, prompt: string, state: { wrote: boolean; context?: number; before?: unknown[] }, event: AgentEvent ): void {
 	const add = ( item: ChatItem ) => {
 		session.items.push( item );
 		push( session.id, { t: 'item', index: session.items.length - 1, item } );
@@ -287,6 +320,15 @@ function apply( session: Session, prompt: string, state: { wrote: boolean; conte
 				catalogStale( session.siteId ); // The design in the catalog no longer holds.
 			}
 			break;
+		case 'tool_progress': {
+			const index = session.items.findIndex( ( i ) => 'tool' === i.kind && i.id === event.id );
+			const item = session.items[ index ];
+			if ( item && 'tool' === item.kind && 'run' === item.status ) {
+				item.summary = event.summary;
+				push( session.id, { t: 'item', index, item } );
+			}
+			break;
+		}
 		case 'tool_result': {
 			const index = session.items.findIndex( ( i ) => 'tool' === i.kind && i.id === event.id );
 			const item = session.items[ index ];
@@ -302,7 +344,13 @@ function apply( session: Session, prompt: string, state: { wrote: boolean; conte
 					session.turns[ session.turns.length - 1 ].blockCount = event.wrote.blockCount;
 				} else {
 					state.wrote = true;
-					session.turns.push( { n: session.turns.length + 1, prompt, at: new Date().toISOString(), ...event.wrote } );
+					const n = session.turns.length + 1;
+					// A trip template's undo writes back what it held before the turn, read as the turn began.
+					const snapshot = tripTemplate( session ) && !! state.before;
+					if ( snapshot ) {
+						keepSnapshot( sessions.workDir( session.id ), n, state.before! );
+					}
+					session.turns.push( { n, prompt, at: new Date().toISOString(), ...event.wrote, ...( snapshot ? { snapshot } : {} ) } );
 				}
 				push( session.id, { t: 'turns', turns: session.turns } );
 				push( session.id, { t: 'reload' } );
@@ -329,12 +377,16 @@ const THROUGH_CONNECT = [
 	'Blicks\' tools come through Blicks Connect here, so each carries the prefix `blicks-connect-`: `blicks-get-post-layout` is `blicks-connect-blicks-get-post-layout`, and so on. They work the same. Build and change the page with them and `edit-blocks`; Connect\'s own `content-*` and `design-*` tools are for reading the rest of the site, not for writing this page.',
 ].join( '\n' );
 
-/** The rules, and the site's catalog when there is one. */
-const rulesFor = ( site: Site, catalog: string | null | undefined, session?: Session ) => [
-	rules( buildsBlicks( site, session ) ? 'blicks' : 'connect' ),
-	'connect' === site.kind && buildsBlicks( site, session ) ? THROUGH_CONNECT : '',
-	catalog ?? '',
-].filter( Boolean ).join( '\n\n---\n\n' );
+/** The rules, and the site's catalog when there is one; how to build trip pages when it has Blicks Kits; trip templates in that mode. */
+const rulesFor = ( site: Site, catalog: string | null | undefined, session?: Session ) => {
+	const [ first, ...more ] = ruleSets( site, catalog, session );
+	return [
+		rules( first ),
+		'connect' === site.kind && 'blicks' === first ? THROUGH_CONNECT : '',
+		...more.map( ( kind ) => rules( kind ) ),
+		catalog ?? '',
+	].filter( Boolean ).join( '\n\n---\n\n' );
+};
 
 /** The model Claude Code is asked for, when Claude Code is what builds. */
 const claudeModel = () => 'claude' === settings.get().provider ? settings.get().models.claude : undefined;
@@ -408,9 +460,28 @@ async function subTarget( wp: SiteApi, session: Session, input: { target: string
 }
 
 /** A new session on a page (new or existing), or on a draft of a header, footer or template. */
-async function createSession( input: { siteId: string; restBase: string; restId?: string; postId?: number; title?: string; parentId?: string } ): Promise<Session> {
+async function createSession( input: { siteId: string; restBase: string; restId?: string; postId?: number; title?: string; parentId?: string; previewWith?: number } ): Promise<Session> {
 	const { siteId, restBase } = input;
-	const { wp } = await wpFor( siteId );
+	const { wp, password } = await wpFor( siteId );
+	if ( 'templates' === restBase && input.previewWith ) {
+		// Trip template mode: no draft copy. Read once, which also checks the site opens it to this account.
+		const at = { restBase, restId: String( input.restId ?? '' ), previewWith: Number( input.previewWith ), postId: 0 };
+		if ( ! /^[\w.-]+\/\/[\w.-]+$/.test( at.restId ) || ! ( at.previewWith > 0 ) ) {
+			throw new HttpError( 400, 'Pick a trip template and a trip to preview it with.' );
+		}
+		const mcp = blicksMcp( siteOf( siteId )!, password );
+		let read;
+		try {
+			await mcp.open();
+			read = await mcp.call( 'blicks-get-post-layout', layoutArgs( at ) );
+		} catch ( e ) {
+			throw new HttpError( 400, `The template could not be opened: ${ ( e as Error ).message }` );
+		}
+		if ( read?.error ) {
+			throw new HttpError( 400, String( read.error ) );
+		}
+		return sessions.create( { siteId, ...at, slug: String( read?.slug ?? '' ), title: String( read?.title ?? input.title ?? at.restId ) } );
+	}
 	const parent = input.parentId ? sessions.get( input.parentId ) : null;
 	if ( input.parentId && ( ! parent || parent.siteId !== siteId ) ) {
 		throw new HttpError( 400, 'A sub-task works on the same site as the chat it comes from.' );
@@ -482,17 +553,18 @@ async function layoutNow( site: Site, password: string, session: Session ): Prom
 		} else {
 			const mcp = blicksMcp( site, password );
 			await mcp.open();
-			json = await mcp.call( 'blicks-get-post-layout', { id: session.postId } );
-			reads = '`blicks-get-post-layout`';
+			json = await mcp.call( 'blicks-get-post-layout', layoutArgs( session ) );
+			reads = `\`blicks-get-post-layout\` with \`${ JSON.stringify( layoutArgs( session ) ) }\``;
 		}
 		const body = JSON.stringify( json );
 		if ( body.length > LAYOUT_MAX ) {
-			return null;
+			// Too big for the message; a trip template still keeps it, for undo.
+			return tripTemplate( session ) && Array.isArray( json?.blocks ) ? { text: '', blocks: json.blocks } : null;
 		}
 		return {
 			text: [
 				'## The page as it is saved now',
-				`The app read this from the site a moment before this message: it is what ${ reads } would return for post ${ session.postId } right now. Start from it and do not read the page again this turn, except after a write of your own or when a write is refused because the page changed.`,
+				`The app read this from the site a moment before this message: it is what ${ reads } would return for ${ tripTemplate( session ) ? `template ${ session.restId }` : `post ${ session.postId }` } right now. Start from it and do not read the page again this turn, except after a write of your own or when a write is refused because the page changed.`,
 				'```json',
 				body,
 				'```',
@@ -556,14 +628,15 @@ async function startTurn( session: Session, text: string, files: { name: string;
 	entry.since = Date.now();
 	push( session.id, { t: 'status', running: true } );
 	// Anyone opening the page in WordPress meanwhile is told, and their saving waits for the agent.
-	const lock = holdLock( apiFor( site, password ), session.postId );
+	// A trip template has no post of its own to lock until its first write, and the Site Editor keeps no lock.
+	const lock = session.postId ? holdLock( apiFor( site, password ), session.postId ) : { first: Promise.resolve( null ), release: async () => {} };
 	void lock.first.then( ( state ) => {
 		const text = editorNotice( state );
 		if ( text ) {
 			push( session.id, { t: 'notice', text } );
 		}
 	} );
-	const state: { wrote: boolean; context?: number } = { wrote: false };
+	const state: { wrote: boolean; context?: number; before?: unknown[] } = { wrote: false };
 	const began = Date.now();
 	// Usually instant: fetched once per launch (and warmed for the sandbox as soon as it is up).
 	let checks = 0;
@@ -596,10 +669,14 @@ async function startTurn( session: Session, text: string, files: { name: string;
 		sessions.save( session );
 		return target;
 	};
-	void Promise.all( [ catalogFor( site, password, buildsBlicks( site, session ) ), layoutNow( site, password, session ) ] ).then( ( [ catalog, layout ] ) => turnWith( {
-		session, site, password, prompt: layout ? `${ prompt }\n\n${ layout.text }` : prompt, layout: layout?.blocks, check, view, offer, rules: rulesFor( site, catalog, session ), workDir, abort,
+	void Promise.all( [ catalogFor( site, password, buildsBlicks( site, session ) ), layoutNow( site, password, session ) ] ).then( ( [ catalog, layout ] ) => {
+		// Kept for a trip template's undo: it has no revision from before its first write.
+		state.before = layout?.blocks;
+		return turnWith( {
+		session, site, password, prompt: layout?.text ? `${ prompt }\n\n${ layout.text }` : prompt, layout: layout?.text ? layout.blocks : undefined, check, view, offer, rules: rulesFor( site, catalog, session ), workDir, abort,
 		onEvent: ( event ) => apply( session, text, state, event ),
-	}, true ) ).finally( () => {
+		}, true );
+	} ).finally( () => {
 		void lock.release();
 		if ( state.wrote ) {
 			session.turns[ session.turns.length - 1 ].seconds = Math.round( ( Date.now() - began ) / 1000 );
@@ -880,6 +957,22 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 		const [ pages, wide ] = await Promise.all( [ wp.pages(), wp.siteWide() ] );
 		return json( res, 200, { pages: [ ...pages, ...wide ] } );
 	}
+	if ( 'GET' === method && ( m = path.match( /^\/sites\/([\w-]+)\/trip-templates$/ ) ) ) {
+		const site = siteOf( m[ 1 ] );
+		if ( ! site ) {
+			throw new HttpError( 404, 'That site is no longer saved.' );
+		}
+		const password = await passwordOf( site.id );
+		const mcp = blicksMcp( site, password );
+		let found: TripTemplates;
+		try {
+			await mcp.open();
+			found = await listTripTemplates( mcp, () => canEditTemplates( site, password ) );
+		} catch ( e ) {
+			found = { templates: [], trips: [], error: `The site could not be asked: ${ ( e as Error ).message }` };
+		}
+		return json( res, 200, found );
+	}
 	if ( 'POST' === method && '/sessions' === path ) {
 		const b = await body( req );
 		return json( res, 200, { session: await createSession( {
@@ -889,6 +982,7 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			postId: b.postId ? Number( b.postId ) : undefined,
 			title: undefined === b.title ? undefined : String( b.title ),
 			parentId: b.parentId ? String( b.parentId ) : undefined,
+			previewWith: b.previewWith ? Number( b.previewWith ) : undefined,
 		} ) } );
 	}
 	if ( ( m = path.match( /^\/sessions\/([\w-]+)(?:\/([\w-]+))?$/ ) ) ) {
@@ -933,7 +1027,7 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			const entry = room( session.id );
 			const site = siteOf( session.siteId );
 			// Quick edits read Blicks layouts; on a Connect site the message goes to the agent.
-			if ( ! text || 0 === refs.length || ! site || ! buildsBlicks( site, session ) || entry.abort || session.variants ) {
+			if ( ! text || 0 === refs.length || ! site || ! buildsBlicks( site, session ) || tripTemplate( session ) || entry.abort || session.variants ) {
 				return json( res, 200, { pass: true } );
 			}
 			const abort = new AbortController();
@@ -976,7 +1070,7 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 				throw new HttpError( 409, 'Keep or discard the variants first.' );
 			}
 			const site = siteOf( session.siteId );
-			if ( site && ! buildsBlicks( site, session ) ) {
+			if ( site && ( ! buildsBlicks( site, session ) || tripTemplate( session ) ) ) {
 				throw new HttpError( 400, 'Quick text edits work on Blicks pages only. Ask the agent for the change instead.' );
 			}
 			if ( ! site ) {
@@ -1079,11 +1173,19 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			}
 			const n = Number( ( await body( req ) ).turn );
 			const turn = session.turns.find( ( t ) => t.n === n );
-			if ( ! turn || ! turn.revisionId ) {
+			const before = turn?.snapshot ? readSnapshot( sessions.workDir( session.id ), n ) : null;
+			if ( ! turn || ( ! turn.revisionId && ! before ) ) {
 				throw new HttpError( 400, 'That turn has no saved version to go back to.' );
 			}
-			// A draft copy is a page: its turns' revisions are the page's.
-			await ( await wpFor( session.siteId ) ).wp.restore( onDraft( session ) ? 'pages' : session.restBase, onDraft( session ) ? session.postId : session.restId ?? session.postId, turn.revisionId );
+			if ( before ) {
+				const wrote = await writeTemplate( await templateMcp( session ), session, before );
+				if ( wrote?.errors || wrote?.error ) {
+					throw new HttpError( 400, `The template could not be put back: ${ JSON.stringify( wrote.errors ?? wrote.error ).slice( 0, 300 ) }` );
+				}
+			} else {
+				// A draft copy is a page: its turns' revisions are the page's.
+				await ( await wpFor( session.siteId ) ).wp.restore( onDraft( session ) ? 'pages' : session.restBase, onDraft( session ) ? session.postId : session.restId ?? session.postId, turn.revisionId );
+			}
 			for ( const t of session.turns ) {
 				t.undone = t.undone || t.n >= n;
 			}

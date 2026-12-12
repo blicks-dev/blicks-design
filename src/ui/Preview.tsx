@@ -187,9 +187,9 @@ export function Preview( props: {
 							<span class="bd-turn-n">{ turn.n }</span>
 							<div class="bd-turn-text">
 								<span title={ turn.prompt }>{ turn.prompt }</span>
-								<span class="bd-caption">{ turn.blockCount } blocks{ turn.seconds ? ` · ${ turn.seconds }s` : '' } · before: revision { turn.revisionId }{ turn.undone ? ' · undone' : '' }</span>
+								<span class="bd-caption">{ turn.blockCount } blocks{ turn.seconds ? ` · ${ turn.seconds }s` : '' } · before: { turn.snapshot ? 'kept copy' : `revision ${ turn.revisionId }` }{ turn.undone ? ' · undone' : '' }</span>
 							</div>
-							<button class="bd-btn is-quiet is-sm" disabled={ props.busy || turn.undone || ! turn.revisionId } onClick={ () => props.onUndo( turn.n ) }>
+							<button class="bd-btn is-quiet is-sm" disabled={ props.busy || turn.undone || ( ! turn.revisionId && ! turn.snapshot ) } onClick={ () => props.onUndo( turn.n ) }>
 								<Icon name="undo" small />Undo
 							</button>
 						</div>

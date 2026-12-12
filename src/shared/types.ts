@@ -37,6 +37,8 @@ export type Turn = {
 	undone?: boolean;
 	/** How long the whole turn took, once it has ended. */
 	seconds?: number;
+	/** A trip template's turn: undo writes back the blocks the app kept from before it (`undo/<n>.json`), not a revision. */
+	snapshot?: boolean;
 };
 
 /** One of several takes on the same request, built on a private copy of the page. */
@@ -61,6 +63,11 @@ export type Session = {
 	liveId?: number;
 	/** A hash of the original's content when the copy was made or last published, to catch edits made meanwhile. */
 	base?: string;
+	/**
+	 * A trip template (a companion's template opened to Blicks' MCP tools): the trip post it is
+	 * previewed with. `restId` is the template's id, `postId` is 0, and every write is live.
+	 */
+	previewWith?: number;
 	title: string;
 	/** The chat this one was started from, as a sub-task. */
 	parentId?: string;
@@ -85,6 +92,17 @@ export type SessionSummary = Pick<Session, 'id' | 'siteId' | 'postId' | 'restBas
 /** A header, footer or template rather than a page. WordPress gives it no draft. */
 export const siteWide = ( at: { restBase: string } ): boolean => 'template-parts' === at.restBase || 'templates' === at.restBase;
 
+/** A trip template, read and written through Blicks' MCP tools with `template` and `previewWith`. */
+export const tripTemplate = ( at: { restBase: string; previewWith?: number } ): boolean => 'templates' === at.restBase && !! at.previewWith;
+
+/** What Blicks' layout tools take to name the session's target: a post's id, or a trip template and its preview trip. */
+export const layoutArgs = ( at: Pick<Session, 'postId' | 'restBase' | 'restId' | 'previewWith'> ): Record<string, string | number> =>
+	tripTemplate( at ) ? { template: at.restId ?? '', previewWith: at.previewWith ?? 0 } : { id: at.postId };
+
+/** Whether a layout tool's input names the session's target. */
+export const namesTarget = ( input: Record<string, unknown> | undefined, at: Pick<Session, 'postId' | 'restBase' | 'restId' | 'previewWith'> ): boolean =>
+	tripTemplate( at ) ? input?.template === at.restId : Number( input?.id ) === at.postId;
+
 /** A header, footer or template built on the app's own draft copy: nothing is live until it is published. */
 export const onDraft = ( at: { restBase: string; liveId?: number } ): boolean => siteWide( at ) && !! at.liveId;
 
@@ -96,8 +114,8 @@ export const writesLive = ( at: { restBase: string; liveId?: number } ): boolean
  * Blicks Connect site where Blicks is active. A Connect site's headers, footers and templates stay
  * core block markup, drafted by Connect.
  */
-export const buildsBlicks = ( site: Pick<Site, 'kind' | 'blicks'>, at?: { restBase: string } ): boolean =>
-	'connect' !== site.kind || ( !! site.blicks && ! ( at && siteWide( at ) ) );
+export const buildsBlicks = ( site: Pick<Site, 'kind' | 'blicks'>, at?: { restBase: string; previewWith?: number } ): boolean =>
+	'connect' !== site.kind || ( !! site.blicks && ! ( at && siteWide( at ) && ! tripTemplate( at ) ) );
 
 /** What the agent driver reports, already stripped of SDK detail. */
 export type AgentEvent =
@@ -105,6 +123,8 @@ export type AgentEvent =
 	| { t: 'text'; delta: string }
 	| { t: 'assistant'; text: string }
 	| { t: 'tool'; id: string; name: string }
+	/** A tool call still being written by the model: how far its input has got. */
+	| { t: 'tool_progress'; id: string; summary: string }
 	| { t: 'tool_result'; id: string; ok: boolean; summary: string; detail?: string; wrote?: { revisionId: number; blockCount: number } }
 	/** The most one model call of the turn had to read: rules, tools and the conversation so far. */
 	| { t: 'usage'; context: number }
@@ -124,6 +144,9 @@ export type PushEvent =
 
 /** A post's lock, as the site reports it. `editor`: someone has it open in WordPress's editor. */
 export type LockState = { held: boolean; until: string | null; editor: { user: string; self: boolean; seconds: number } | null };
+
+/** What a site offers Trip template mode: the templates it opens to the MCP tools, and the trips to preview them with. `error` says why there is nothing. */
+export type TripTemplates = { templates: { id: string; title: string; slug: string }[]; trips: { id: number; title: string }[]; error?: string };
 
 export type PageRow = { id: number; title: string; status: string; restBase: string; restId?: string; slug?: string; area?: string };
 

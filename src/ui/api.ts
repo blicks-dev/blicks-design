@@ -1,4 +1,4 @@
-import type { AppSettings, ProviderInfo, ImageCredit, KeyedProvider, TextEdit, PageRef, PageRow, PreviewInfo, PushEvent, SandboxState, Session, SessionSummary, Site, VariantSet } from '../shared/types';
+import type { AppSettings, ProviderInfo, ImageCredit, KeyedProvider, TextEdit, PageRef, PageRow, PreviewInfo, PushEvent, SandboxState, Session, SessionSummary, Site, VariantSet, TripTemplates } from '../shared/types';
 
 /** Which of the keyed stock-photo services have a key. Never the keys. */
 export type ImageSources = Record<KeyedProvider, boolean>;
@@ -34,7 +34,8 @@ export const api = {
 	addSite: ( input: { name: string; url: string; username: string; password: string } ) => call<{ site: Site; user: string }>( 'POST', '/sites', input ),
 	removeSite: ( id: string ) => call( 'DELETE', `/sites/${ id }` ),
 	pages: ( siteId: string ) => call<{ pages: PageRow[] }>( 'GET', `/sites/${ siteId }/pages` ),
-	createSession: ( input: { siteId: string; postId?: number; title?: string; restBase?: string; restId?: string; parentId?: string } ) => call<{ session: Session }>( 'POST', '/sessions', input ),
+	tripTemplates: ( siteId: string ) => call<TripTemplates>( 'GET', `/sites/${ siteId }/trip-templates` ),
+	createSession: ( input: { siteId: string; postId?: number; title?: string; restBase?: string; restId?: string; parentId?: string; previewWith?: number } ) => call<{ session: Session }>( 'POST', '/sessions', input ),
 	editor: ( id: string ) => call<{ url: string }>( 'GET', `/sessions/${ id }/editor` ),
 	preview: ( id: string ) => call<PreviewInfo>( 'GET', `/sessions/${ id }/preview` ),
 	startSubtask: ( id: string, index: number ) => call<{ session: Session }>( 'POST', `/sessions/${ id }/subtask`, { index } ),

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { onDraft, siteWide, type TextEdit, type ChatItem, type ImageCredit, type PageRef, type VariantSet, type PreviewInfo, type SandboxState, type Session, type SessionSummary, type Site, type Turn } from '../shared/types';
+import { onDraft, siteWide, tripTemplate, type TextEdit, type ChatItem, type ImageCredit, type PageRef, type VariantSet, type PreviewInfo, type SandboxState, type Session, type SessionSummary, type Site, type Turn } from '../shared/types';
 import { api, type ImageSources } from './api';
 import { Chat } from './Chat';
 import { Icon } from './icons';
@@ -597,7 +597,7 @@ export function App() {
 									<button class="bd-btn is-primary" disabled={ running } onClick={ () => setDialog( 'publish' ) }>Publish</button>
 								</>
 								: siteWide( session )
-								? <span class="bd-badge is-warn" title="This chat started before drafts, or the site cannot keep one: each write is on the site at once.">Live</span>
+								? <span class="bd-badge is-warn" title={ tripTemplate( session ) ? 'A trip template has no draft: each write is live at once on every trip that uses it.' : 'This chat started before drafts, or the site cannot keep one: each write is on the site at once.' }>Live</span>
 								: <>
 									{ 'connect' !== sites.find( ( s ) => s.id === session.siteId )?.kind &&
 										<button class="bd-btn is-quiet is-icon" aria-label="Send to another site" title="Send to another site" disabled={ running } onClick={ () => setDialog( 'send' ) }><Icon name="ios_share" /></button> }

@@ -18,6 +18,22 @@ describe( 'EventMapper', () => {
 		expect( m.map( { type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_delta', delta: { type: 'input_json_delta', partial_json: '{' } } } ) ).toEqual( [] );
 	} );
 
+	it( 'shows a tool call when the model starts writing it, counts its blocks, and shows it once', () => {
+		const m = new EventMapper();
+		const ev = ( event: unknown ) => m.map( { type: 'stream_event', parent_tool_use_id: null, event } );
+		expect( ev( { type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id: 't9', name: 'mcp__blicks__blicks-update-post-layout', input: {} } } ) )
+			.toEqual( [ { t: 'tool', id: 't9', name: 'update-post-layout' } ] );
+		const delta = ( partial_json: string ) => ev( { type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json } } );
+		expect( delta( '{"blocks":[{"name":"blicks/sec' ) ).toEqual( [] );
+		// The name split across two deltas counts once, when it completes.
+		expect( delta( 'tion","innerBlocks":[{"name": "blicks-kits/trip-info"}' ) )
+			.toEqual( [ { t: 'tool_progress', id: 't9', summary: 'writing · 2 blocks' } ] );
+		expect( delta( ',{"attributes":{"x":1}}' ) ).toEqual( [] );
+		ev( { type: 'content_block_stop', index: 1 } );
+		expect( delta( '{"name":"blicks/text"}' ) ).toEqual( [] ); // After its block stops, a call is not tracked.
+		expect( m.map( toolUse( 't9', 'mcp__blicks__blicks-update-post-layout' ) ) ).toEqual( [] ); // The full message does not show it again.
+	} );
+
 	it( 'strips the MCP prefix from tool names', () => {
 		expect( new EventMapper().map( toolUse( 't1', 'mcp__blicks__blicks-validate-layout' ) ) ).toEqual( [ { t: 'tool', id: 't1', name: 'validate-layout' } ] );
 	} );

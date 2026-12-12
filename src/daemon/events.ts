@@ -81,12 +81,17 @@ export function summarise( name: string, ok: boolean, text: string, json: unknow
 	return '';
 }
 
+/** A block in a tool's JSON input, `"name": "blicks/heading"`: what the progress counts. */
+const BLOCK_NAME = /"name"\s*:\s*"[a-z][a-z0-9-]*\/[a-z0-9-]+"/g;
+
 /**
  * Turns the SDK's message stream into the few events the app cares about. Holds the tool-call
  * names so a result, which only carries an id, can be summarised.
  */
 export class EventMapper {
 	private names = new Map<string, string>();
+	/** Tool calls the model is still writing, by stream block index: their input so far, and blocks counted in it. */
+	private writing = new Map<number, { id: string; input: string; blocks: number }>();
 
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	map( msg: any ): AgentEvent[] {
@@ -102,16 +107,43 @@ export class EventMapper {
 				return 'init' === msg.subtype && msg.session_id ? [ { t: 'session', sdkSessionId: msg.session_id } ] : [];
 			case 'stream_event': {
 				const e = msg.event;
-				return 'content_block_delta' === e?.type && 'text_delta' === e.delta?.type
-					? [ { t: 'text', delta: String( e.delta.text ) } ]
-					: [];
+				if ( 'content_block_delta' === e?.type && 'text_delta' === e.delta?.type ) {
+					return [ { t: 'text', delta: String( e.delta.text ) } ];
+				}
+				// A tool call shows the moment the model starts writing it, not when its whole input (a
+				// page's block tree can take a minute) is done; its chip then counts the blocks so far.
+				if ( 'content_block_start' === e?.type && 'tool_use' === e.content_block?.type ) {
+					const name = shortName( String( e.content_block.name ) );
+					this.names.set( e.content_block.id, name );
+					this.writing.set( Number( e.index ), { id: e.content_block.id, input: '', blocks: 0 } );
+					return [ { t: 'tool', id: e.content_block.id, name } ];
+				}
+				const call = this.writing.get( Number( e?.index ) );
+				if ( call && 'content_block_delta' === e?.type && 'input_json_delta' === e.delta?.type ) {
+					const old = call.input.length;
+					call.input += String( e.delta.partial_json );
+					// Scan a little before the new text, counting only names that end in it: one split
+					// across two deltas counts once.
+					const from = Math.max( 0, old - 80 );
+					const added = [ ...call.input.slice( from ).matchAll( BLOCK_NAME ) ].filter( ( m ) => from + ( m.index ?? 0 ) + m[ 0 ].length > old ).length;
+					if ( added > 0 ) {
+						call.blocks += added;
+						return [ { t: 'tool_progress', id: call.id, summary: `writing · ${ call.blocks } block${ 1 === call.blocks ? '' : 's' }` } ];
+					}
+					return [];
+				}
+				if ( call && 'content_block_stop' === e?.type ) {
+					this.writing.delete( Number( e.index ) );
+				}
+				return [];
 			}
 			case 'assistant': {
 				const out: AgentEvent[] = [];
 				for ( const block of msg.message?.content ?? [] ) {
 					if ( 'text' === block.type && block.text.trim() ) {
 						out.push( { t: 'assistant', text: block.text } );
-					} else if ( 'tool_use' === block.type ) {
+					} else if ( 'tool_use' === block.type && ! this.names.has( block.id ) ) {
+						// Without streaming the call first shows here; with it, it already showed at its start.
 						const name = shortName( block.name );
 						this.names.set( block.id, name );
 						out.push( { t: 'tool', id: block.id, name } );

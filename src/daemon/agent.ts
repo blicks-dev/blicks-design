@@ -4,7 +4,7 @@ import { apiFor } from './site-api';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { resolve, sep } from 'node:path';
-import { buildsBlicks, onDraft, siteWide, writesLive, type SubTarget, type AgentEvent, type Session, type Site } from '../shared/types';
+import { buildsBlicks, layoutArgs, namesTarget, onDraft, siteWide, tripTemplate, writesLive, type SubTarget, type AgentEvent, type Session, type Site } from '../shared/types';
 import { dig, EventMapper, readResult } from './events';
 import { authHeader } from './oauth';
 import type { CheckResult } from './check';
@@ -25,8 +25,8 @@ const WITHHELD = [ 'mcp__blicks__blicks-set-post-status', 'mcp__blicks__blicks-c
  */
 const CONNECT_WITHHELD = [ 'content-set-status', 'content-create-draft', 'content-restore-revision', 'preview-editor-link', 'design-update-global-styles', 'blicks-set-post-status', 'blicks-create-page' ].map( ( n ) => `mcp__site__blicks-connect-${ n }` );
 
-/** The post a session may write to: a page by id, or a header, footer or template by its theme id. */
-export type Target = { postId: number; restId?: string };
+/** The post a session may write to: a page by id, a header, footer or template by its theme id, or a trip template (`template`) through Blicks' layout tools. */
+export type Target = { postId: number; restId?: string; template?: string };
 
 /**
  * Whether a Blicks Connect call may run. Unlike Blicks' tools, Connect's reach the whole site the
@@ -55,6 +55,12 @@ function decideConnect( tool: string, input: Record<string, unknown>, target?: T
 export function decide( tool: string, input: Record<string, unknown>, workDir: string, target?: Target ): { allow: boolean; why?: string } {
 	if ( WITHHELD.includes( tool ) ) {
 		return { allow: false, why: 'Creating pages and publishing are done by the author in the app, not by the agent.' };
+	}
+	// A trip template session writes its template and nothing else: never a trip, never a page.
+	if ( target?.template && tool.endsWith( 'blicks-update-post-layout' ) ) {
+		return input.template === target.template && undefined === input.id
+			? { allow: true }
+			: { allow: false, why: `Write only to this session's template: pass "template": "${ target.template }" (and previewWith), never a post id.` };
 	}
 	if ( tool.startsWith( 'mcp__site__' ) ) {
 		return decideConnect( tool, input, target );
@@ -132,12 +138,12 @@ const SEEN_MS = 120_000;
  * `edit-blocks` then starts from that instead of reading the same page again a second later.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function noteLayout( raw: any, turn: Hands, postId: number ): void {
+export function noteLayout( raw: any, turn: Hands, at: Pick<Session, 'postId' | 'restBase' | 'restId' | 'previewWith'> ): void {
 	if ( raw.parent_tool_use_id || ! Array.isArray( raw.message?.content ) ) {
 		return;
 	}
 	for ( const block of raw.message.content ) {
-		if ( 'assistant' === raw.type && 'tool_use' === block.type && /^mcp__(blicks__|site__blicks-connect-)blicks-get-post-layout$/.test( String( block.name ) ) && Number( block.input?.id ) === postId ) {
+		if ( 'assistant' === raw.type && 'tool_use' === block.type && /^mcp__(blicks__|site__blicks-connect-)blicks-get-post-layout$/.test( String( block.name ) ) && namesTarget( block.input, at ) ) {
 			turn.seen.asked.add( block.id );
 		} else if ( 'user' === raw.type && 'tool_result' === block.type && turn.seen.asked.delete( block.tool_use_id ) && ! block.is_error ) {
 			const layout = dig( readResult( block.content ).json, 'blocks' );
@@ -154,7 +160,9 @@ export function contextOf( { session, site, rules, workDir }: Base ): string {
 		rules,
 		'## This session',
 		`- Site: ${ site.url }`,
-		onDraft( session )
+		tripTemplate( session )
+			? `- What you are building: the site's "${ session.title }" trip template (\`${ session.restId }\`), previewed with trip post ${ session.previewWith }. It is not a page: it draws every trip that uses it, and each write is live at once. Read and write it with \`"template": "${ session.restId }", "previewWith": ${ session.previewWith }\`, never a post id. Follow "Trip templates". Write only to this template.`
+			: onDraft( session )
 			? `- What you are building: a draft of the site's "${ session.title }" ${ 'templates' === session.restBase ? 'template' : 'template part' } (slug \`${ session.slug ?? '' }\`), kept in draft page ID ${ session.postId }. It is a header, footer or template, not a page: once the author publishes it, it shows on every page that uses it. Until then nothing is live, and check-page shows a real page of the site with this draft in place. Read and write it as the page it is kept in (post ${ session.postId }), never the original. Follow "Headers, footers and templates". Write only to this post.`
 			: siteWide( session )
 			? `- What you are building: the site's "${ session.title }" ${ 'templates' === session.restBase ? 'template' : 'template part' } (slug \`${ session.slug ?? '' }\`), post ID ${ session.postId }. It is not a page: it shows on every page that uses it, and each write is live at once. Follow "Headers, footers and templates". Write only to this post.`
@@ -338,7 +346,7 @@ export function appTools( base: Base, hands: () => Hands | null ) {
 						// Whatever happens next, the page may no longer be what was read.
 						turn.seen.blocks = null;
 						console.log( `[turn ${ session.id.slice( 0, 8 ) }] edit-blocks: ${ known ? 'starts from the layout just read' : 'reads the page first' }` );
-						const result = await patchPost( site, base.password, session.postId, ops, known );
+						const result = await patchPost( site, base.password, layoutArgs( session ), ops, known );
 						if ( true === result?.written ) {
 							turn.wrote.any = true;
 							turn.wrote.layout ||= ! wordingOnly( ops );
@@ -412,7 +420,9 @@ export const withheld = ( site: Site ) => 'connect' === site.kind ? CONNECT_WITH
  * check that follows knows there is a layout to look at.
  */
 export function permit( base: Base, turn: Hands | null, name: string, toolInput: Record<string, unknown> ): { allow: boolean; why?: string } {
-	const verdict = decide( name, toolInput, base.workDir, { postId: base.session.postId, restId: writesLive( base.session ) ? base.session.restId : undefined } );
+	const verdict = decide( name, toolInput, base.workDir, tripTemplate( base.session )
+		? { postId: 0, template: base.session.restId }
+		: { postId: base.session.postId, restId: writesLive( base.session ) ? base.session.restId : undefined } );
 	if ( verdict.allow && 'connect' === base.site.kind && buildsBlicks( base.site, base.session ) && name.endsWith( 'blicks-connect-content-update' ) ) {
 		return { allow: false, why: 'This page is built with Blicks blocks: change it with edit-blocks or blicks-connect-blicks-update-post-layout, not as markup.' };
 	}
@@ -556,7 +566,7 @@ export async function runTurn( input: TurnInput ): Promise<void> {
 		} );
 		relay.mark( `start · rules ${ Math.round( contextOf( input ).length / 1024 ) } KB · ${ session.sdkSessionId ? 'resumed' : 'new' }` );
 		for await ( const message of stream ) {
-			noteLayout( message, hands, session.postId );
+			noteLayout( message, hands, session );
 			finished = relay.take( message ) || finished;
 		}
 		if ( ! finished ) {
@@ -627,7 +637,7 @@ class LiveAgent {
 					this.sdkSessionId = raw.session_id;
 				}
 				if ( this.turn ) {
-					noteLayout( raw, this.turn, this.base.session.postId );
+					noteLayout( raw, this.turn, this.base.session );
 				}
 				if ( this.turn?.relay.take( raw, this.turn.stopped ) ) {
 					this.finish();

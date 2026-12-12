@@ -1,0 +1,50 @@
+{
+	"blocks": [
+		{
+			"name": "blicks/loop",
+			"attributes": { "source": "blicks-kits/trips", "sourceArgs": { "which": "pick", "trip": 101 }, "limit": 1, "layout": "list" },
+			"innerBlocks": [
+				{
+					"name": "blicks/box",
+					"blicks": { "layout.gapRow": { "default": { "base": "lg" } } },
+					"innerBlocks": [
+						{ "name": "blicks/heading", "attributes": { "level": 1, "content": "Trip name", "metadata": { "bindings": { "content": { "source": "blicks/item", "args": { "key": "title" } } } } } },
+						{ "name": "blicks/text", "attributes": { "content": "Duration", "metadata": { "bindings": { "content": { "source": "blicks/item", "args": { "key": "duration_label" } } } } } },
+						{ "name": "blicks/heading", "attributes": { "level": 2, "content": "Trip info" } },
+						{
+							"name": "blicks/loop",
+							"attributes": { "source": "item", "path": "facts", "limit": 50, "columns": { "desktop": 3, "tablet": 2, "phone": 2 }, "gap": "sm" },
+							"innerBlocks": [
+								{
+									"name": "blicks/box",
+									"attributes": { "kind": "card" },
+									"innerBlocks": [
+										{ "name": "blicks/text", "attributes": { "content": "Label", "metadata": { "bindings": { "content": { "source": "blicks/item", "args": { "key": "label" } } } } }, "blicks": { "colors.text": { "default": { "base": "muted-foreground" } }, "spacing.margin": { "default": { "base": { "top": "0", "bottom": "0" } } } } },
+										{ "name": "blicks/text", "attributes": { "content": "Value", "metadata": { "bindings": { "content": { "source": "blicks/item", "args": { "key": "value" } } } } }, "blicks": { "typography.fontWeight": { "default": { "base": "600" } }, "spacing.margin": { "default": { "base": { "top": "0", "bottom": "0" } } } } }
+									]
+								}
+							]
+						},
+						{ "name": "blicks/heading", "attributes": { "level": 2, "content": "Check availability" } },
+						{
+							"name": "blicks/loop",
+							"attributes": { "source": "item", "path": "departures", "limit": 6, "layout": "list", "emptyText": "Dates on request" },
+							"innerBlocks": [
+								{
+									"name": "blicks/box",
+									"attributes": { "kind": "card" },
+									"blicks": { "layout.display": { "default": { "base": "flex" } }, "layout.flexDirection": { "default": { "base": "row" } }, "layout.justifyContent": { "default": { "base": "space-between" } }, "layout.gapColumn": { "default": { "base": "md" } } },
+									"innerBlocks": [
+										{ "name": "blicks/text", "attributes": { "content": "Date", "metadata": { "bindings": { "content": { "source": "blicks/item", "args": { "key": "date_label" } } } } }, "blicks": { "spacing.margin": { "default": { "base": { "top": "0", "bottom": "0" } } } } },
+										{ "name": "blicks/text", "attributes": { "content": "Seats", "metadata": { "bindings": { "content": { "source": "blicks/item", "args": { "key": "seats_label" } } } } }, "blicks": { "spacing.margin": { "default": { "base": { "top": "0", "bottom": "0" } } } } },
+										{ "name": "blicks/text", "attributes": { "content": "Price", "metadata": { "bindings": { "content": { "source": "blicks/item", "args": { "key": "price_label" } } } } }, "blicks": { "typography.fontWeight": { "default": { "base": "700" } }, "spacing.margin": { "default": { "base": { "top": "0", "bottom": "0" } } } } }
+									]
+								}
+							]
+						}
+					]
+				}
+			]
+		}
+	]
+}

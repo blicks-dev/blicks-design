@@ -150,17 +150,18 @@ export function applyOps( blocks: Json[], ops: Op[] ): string[] {
 }
 
 /**
+ * `at` names the page (`{ id }`) or a trip template (`{ template, previewWith }`), as `layoutArgs` gives it.
  * Reads the page (unless the caller already has it), applies the changes, writes it back through the site's own Blicks. The answer
  * has the shape `blicks-update-post-layout` gives, so a refusal reads the same either way.
  */
-export async function patchPost( site: Site, password: string, postId: number, ops: Op[], known?: Json[] ): Promise<Json> {
+export async function patchPost( site: Site, password: string, at: Record<string, string | number>, ops: Op[], known?: Json[] ): Promise<Json> {
 	const mcp = blicksMcp( site, password );
 	await mcp.open();
 	// `known` is the layout as the agent read it a moment ago, in this same turn: no need to ask again.
-	const blocks: Json[] = known ? structuredClone( known ) : ( await mcp.call( 'blicks-get-post-layout', { id: postId } ) ).blocks ?? [];
+	const blocks: Json[] = known ? structuredClone( known ) : ( await mcp.call( 'blicks-get-post-layout', at ) ).blocks ?? [];
 	const errors = applyOps( blocks, ops );
 	if ( errors.length ) {
 		return { written: false, errors: errors.map( ( message ) => ( { path: 'edits', reason: 'edit', message } ) ), note: 'Nothing was written. Fix every edit and send them all again.' };
 	}
-	return mcp.call( 'blicks-update-post-layout', { id: postId, blocks } );
+	return mcp.call( 'blicks-update-post-layout', { ...at, blocks } );
 }
