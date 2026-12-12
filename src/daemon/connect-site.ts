@@ -1,7 +1,7 @@
 import type { LockState, PageRow, PreviewInfo, Site } from '../shared/types';
 import { Mcp } from './catalog';
 import { authHeader } from './oauth';
-import { NoDrafts, Wp, type SiteApi } from './wp';
+import { NoDrafts, onOrigin, Wp, type SiteApi } from './wp';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = any;
@@ -273,10 +273,10 @@ export class ConnectSite implements SiteApi {
 	}
 
 	private onOwnOrigin( given: string ): string {
-		const link = new URL( given );
-		const own = new URL( this.site.url );
-		link.protocol = own.protocol;
-		link.host = own.host;
-		return link.toString();
+		const pinned = onOrigin( given, this.site.url );
+		if ( null === pinned ) {
+			throw new Error( 'The site gave a link that is not on its own address.' );
+		}
+		return pinned;
 	}
 }

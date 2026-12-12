@@ -131,3 +131,16 @@ describe( 'Template writes on the wire', () => {
 		expect( write?.params.arguments ).toEqual( { template: TEMPLATE, previewWith: 42, blocks: classic } );
 	} );
 } );
+
+describe( 'the preview link a site gives', () => {
+	it( 'stays on the site’s own origin, and nothing that is not a URL gets through', async () => {
+		const { onOrigin } = await import( '../src/daemon/wp' );
+		const site = 'http://wptravelengine.test';
+		expect( onOrigin( 'http://wptravelengine.test/?page_id=7&preview=1', site ) ).toBe( 'http://wptravelengine.test/?page_id=7&preview=1' );
+		expect( onOrigin( 'https://evil.example/steal?x=1', site ) ).toBe( 'http://wptravelengine.test/steal?x=1' );
+		expect( onOrigin( 'javascript:alert(1)', site ) ).toBeNull();
+		expect( onOrigin( 'data:text/html,<script>1</script>', site ) ).toBeNull();
+		expect( onOrigin( 'not a url', site ) ).toBeNull();
+		expect( onOrigin( '', site ) ).toBeNull();
+	} );
+} );

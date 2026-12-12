@@ -9,7 +9,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { AgentEvent, ChatItem, PushEvent, Session } from '../shared/types';
 import { SessionStore } from './sessions';
 import { SiteStore } from './sites';
-import { NoDrafts, Wp, type SiteApi } from './wp';
+import { NoDrafts, onOrigin, Wp, type SiteApi } from './wp';
 import { apiFor } from './site-api';
 import { ConnectSite, connectEndpoint } from './connect-site';
 import { discover } from './connect';
@@ -227,8 +227,8 @@ async function templateMcp( session: Session ): Promise<Mcp> {
 /** A trip template drawn with its preview trip: the link Blicks gives with `previewWith` (Kits can make it force this template). */
 async function templatePreview( session: Session ): Promise<PreviewInfo> {
 	const read = await ( await templateMcp( session ) ).call( 'blicks-get-post-layout', layoutArgs( session ) );
-	const url = String( read?.preview?.url ?? '' ) || null;
 	const site = siteOf( session.siteId );
+	const url = site ? onOrigin( String( read?.preview?.url ?? '' ), site.url ) : null;
 	return { previewUrl: url, editUrl: `${ site?.url ?? '' }/wp-admin/${ Wp.siteEditor( 'templates', session.restId ?? '' ) }`, draftUrl: url ?? '' };
 }
 

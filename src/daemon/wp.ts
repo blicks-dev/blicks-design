@@ -257,11 +257,11 @@ export class Wp implements SiteApi {
 	 * (a non-default port), keep the path and token but go through that origin.
 	 */
 	private onOwnOrigin( given: string ): string {
-		const link = new URL( given );
-		const own = new URL( this.site.url );
-		link.protocol = own.protocol;
-		link.host = own.host;
-		return link.toString();
+		const pinned = onOrigin( given, this.site.url );
+		if ( null === pinned ) {
+			throw new Error( 'The site gave a link that is not on its own address.' );
+		}
+		return pinned;
 	}
 
 	/** A one-minute sign-in link into the sandbox's admin, or null on a site without one. */
@@ -321,5 +321,26 @@ export class Wp implements SiteApi {
 			editUrl: `${ this.site.url }/wp-admin/post.php?post=${ postId }&action=edit`,
 			draftUrl: `${ this.site.url }/?page_id=${ postId }&preview=true`,
 		};
+	}
+}
+
+/**
+ * A link the site gave, kept on the site's own origin: the path and query stay, the protocol and
+ * host become the site's. Null when it is not a URL, so nothing the site says can send the preview
+ * (or the browser that checks it) to another address or a non-http scheme.
+ */
+export function onOrigin( given: string, siteUrl: string ): string | null {
+	try {
+		const link = new URL( given );
+		const own = new URL( siteUrl );
+		// Both checked: a URL can't be switched from javascript: (or data:) to http:, it stays as it was.
+		if ( ! [ 'http:', 'https:' ].includes( link.protocol ) || ! [ 'http:', 'https:' ].includes( own.protocol ) ) {
+			return null;
+		}
+		link.protocol = own.protocol;
+		link.host = own.host;
+		return link.toString();
+	} catch {
+		return null;
 	}
 }
