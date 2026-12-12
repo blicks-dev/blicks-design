@@ -105,6 +105,9 @@ export function buildCatalog( blocks: BlockDescription[], designSystem: Json ): 
 	return out.join( '\n' );
 }
 
+/** Blicks Kits is on the site: its trip source is one the Loop block offers. */
+export const hasKits = ( catalog: string | null | undefined ): boolean => !! catalog?.includes( '"blicks-kits/trips"' );
+
 /** The few JSON-RPC calls the daemon makes to a site's MCP endpoint itself. `rename` maps a tool name to the one the endpoint carries. */
 export class Mcp {
 	private session = '';
@@ -184,8 +187,6 @@ export function blicksMcp( site: Pick<Site, 'url' | 'username' | 'kind'>, passwo
 		: new Mcp( `${ site.url }/wp-json/blicks/mcp`, authHeader( site.username, password ) );
 }
 
-const cache = new Map<string, Promise<string>>();
-
 async function fetchCatalog( site: Site, password: string ): Promise<string> {
 	const mcp = blicksMcp( site, password );
 	await mcp.open();
@@ -200,39 +201,28 @@ async function fetchCatalog( site: Site, password: string ): Promise<string> {
 }
 
 /**
- * The site's catalog, fetched once per launch. Null when it cannot be had — the agent then falls
- * back to asking the site itself, exactly as before.
+ * The site's catalog, read once and then again behind a turn when it is older than five minutes
+ * (the author may have changed the design system on the site). Null when it cannot be had — the
+ * agent then falls back to asking the site itself, exactly as before.
  */
 export async function catalogFor( site: Site, password: string, blicks = 'connect' !== site.kind ): Promise<string | null> {
-	if ( ! blicks ) {
-		return connectCatalogFor( site, password );
-	}
-	const key = `${ site.id }:${ site.kind ?? 'blicks' }`;
-	let pending = cache.get( key );
-	if ( ! pending ) {
-		pending = fetchCatalog( site, password );
-		cache.set( key, pending );
-		pending.catch( () => cache.delete( key ) );
-	}
-	try {
-		return await pending;
-	} catch ( e ) {
-		console.error( `Catalog for ${ site.name }: ${ ( e as Error ).message }` );
-		return null;
-	}
+	return blicks
+		? cachedCatalog( `${ site.id }:${ site.kind ?? 'blicks' }`, site, () => fetchCatalog( site, password ) )
+		: cachedCatalog( site.id, site, () => fetchConnectCatalog( site, password ) );
 }
 
 /* ---------- Blicks Connect: the site, its design and its block examples, read once ---------- */
 
-/** Older than this, a Connect catalog is read again behind the turn that uses it. */
+/** Older than this, a catalog is read again behind the turn that uses it. */
 const CONNECT_FRESH_MS = 5 * 60_000;
 const connectCache = new Map<string, { at: number; text: Promise<string>; stale: boolean }>();
 
 /** The agent changed the site's design: the next turn reads the catalog again before it starts. */
 export function catalogStale( siteId: string ): void {
-	const entry = connectCache.get( siteId );
-	if ( entry ) {
-		entry.stale = true;
+	for ( const [ key, entry ] of connectCache ) {
+		if ( key === siteId || key.startsWith( `${ siteId }:` ) ) {
+			entry.stale = true;
+		}
 	}
 }
 
@@ -268,6 +258,7 @@ export function buildConnectCatalog( info: Json, design: Json, examples: Json[],
 		'## Site',
 		`- ${ line( [ info?.name, info?.url ] ) }; WordPress ${ info?.wordpress ?? '?' }; theme ${ info?.theme?.name ?? '?' }${ info?.theme?.blockTheme ? ' (a block theme)' : '' }`,
 		`- What this connection may do: ${ areas || 'unknown' }. Content at \`read\` means look, never write; images upload only with media at \`upload\`.`,
+		...( 'string' === typeof info?.kits ? [ `- Blicks Kits ${ info.kits } is active: \`kits-get-guide\` and \`kits-list-trips\` are offered.` ] : [] ),
 	];
 	if ( design ) {
 		out.push( '', '## Design tokens (use the slugs)',
@@ -296,28 +287,25 @@ export function buildConnectCatalog( info: Json, design: Json, examples: Json[],
 	return out.join( '\n' );
 }
 
-async function connectCatalogFor( site: Site, password: string ): Promise<string | null> {
-	const read = () => {
-		const text = fetchConnectCatalog( site, password );
-		return { at: Date.now(), text, stale: false };
-	};
-	let entry = connectCache.get( site.id );
+async function cachedCatalog( key: string, site: Site, fetch: () => Promise<string> ): Promise<string | null> {
+	const read = () => ( { at: Date.now(), text: fetch(), stale: false } );
+	let entry = connectCache.get( key );
 	if ( ! entry || entry.stale ) {
 		entry = read();
-		connectCache.set( site.id, entry );
+		connectCache.set( key, entry );
 	} else if ( Date.now() - entry.at > CONNECT_FRESH_MS ) {
 		// Used as it is now; a fresh copy replaces it only if it reads differently, since a new
 		// catalog means new rules and a new model process for the session.
 		const old = entry;
 		old.at = Date.now();
 		const next = read();
-		void Promise.all( [ old.text, next.text ] ).then( ( [ a, b ] ) => a !== b && connectCache.get( site.id ) === old && connectCache.set( site.id, next ) ).catch( () => undefined );
+		void Promise.all( [ old.text, next.text ] ).then( ( [ a, b ] ) => a !== b && connectCache.get( key ) === old && connectCache.set( key, next ) ).catch( () => undefined );
 	}
 	const mine = entry;
 	try {
 		return await mine.text;
 	} catch ( e ) {
-		connectCache.get( site.id ) === mine && connectCache.delete( site.id );
+		connectCache.get( key ) === mine && connectCache.delete( key );
 		console.error( `Catalog for ${ site.name }: ${ ( e as Error ).message }` );
 		return null;
 	}
