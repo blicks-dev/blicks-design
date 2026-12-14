@@ -99,8 +99,8 @@ struct API {
 	func addSite(name: String, url: String, username: String, password: String) async throws -> Site {
 		try await call("POST", "/sites", ["name": name, "url": url, "username": username, "password": password], as: Added.self).site
 	}
-	func connect(url: String, name: String) async throws -> Connecting { try await call("POST", "/connect", ["url": url, "name": name]) }
-	func connectStatus(_ state: String) async throws -> ConnectStatus { try await call("GET", "/connect/\(state)") }
+	func connect(url: String, name: String) async throws -> Connecting { try await call("POST", "/sites/approve", ["url": url, "name": name]) }
+	func connectStatus(_ state: String) async throws -> ConnectStatus { try await call("GET", "/sites/approve/\(state)") }
 	func removeSite(_ id: String) async throws { _ = try await call("DELETE", "/sites/\(id)", as: Empty.self) }
 	func setImageKey(_ provider: String, key: String) async throws -> [String: Bool] { try await call("POST", "/images/\(provider)", ["key": key], as: Images.self).images }
 	func removeImageKey(_ provider: String) async throws -> [String: Bool] { try await call("DELETE", "/images/\(provider)", as: Images.self).images }

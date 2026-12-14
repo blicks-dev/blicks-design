@@ -49,7 +49,7 @@ struct AddSiteSheet: View {
 				} else if manual {
 					Text("On the site, open Settings → Blicks Connect and add a connection. It shows the username and password to enter here. The password is saved to the Keychain.")
 				} else {
-					Text("Opens the site's own approval screen. You log in there as usual; WordPress makes a password for this app and it is saved to the Keychain.")
+					Text("Opens the site's Blicks Connect approval screen in your browser. Sign in there as usual, choose what the app may do, and approve. The sign-in is kept in the Keychain and renewed by itself.")
 				}
 			}
 			.font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
