@@ -12,6 +12,7 @@
 </p>
 
 <p align="center">
+  <img src="https://img.shields.io/badge/status-beta-yellow" alt="Status: beta">
   <img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0">
   <img src="https://img.shields.io/badge/platform-macOS-lightgrey" alt="Platform: macOS">
   <img src="https://img.shields.io/badge/node-%E2%89%A522-brightgreen" alt="Node 22 or newer">
@@ -19,6 +20,8 @@
 </p>
 
 ---
+
+> **Beta.** Blicks Design is early and has known issues. Expect rough edges.
 
 ## What is Blicks Design
 
@@ -40,25 +43,6 @@ with no server to set up and no API key.
 - 🔒 **Runs locally.** The app listens only on your computer and uses your Claude Code login.
 
 ## Quick start
-
-### 🍎 Download the Mac app
-
-1. Download `Blicks-Design-<version>.dmg` from the
-   [latest release](https://github.com/blicks-dev/blicks-design/releases/latest). Apple silicon,
-   macOS 26 or newer.
-2. Open it and drag **Blicks Design** to **Applications**.
-3. The first time, right-click the app and choose **Open**, then **Open** again. The app is not
-   notarized yet, so macOS asks once.
-
-It brings its own Node.js and sandbox site; you still need [Claude Code](https://claude.com/claude-code)
-signed in. The app checks for updates and installs them itself (**Blicks Design → Check for
-Updates…**).
-
-To build the app yourself: `pnpm mac:build` (runs from this checkout) or `pnpm mac:dmg` (the
-downloadable app and DMG, in `mac/dist/`). A `v*` tag matching `package.json`'s version publishes
-the DMG as a GitHub Release.
-
-### 🧑‍💻 Run from source
 
 You need macOS, Node.js 22 or newer, pnpm, and [Claude Code](https://claude.com/claude-code)
 installed and signed in.
