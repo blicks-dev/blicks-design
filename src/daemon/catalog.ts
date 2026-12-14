@@ -141,7 +141,7 @@ export class Mcp {
 	}
 
 	async open(): Promise<void> {
-		const result = await this.rpc( 'initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'blicks-design', version: '0.1.0' } } );
+		const result = await this.rpc( 'initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'blicks-design', version: '0.1.1' } } );
 		this.version = 'string' === typeof result?.protocolVersion ? result.protocolVersion : '2025-03-26';
 	}
 

@@ -113,7 +113,7 @@ async function answer( door: Door, msg: Json ): Promise<Json | null> {
 				return reply( {
 					protocolVersion: [ '2025-06-18', '2025-03-26', '2024-11-05' ].includes( msg.params?.protocolVersion ) ? msg.params.protocolVersion : '2025-03-26',
 					capabilities: { tools: {} },
-					serverInfo: { name: 'blicks-design', version: '0.1.0' },
+					serverInfo: { name: 'blicks-design', version: '0.1.1' },
 				} );
 			case 'ping':
 				return reply( {} );
