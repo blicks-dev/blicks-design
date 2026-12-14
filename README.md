@@ -52,8 +52,7 @@ with no server to set up and no API key.
 
 It brings its own Node.js and sandbox site; you still need [Claude Code](https://claude.com/claude-code)
 signed in. The app checks for updates and installs them itself (**Blicks Design → Check for
-Updates…**). While this repository is private, add a GitHub token with read access to its contents
-in **Settings → Updates**.
+Updates…**).
 
 To build the app yourself: `pnpm mac:build` (runs from this checkout) or `pnpm mac:dmg` (the
 downloadable app and DMG, in `mac/dist/`). A `v*` tag matching `package.json`'s version publishes
