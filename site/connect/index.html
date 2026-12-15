@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blicks Connect: one MCP endpoint for your WordPress site</title>
+<meta name="description" content="A free WordPress plugin that gives AI apps one connection to your site, limited to what you allow: content, design, menus and media, each off, read or write. Expiry, pause, revoke and an audit log.">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body class="connect-page">
+
+<header class="nav" id="nav">
+	<div class="wrap nav-bar">
+		<a class="brand" href="../" aria-label="Blicks Design home">
+			<img src="../favicon.svg" alt="" width="28" height="28">
+			<span>Blicks Design</span>
+		</a>
+		<nav class="nav-links" aria-label="Main">
+			<a href="../">Blicks Design</a>
+			<a href="#areas">Access areas</a>
+			<a href="#safe">Safety</a>
+			<a href="#install">Install</a>
+			<a href="#faq">Questions</a>
+		</nav>
+		<div class="nav-end">
+			<a class="btn ghost hide-sm" href="https://github.com/blicks-dev/blicks-connect">GitHub</a>
+			<a class="btn dark" href="https://github.com/blicks-dev/blicks-connect/releases/latest/download/blicks-connect.zip">Download</a>
+		</div>
+	</div>
+</header>
+
+<main id="top">
+
+<section class="hero">
+	<div class="hero-canvas cx-canvas">
+		<div class="blob b1" aria-hidden="true"></div>
+		<div class="blob b2" aria-hidden="true"></div>
+		<div class="grid-lines" aria-hidden="true"></div>
+
+		<div class="cx-hero wrap">
+			<div class="cx-copy">
+				<span class="overline reveal">Free WordPress plugin · Blicks not required</span>
+				<h1 class="display reveal">One door into your site. <span class="cx-em">You hold the key.</span></h1>
+				<p class="lead reveal">Blicks Connect gives AI apps one MCP endpoint for your whole WordPress site, and gives you one screen to decide what each app may read and change.</p>
+				<div class="actions start reveal">
+					<a class="btn primary lg" href="https://github.com/blicks-dev/blicks-connect/releases/latest/download/blicks-connect.zip">
+						<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M5 21h14"/></svg>
+						Download the plugin
+					</a>
+					<a class="btn glass lg" href="#install">How to install</a>
+				</div>
+				<p class="caption reveal">WordPress 6.9 or newer · PHP 8.1 or newer · updates itself from GitHub</p>
+			</div>
+
+			<!-- A connection being set up, then used -->
+			<div class="cx-panel reveal" role="img" aria-label="A connection named Blicks Design: content set to drafts, site design to write, menus to read, media to write, with an audit log recording each call">
+				<div class="cx-head">
+					<span class="cx-app"><img src="../favicon.svg" alt="" width="22" height="22">Blicks Design</span>
+					<span class="cx-live" data-cx="state">Active</span>
+				</div>
+				<div class="cx-rows">
+					<div class="cx-row"><span>Content</span><span class="seg" data-area="0"><i>Off</i><i>Read</i><i>Drafts</i><i>Live</i></span></div>
+					<div class="cx-row"><span>Site design</span><span class="seg" data-area="1"><i>Off</i><i>Read</i><i>Write</i></span></div>
+					<div class="cx-row"><span>Menus</span><span class="seg" data-area="2"><i>Off</i><i>Read</i><i>Write</i></span></div>
+					<div class="cx-row"><span>Media</span><span class="seg" data-area="3"><i>Off</i><i>Read</i><i>Write</i></span></div>
+				</div>
+				<div class="cx-meta"><span>Acts as <b>editor</b></span><span>Expires in <b>30 days</b></span></div>
+				<div class="cx-log" aria-hidden="true">
+					<div class="cx-log-head">Audit log</div>
+					<ol data-cx="log"></ol>
+				</div>
+			</div>
+		</div>
+	</div>
+</section>
+
+<section class="ticker" aria-label="Works with any MCP app">
+	<div class="ticker-track">
+		<span>Blicks Design</span><span>Claude</span><span>Claude Code</span><span>ChatGPT</span><span>Cursor</span><span>Any MCP client</span>
+		<span>Blicks Design</span><span>Claude</span><span>Claude Code</span><span>ChatGPT</span><span>Cursor</span><span>Any MCP client</span>
+		<span>Blicks Design</span><span>Claude</span><span>Claude Code</span><span>ChatGPT</span><span>Cursor</span><span>Any MCP client</span>
+	</div>
+</section>
+
+<section class="statement wrap">
+	<p class="scrub" data-scrub data-hl="Off,read,write,Never">Every app gets its own connection. Each area is Off, read or write. Never more than the account it acts as, and never plugins, themes or users.</p>
+</section>
+
+<!-- Access areas -->
+<section class="wrap cx-sec" id="areas">
+	<div class="sec-head">
+		<span class="overline">Access areas</span>
+		<h2 class="h2">Four areas, three settings each</h2>
+		<p class="lead">Chosen per connection, and changed any time on the site's Blicks Connect screen.</p>
+	</div>
+	<div class="bento cx-areas">
+		<article class="tile t-wide">
+			<div class="tile-art cx-art-content" aria-hidden="true"><span class="doc d1">Draft</span><span class="doc d2">Draft</span><span class="doc d3 lock">Published</span></div>
+			<h3>Content</h3>
+			<p>Posts, pages and any post type. Limit it to drafts only, to certain post types, or to a list of posts. Live lets it publish.</p>
+		</article>
+		<article class="tile">
+			<div class="tile-art cx-art-design" aria-hidden="true"><i></i><i></i><i></i><i></i><b>Aa</b></div>
+			<h3>Site design</h3>
+			<p>Colours, fonts, templates, headers and footers, the site name and front page. Header and footer changes start as previews.</p>
+		</article>
+		<article class="tile">
+			<div class="tile-art cx-art-menu" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+			<h3>Menus</h3>
+			<p>Read or rebuild the site's navigation menus.</p>
+		</article>
+		<article class="tile t-wide">
+			<div class="tile-art cx-art-media" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+			<h3>Media</h3>
+			<p>Browse the media library, and add images from a public web address with their alt text. Addresses on private networks are refused.</p>
+		</article>
+		<article class="tile t-wide cx-never">
+			<div class="tile-art cx-art-never" aria-hidden="true"><span>Plugins</span><span>Themes</span><span>Users</span><span>File editing</span></div>
+			<h3>Never the dangerous parts</h3>
+			<p>Plugins, themes, users and file editing are not areas. No connection can be given them, whatever its account can do.</p>
+		</article>
+	</div>
+</section>
+
+<!-- Safety: sticky steps reused -->
+<section class="how wrap" id="safe">
+	<div class="sec-head">
+		<span class="overline">Kept in check</span>
+		<h2 class="h2">You can see, pause and end every connection</h2>
+	</div>
+	<div class="how-grid">
+		<ol class="how-steps">
+			<li class="how-step" data-step="0"><span class="num">01</span><h3>Approve it on your own site</h3><p>An app that supports MCP sign-in asks for access, and you approve it on your site's own screen, choosing the account and areas. No password to copy. Apps without it get a password you paste once.</p></li>
+			<li class="how-step" data-step="1"><span class="num">02</span><h3>Never more than its account</h3><p>Every connection acts as a WordPress account you choose, and can never do more than that account can. Its password works only on the Blicks Connect endpoint, not the rest of the REST API.</p></li>
+			<li class="how-step" data-step="2"><span class="num">03</span><h3>Every call is logged</h3><p>Allowed or refused, each call is recorded for 90 days. The log keeps what was called, never the content.</p></li>
+			<li class="how-step" data-step="3"><span class="num">04</span><h3>Expire, pause or revoke</h3><p>Connections expire after 30 days by default. Pause one at any time, or revoke it and its password is deleted.</p></li>
+		</ol>
+		<div class="how-stage" aria-hidden="true">
+			<div class="how-card" data-card="0">
+				<div class="cx-approve"><b>Blicks Design wants to connect</b><span>Acts as: editor</span><div class="cx-mini"><i>Content · Drafts</i><i>Design · Write</i><i>Menus · Off</i></div><div class="cx-btns"><i>Deny</i><i class="go">Approve</i></div></div>
+			</div>
+			<div class="how-card" data-card="1">
+				<div class="cx-wall"><span class="ok">/blicks-connect/mcp</span><span class="no">/wp/v2/users</span><span class="no">/wp/v2/plugins</span><span class="no">xmlrpc.php</span></div>
+			</div>
+			<div class="how-card" data-card="2">
+				<div class="cx-loglist"><span><i class="ok"></i>content-update · page 42</span><span><i class="ok"></i>site-styles-get</span><span><i class="no"></i>content-set-status · refused</span><span><i class="ok"></i>media-upload-from-url</span></div>
+			</div>
+			<div class="how-card" data-card="3">
+				<div class="cx-controls"><div><span>Expires</span><b>in 30 days</b></div><div><span>Paused</span><i class="sw"></i></div><div class="rv">Revoke connection</div></div>
+			</div>
+		</div>
+	</div>
+</section>
+
+<!-- Previews, variants, editor lock -->
+<section class="setup">
+	<div class="wrap">
+		<div class="sec-head center">
+			<span class="overline">Made for building</span>
+			<h2 class="h2">Apps try things without cluttering your site</h2>
+		</div>
+		<div class="cx-three">
+			<div class="card glow"><span class="card-ico" aria-hidden="true">⧉</span><h3 class="h5">Variants</h3><p>Alternatives are private copies that never appear in Pages, search or menus. Keeping one saves a revision first. Untouched ones go after a day.</p></div>
+			<div class="card glow"><span class="card-ico" aria-hidden="true">◐</span><h3 class="h5">Header and footer previews</h3><p>Changes to site-wide parts preview on a real page, and only through the app's link. Visitors see nothing until the app puts it live.</p></div>
+			<div class="card glow"><span class="card-ico" aria-hidden="true">✎</span><h3 class="h5">No overwrites</h3><p>Open a page an app is working on and the editor says so and pauses saving. When the app is done, it offers to reload.</p></div>
+		</div>
+	</div>
+</section>
+
+<!-- Install -->
+<section class="wrap cx-sec" id="install">
+	<div class="cx-install">
+		<div class="grid-lines dark" aria-hidden="true"></div>
+		<div class="cx-install-copy">
+			<span class="overline light">Install</span>
+			<h2 class="h2">Three steps, about two minutes</h2>
+			<ol class="cx-steps">
+				<li><span><b>Download</b> blicks-connect.zip, always the latest release.</span></li>
+				<li><span><b>Upload</b> it under Plugins → Add New → Upload Plugin, and activate it. It updates itself from then on.</span></li>
+				<li><span><b>Connect</b> from your app. In Blicks Design, choose Connect my site and approve it on your site. Other apps: Settings → Blicks Connect → Add connection.</span></li>
+			</ol>
+			<div class="actions start">
+				<a class="btn light lg" href="https://github.com/blicks-dev/blicks-connect/releases/latest/download/blicks-connect.zip">Download blicks-connect.zip</a>
+				<a class="btn ghost-light lg" href="https://github.com/blicks-dev/blicks-connect">Source on GitHub</a>
+			</div>
+		</div>
+		<pre class="oss-code" aria-label="An MCP client config"><span class="c"># the config an app gets, if it has no MCP sign-in</span>
+{
+  "mcpServers": {
+    "my-site": {
+      "url": "https://example.com/wp-json/blicks-connect/mcp"
+    }
+  }
+}</pre>
+	</div>
+</section>
+
+<section class="faq wrap narrow" id="faq">
+	<div class="sec-head center"><span class="overline">Questions</span><h2 class="h2">Before you install it</h2></div>
+	<details open><summary>Does it need Blicks?</summary><p>No. It works with any block theme, and content and media work with classic themes too. Templates, template parts and global styles need a block theme. With Blicks active, apps also get Blicks' own block tools.</p></details>
+	<details><summary>Does it send my site's data anywhere?</summary><p>No. It answers the apps you connect, with what each connection may see. The only outgoing requests are update checks to GitHub, about twice a day, and image uploads from an address when a connection with media access asks for one.</p></details>
+	<details><summary>Why is it not on WordPress.org?</summary><p>Not yet. Install it from the zip; it shows updates on your Plugins screen like any other plugin.</p></details>
+	<details><summary>Can an app open the editor signed in?</summary><p>Not unless a developer turns it on. Then a link works once, within 60 seconds, for one post the connection can already edit as a draft.</p></details>
+	<details><summary>What does it cost?</summary><p>Nothing. It is free and GPL-licensed.</p></details>
+</section>
+
+<section class="final wrap">
+	<h2 class="display sm">Let apps in. Only as far as you say.</h2>
+	<a class="btn primary lg" href="https://github.com/blicks-dev/blicks-connect/releases/latest/download/blicks-connect.zip">Download Blicks Connect</a>
+	<p class="caption">Free · GPL-2.0-or-later · works on any WordPress 6.9+ site</p>
+</section>
+
+</main>
+
+<footer class="foot">
+	<div class="wrap foot-bar">
+		<a class="brand" href="../"><img src="../favicon.svg" alt="" width="24" height="24"><span>Blicks Design</span><span class="caption">by Blicks</span></a>
+		<nav aria-label="Footer">
+			<a href="../">Blicks Design</a>
+			<a href="https://github.com/blicks-dev/blicks-connect">Connect on GitHub</a>
+			<a href="https://blicks.dev">Blicks</a>
+			<a href="https://github.com/blicks-dev/blicks-connect/issues">Report a problem</a>
+		</nav>
+	</div>
+	<div class="wrap foot-legal"><span>Blicks Connect is GPL-2.0-or-later</span><span>Blicks Design is Apache-2.0</span></div>
+</footer>
+
+<script src="../site.js" defer></script>
+</body>
+</html>

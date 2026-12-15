@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blicks Design: build web pages by chatting</title>
+<meta name="description" content="A Mac app that builds real WordPress pages while you chat with Claude. Ask for a page, paste a screenshot, or point at a part and say what to change. Free and open source.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+
+<header class="nav" id="nav">
+	<div class="wrap nav-bar">
+		<a class="brand" href="#top" aria-label="Blicks Design home">
+			<img src="favicon.svg" alt="" width="28" height="28">
+			<span>Blicks Design</span>
+			<span class="chip warn">Beta</span>
+		</a>
+		<nav class="nav-links" aria-label="Main">
+			<a href="#how">How it works</a>
+			<a href="#make">What you can make</a>
+			<a href="#site">Your site</a>
+			<a href="connect/">Blicks Connect</a>
+			<a href="#faq">Questions</a>
+		</nav>
+		<div class="nav-end">
+			<a class="btn ghost hide-sm" href="https://github.com/blicks-dev/blicks-design">GitHub</a>
+			<a class="btn dark" href="https://github.com/blicks-dev/blicks-design/releases/latest">Download</a>
+		</div>
+	</div>
+</header>
+
+<main id="top">
+
+<!-- Hero: a design canvas, with the app building a page inside it -->
+<section class="hero">
+	<div class="hero-canvas">
+		<div class="blob b1" aria-hidden="true"></div>
+		<div class="blob b2" aria-hidden="true"></div>
+		<div class="blob b3" aria-hidden="true"></div>
+		<div class="grid-lines" aria-hidden="true"></div>
+
+		<!-- floating canvas annotations -->
+		<div class="float-tag t1" aria-hidden="true"><span class="dot"></span>Hero · 1440 × 720</div>
+		<div class="float-tag t2" aria-hidden="true">--brand: #002bff</div>
+		<div class="float-cursor fc1" aria-hidden="true">
+			<svg width="18" height="18" viewBox="0 0 24 24"><path d="M4 2l15 9-6.5 1.5L10 19z"/></svg><span>You</span>
+		</div>
+		<div class="float-cursor fc2" aria-hidden="true">
+			<svg width="18" height="18" viewBox="0 0 24 24"><path d="M4 2l15 9-6.5 1.5L10 19z"/></svg><span>Claude</span>
+		</div>
+
+		<div class="hero-copy wrap">
+			<span class="overline reveal">Beta · Open source · Runs on your Mac</span>
+			<h1 class="display reveal">Build web pages<br><span class="ink-brand">by chatting</span></h1>
+			<p class="lead reveal">Chat with Claude on the left and watch a real WordPress page change on the right. Ask for a whole site, paste a screenshot to rebuild, or click one part and say what to change.</p>
+			<div class="actions reveal">
+				<a class="btn primary lg" href="https://github.com/blicks-dev/blicks-design/releases/latest">
+					<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M5 21h14"/></svg>
+					Download for Mac
+				</a>
+				<a class="btn glass lg" href="https://github.com/blicks-dev/blicks-design">View on GitHub</a>
+			</div>
+			<ul class="proof reveal">
+				<li>Uses your Claude Code login</li>
+				<li>Builds on drafts</li>
+				<li>Brings its own sandbox sites</li>
+			</ul>
+		</div>
+
+		<!-- The app window -->
+		<div class="app-wrap wrap reveal">
+			<div class="app" role="img" aria-label="Blicks Design at work: a request in the chat, the page building block by block, checked at three widths, then a heading clicked and changed">
+				<div class="app-bar">
+					<span class="lights"><i></i><i></i><i></i></span>
+					<span class="app-crumb">Sandbox · <b>Expedition landing page</b></span>
+					<span class="app-tools" aria-hidden="true">
+						<span class="tool on">Desktop</span><span class="tool">Tablet</span><span class="tool">Phone</span>
+					</span>
+					<span class="status" data-demo="status">Ready</span>
+				</div>
+				<div class="app-body">
+					<aside class="chat">
+						<div class="msg me" data-demo="m1">Build a landing page for a guided Everest base camp trek. Calm, earthy, lots of photos.</div>
+						<div class="msg typing" data-demo="dots"><i></i><i></i><i></i></div>
+						<div class="msg ai" data-demo="m2">
+							<div class="ai-steps">
+								<span data-demo="s1">Added a hero with the trip name</span>
+								<span data-demo="s2">Added a photo gallery</span>
+								<span data-demo="s3">Added trip details</span>
+							</div>
+							Built it on a draft and checked it at desktop, tablet and phone width.
+						</div>
+						<div class="msg-chips" data-demo="chk"><span class="chip ok">Checked 3 widths</span><span class="chip">Draft</span></div>
+						<div class="msg me" data-demo="m3"><span class="pick">◎ Heading</span>Make this bigger and warmer.</div>
+						<div class="composer"><span data-demo="draft">Describe a change, or paste a screenshot…</span><b aria-hidden="true">↑</b></div>
+					</aside>
+					<div class="stage">
+						<div class="stage-empty" data-demo="empty">Empty draft</div>
+						<div class="pg-hero" data-demo="b1">
+							<span class="pg-kicker" data-demo="b2">14 days · Nepal</span>
+							<span class="pg-head" data-demo="head">Walk to the foot of Everest</span>
+							<span class="pg-btn" data-demo="b3">See the itinerary</span>
+							<span class="sel" data-demo="sel" aria-hidden="true">
+								<i class="h tl"></i><i class="h tr"></i><i class="h bl"></i><i class="h br"></i>
+								<em>Heading · 44 / 46</em>
+							</span>
+						</div>
+						<div class="pg-gallery">
+							<div data-demo="g1"></div><div data-demo="g2"></div><div data-demo="g3"></div>
+						</div>
+						<div class="pg-lines" data-demo="b4"><i></i><i></i><i></i></div>
+						<div class="scan" data-demo="scan" aria-hidden="true"><span data-demo="w1"></span><span data-demo="w2"></span><span data-demo="w3"></span></div>
+						<svg class="demo-cursor" data-demo="cursor" aria-hidden="true" width="22" height="22" viewBox="0 0 24 24"><path d="M4 2l15 9-6.5 1.5L10 19z"/></svg>
+					</div>
+				</div>
+			</div>
+			<ol class="phases" aria-label="What the demo shows">
+				<li data-phase="0">Ask in plain words</li>
+				<li data-phase="1">It builds the page</li>
+				<li data-phase="2">It checks every width</li>
+				<li data-phase="3">Point at a part and refine</li>
+			</ol>
+		</div>
+	</div>
+</section>
+
+<!-- Ticker of what it builds with -->
+<section class="ticker" aria-label="Blocks it builds with">
+	<div class="ticker-track">
+		<span>Section</span><span>Grid</span><span>Heading</span><span>Gallery</span><span>Buttons</span><span>Tabs</span><span>Accordion</span><span>Slider</span><span>Pricing</span><span>Header</span><span>Footer</span><span>Query loop</span><span>Form</span><span>Icon</span><span>Steps</span>
+		<span>Section</span><span>Grid</span><span>Heading</span><span>Gallery</span><span>Buttons</span><span>Tabs</span><span>Accordion</span><span>Slider</span><span>Pricing</span><span>Header</span><span>Footer</span><span>Query loop</span><span>Form</span><span>Icon</span><span>Steps</span>
+	</div>
+</section>
+
+<!-- Statement that fills in as you scroll -->
+<section class="statement wrap">
+	<p class="scrub" data-scrub>Describe the page. Watch it build itself on a draft. Point at any part and say what to change. Publish only when it looks right.</p>
+</section>
+
+<!-- How it works: sticky stage, steps scroll past -->
+<section class="how wrap" id="how">
+	<div class="sec-head">
+		<span class="overline">How it works</span>
+		<h2 class="h2">From a sentence to a page in four steps</h2>
+	</div>
+	<div class="how-grid">
+		<ol class="how-steps">
+			<li class="how-step" data-step="0">
+				<span class="num">01</span>
+				<h3>Pick a site</h3>
+				<p>Start in a built-in sandbox, add as many as you like, or connect your own WordPress site by approving the app on it.</p>
+			</li>
+			<li class="how-step" data-step="1">
+				<span class="num">02</span>
+				<h3>Say what you want</h3>
+				<p>Describe a page in plain words, give it a brief for a whole site, or paste a screenshot and say "build this".</p>
+			</li>
+			<li class="how-step" data-step="2">
+				<span class="num">03</span>
+				<h3>Watch it build</h3>
+				<p>Each reply lands in the live preview. After every change it screenshots the page at three widths and fixes what looks wrong.</p>
+			</li>
+			<li class="how-step" data-step="3">
+				<span class="num">04</span>
+				<h3>Publish when it is right</h3>
+				<p>Undo any turn. Everything stays a draft until you press Publish, and publishing always asks first.</p>
+			</li>
+		</ol>
+		<div class="how-stage" aria-hidden="true">
+			<div class="how-card" data-card="0">
+				<div class="sites">
+					<div class="site on"><b></b><span>Sandbox</span><em>Ready</em></div>
+					<div class="site"><b></b><span>Client draft</span><em>Not started</em></div>
+					<div class="site live"><b></b><span>example.com</span><em>Connected</em></div>
+					<div class="site add"><span>+ New sandbox</span></div>
+				</div>
+			</div>
+			<div class="how-card" data-card="1">
+				<div class="brief">
+					<div class="brief-line"><span class="caret-type">A site for a small bakery in Lisbon: home, menu, our story, visit us…</span></div>
+					<div class="drop"><span class="drop-img"></span>mockup.png</div>
+				</div>
+			</div>
+			<div class="how-card" data-card="2">
+				<div class="widths">
+					<div class="w d"><i></i><i></i><i></i></div>
+					<div class="w t"><i></i><i></i></div>
+					<div class="w p"><i></i></div>
+					<span class="tick">✓ 3 widths</span>
+				</div>
+			</div>
+			<div class="how-card" data-card="3">
+				<div class="publish">
+					<div class="pub-row"><span>Turn 4</span><em>Undo</em></div>
+					<div class="pub-row"><span>Turn 3</span><em>Undo</em></div>
+					<div class="pub-dialog"><b>Publish this page?</b><span>It goes live on the site.</span><div><i>Cancel</i><i class="go">Publish</i></div></div>
+				</div>
+			</div>
+		</div>
+	</div>
+</section>
+
+<!-- What you can make: tabs swap stacked artboards -->
+<section class="make" id="make">
+	<div class="wrap">
+		<div class="sec-head center">
+			<span class="overline">What you can make</span>
+			<h2 class="h2">Pages, parts and whole sites, built with real blocks</h2>
+			<p class="lead">Every block it writes is a block on your site: Blicks blocks when Blicks is active, WordPress's own when it is not.</p>
+		</div>
+		<div class="make-grid">
+			<div class="make-tabs" role="tablist" aria-label="Examples">
+				<button role="tab" aria-selected="true" data-tab="0">Landing pages</button>
+				<button role="tab" aria-selected="false" data-tab="1">Whole sites</button>
+				<button role="tab" aria-selected="false" data-tab="2">Headers and footers</button>
+				<button role="tab" aria-selected="false" data-tab="3">From a screenshot</button>
+				<button role="tab" aria-selected="false" data-tab="4">Side-by-side variants</button>
+			</div>
+			<div class="boards" aria-live="polite">
+				<p class="board-cap" data-cap></p>
+				<div class="board b-a"><div class="ab ab-land"><i class="ab-hero"></i><i class="ab-row"></i><i class="ab-row s"></i><i class="ab-cards"><b></b><b></b><b></b></i></div></div>
+				<div class="board b-b"><div class="ab ab-dark"><i class="ab-nav"></i><i class="ab-big"></i><i class="ab-cards"><b></b><b></b></i></div></div>
+				<div class="board b-c"><div class="ab ab-warm"><i class="ab-split"><b></b><b></b></i><i class="ab-row"></i><i class="ab-row s"></i></div></div>
+			</div>
+		</div>
+	</div>
+</section>
+
+<!-- Bento of features -->
+<section class="bento-sec wrap">
+	<div class="bento">
+		<article class="tile t-wide">
+			<div class="tile-art art-point" aria-hidden="true"><span class="pt-block">Heading</span><span class="pt-cursor"></span><span class="pt-chip">◎ Heading added to your message</span></div>
+			<h3>Point and ask</h3>
+			<p>Click a block in the preview to add it to your message, then say "make this bigger".</p>
+		</article>
+		<article class="tile">
+			<div class="tile-art art-shot" aria-hidden="true"><span class="sh-img"></span><span class="sh-arrow">→</span><span class="sh-out"><i></i><i></i><i></i></span></div>
+			<h3>Build from a picture</h3>
+			<p>Paste or drop a screenshot. Colours, fonts and spacing snap to the site's own design.</p>
+		</article>
+		<article class="tile">
+			<div class="tile-art art-site" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+			<h3>Build a whole site</h3>
+			<p>One brief becomes a plan: pages, header, footer, colours and fonts. Approve it, and it builds them together.</p>
+		</article>
+		<article class="tile">
+			<div class="tile-art art-var" aria-hidden="true"><i></i><i></i><i></i></div>
+			<h3>Compare variants</h3>
+			<p>Build two or three versions side by side, each on its own private copy, and keep one.</p>
+		</article>
+		<article class="tile">
+			<div class="tile-art art-box" aria-hidden="true"><i></i><i></i><i></i></div>
+			<h3>Many sandboxes</h3>
+			<p>Each sandbox is its own WordPress inside the app. Keep one per client or idea.</p>
+		</article>
+		<article class="tile t-wide">
+			<div class="tile-art art-send" aria-hidden="true"><span class="sd a">Sandbox</span><span class="sd-line"></span><span class="sd b">example.com · new draft</span></div>
+			<h3>Send to another site</h3>
+			<p>Copy a finished page to another connected site as a new draft, ready to review there.</p>
+		</article>
+	</div>
+</section>
+
+<!-- Sandbox vs your site -->
+<section class="setup" id="site">
+	<div class="wrap">
+		<div class="sec-head center">
+			<span class="overline">Your setup</span>
+			<h2 class="h2">Try it in a sandbox, then bring your own site</h2>
+		</div>
+		<div class="two">
+			<div class="card glow">
+				<span class="card-ico" aria-hidden="true">▣</span>
+				<h3 class="h4">Built-in sandboxes</h3>
+				<p>WordPress sites that run inside the app, with Blicks already active. The first starts in about 20 seconds, and in about 4 after that.</p>
+				<ul class="checks"><li>No server, no API key</li><li>Every feature works in them</li><li>Add one per client or idea</li></ul>
+			</div>
+			<div class="card glow">
+				<span class="card-ico" aria-hidden="true">◍</span>
+				<h3 class="h4">Your own WordPress site</h3>
+				<p>Install the free Blicks Connect plugin, then approve Blicks Design on the site's own screen. No password to copy, and you choose what the app may do.</p>
+				<ul class="checks"><li>WordPress 6.9 or newer, PHP 8.1 or newer</li><li>Content set to drafts keeps everything private</li><li>Pause or remove the connection any time</li></ul>
+				<a class="link" href="connect/">About Blicks Connect →</a>
+			</div>
+		</div>
+	</div>
+</section>
+
+<!-- Short lead -->
+<section class="lead-sec wrap">
+	<div class="sec-head">
+		<span class="overline">Kept on a short lead</span>
+		<h2 class="h2">The agent works on one page, and nothing else</h2>
+		<p class="lead">It runs on your computer, listens only there, and uses your Claude Code login. Here is exactly what it may touch.</p>
+	</div>
+	<div class="two">
+		<div class="card plate"><h3 class="h5">It can</h3><ul class="checks"><li>Read and change the one page you opened</li><li>Read and write files in that chat's own folder</li><li>Take screenshots of pages to check its work</li></ul></div>
+		<div class="card plate"><h3 class="h5">It cannot</h3><ul class="checks no"><li>Publish without asking you first</li><li>Run shell commands or browse the web freely</li><li>Use your Claude Code settings, hooks or plugins</li></ul></div>
+	</div>
+</section>
+
+<!-- Open source -->
+<section class="wrap">
+	<div class="oss">
+		<div class="grid-lines dark" aria-hidden="true"></div>
+		<div class="oss-copy">
+			<span class="overline light">Open source · Apache-2.0</span>
+			<h2 class="h2">Read every line it runs</h2>
+			<p>The app, the agent's instructions and the sandbox helpers are all on GitHub. Fork it, change it, or tell us what broke.</p>
+			<div class="actions">
+				<a class="btn light lg" href="https://github.com/blicks-dev/blicks-design">Star on GitHub</a>
+				<a class="btn ghost-light lg" href="https://github.com/blicks-dev/blicks-design/issues">Report a problem</a>
+			</div>
+		</div>
+		<pre class="oss-code" aria-label="Run from source"><span class="c"># or run it from source</span>
+git clone https://github.com/blicks-dev/blicks-design
+cd blicks-design
+pnpm install
+pnpm start</pre>
+	</div>
+</section>
+
+<!-- FAQ -->
+<section class="faq wrap narrow" id="faq">
+	<div class="sec-head center"><span class="overline">Questions</span><h2 class="h2">Before you try it</h2></div>
+	<details open><summary>Do I need an API key?</summary><p>No. It uses the Claude Code you already have installed and signed in.</p></details>
+	<details><summary>Will it change my live site?</summary><p>Not until you say so. With content set to drafts, it works on a draft and nothing goes live until you press Publish.</p></details>
+	<details><summary>Do I need the Blicks plugin?</summary><p>No. With Blicks 2 active it builds from Blicks blocks; without it, from WordPress's own blocks. The sandboxes have Blicks built in.</p></details>
+	<details><summary>Does it run on Windows or Linux?</summary><p>Not yet. Blicks Design runs on macOS for now.</p></details>
+	<details><summary>How much does it cost?</summary><p>The app is free and open source. Building uses your own Claude plan through Claude Code.</p></details>
+</section>
+
+<section class="final wrap">
+	<h2 class="display sm">Open the app. Say what you want.</h2>
+	<a class="btn primary lg" href="https://github.com/blicks-dev/blicks-design/releases/latest">Download for Mac</a>
+	<p class="caption">macOS · needs Claude Code installed and signed in · beta, expect rough edges</p>
+</section>
+
+</main>
+
+<footer class="foot">
+	<div class="wrap foot-bar">
+		<a class="brand" href="#top"><img src="favicon.svg" alt="" width="24" height="24"><span>Blicks Design</span><span class="caption">by Blicks</span></a>
+		<nav aria-label="Footer">
+			<a href="https://github.com/blicks-dev/blicks-design">GitHub</a>
+			<a href="connect/">Blicks Connect</a>
+			<a href="https://blicks.dev">Blicks</a>
+			<a href="https://github.com/blicks-dev/blicks-design/issues">Report a problem</a>
+		</nav>
+	</div>
+	<div class="wrap foot-legal"><span>Apache-2.0 licence</span><span>Beta: expect rough edges.</span></div>
+</footer>
+
+<script src="site.js" defer></script>
+</body>
+</html>
