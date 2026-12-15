@@ -44,6 +44,15 @@ with no server to set up and no API key.
 
 ## Quick start
 
+**Download:** [Blicks Design for Mac, latest release](https://github.com/blicks-dev/blicks-design/releases/latest)
+(the `.dmg` file). It needs [Claude Code](https://claude.com/claude-code) installed and signed in.
+
+To connect a real WordPress site, you also need
+**[Blicks Connect, latest release](https://github.com/blicks-dev/blicks-connect/releases/latest/download/blicks-connect.zip)**
+on that site. See [Use your own site](#use-your-own-site).
+
+### Run from source
+
 You need macOS, Node.js 22 or newer, pnpm, and [Claude Code](https://claude.com/claude-code)
 installed and signed in.
 
@@ -84,13 +93,21 @@ builds.
 ## Use your own site
 
 The sandbox is enough to try everything. A real site connects through
-**[Blicks Connect](https://github.com/blicks-dev/blicks-connect)**, a free WordPress plugin. Choose
-**Connect my site** on the welcome screen, or **Add a site** later, and the app walks you through
-it: the site's address, installing Blicks Connect if it is missing, then a connection made under
-**Settings → Blicks Connect** whose username and password you paste in. Each step has a button
-that opens the right WordPress screen.
+**[Blicks Connect](https://github.com/blicks-dev/blicks-connect)**, a free WordPress plugin that
+gives the app one connection to the site, limited to what you allow.
 
-The password is stored in your macOS Keychain. Revoke the connection on the site at any time.
+1. **[Download Blicks Connect](https://github.com/blicks-dev/blicks-connect/releases/latest/download/blicks-connect.zip)**
+   (always the latest release).
+2. In WordPress, go to **Plugins → Add New → Upload Plugin**, choose the zip and activate it.
+   It updates itself from then on.
+3. In Blicks Design, choose **Connect my site** or **Add a site**.
+
+Blicks Connect is not on WordPress.org, so install it from the zip. The app walks you through
+the rest: give it the site's address, then approve Blicks Design on the site's own screen in your
+browser, choosing what it may do. Nothing to copy. On a site where that cannot work, make a
+connection under **Settings → Blicks Connect** and paste its username and password instead.
+
+The sign-in is stored in your macOS Keychain. Revoke the connection on the site at any time.
 
 ### What the site needs
 
