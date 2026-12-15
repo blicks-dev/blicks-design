@@ -788,19 +788,18 @@ for ( const build of builds.list() ) {
 const BUILD_LANES = 3;
 
 /**
- * The sandbox only, for now: the app is its administrator there, so it can set the design system,
- * the title and the front page. A real site needs Blicks Connect abilities for those first.
+ * The site a build writes to, once it is known to be able to: the sandbox once it is up, a site
+ * signed in with an administrator's password, or a Blicks Connect connection with design write.
  */
-async function buildWp( siteId: string ): Promise<Wp> {
-	if ( SANDBOX_ID !== siteId ) {
-		throw new HttpError( 400, 'Building a whole site works on the built-in sandbox for now.' );
-	}
-	if ( 'ready' !== sandbox.state().status ) {
+async function buildWp( siteId: string ): Promise<SiteApi> {
+	if ( SANDBOX_ID === siteId && 'ready' !== sandbox.state().status ) {
 		throw new HttpError( 503, 'The sandbox is still starting. Try again in a moment.' );
 	}
 	const { wp } = await wpFor( siteId );
-	if ( ! ( wp instanceof Wp ) ) {
-		throw new HttpError( 400, 'Building a whole site works on the built-in sandbox for now.' );
+	// Blicks' own design system is what the build writes to; this asks the site whether it can.
+	const refused = await wp.buildCheck().catch( ( e ) => ( e as Error ).message );
+	if ( refused ) {
+		throw new HttpError( 400, refused );
 	}
 	return wp;
 }
@@ -822,13 +821,13 @@ async function runBuild( build: SiteBuild ): Promise<void> {
 		const { plan, style } = build;
 		await wp.setDesign( designPayload( style ) );
 		step( `Colours and fonts set: ${ style.name }` );
-		await wp.setSettings( { title: plan.title, description: plan.tagline } );
+		await wp.setIdentity( { title: plan.title, tagline: plan.tagline } );
 		step( `Site title set: ${ plan.title }` );
 
 		for ( const item of build.pages ) {
 			const page = plan.pages.find( ( p ) => p.slug === item.slug )!;
 			const session = await createSession( { siteId: build.siteId, restBase: 'pages', title: item.title } );
-			await wp.setPage( 'pages', session.postId, { slug: page.slug } ).catch( () => null );
+			await wp.setSlug( session.postId, page.slug ).catch( () => null );
 			session.brief = pageBrief( plan, style, page );
 			sessions.save( session );
 			Object.assign( item, { sessionId: session.id, postId: session.postId } );
@@ -886,7 +885,7 @@ async function runBuild( build: SiteBuild ): Promise<void> {
 
 /** Publishes every finished page, the header and footer, and makes the front page the home page. */
 async function publishBuild( build: SiteBuild ): Promise<void> {
-	const wp = await buildWp( build.siteId );
+	const { wp } = await wpFor( build.siteId );
 	build.status = 'publishing';
 	builds.save( build );
 	try {
@@ -909,7 +908,7 @@ async function publishBuild( build: SiteBuild ): Promise<void> {
 		}
 		const front = build.pages.find( ( p ) => p.front && 'live' === p.state );
 		if ( front?.postId ) {
-			await wp.setSettings( { show_on_front: 'page', page_on_front: front.postId } );
+			await wp.setIdentity( { frontPageId: front.postId } );
 			build.steps.push( `${ front.title } is the front page` );
 		}
 		build.status = 'published';
@@ -950,8 +949,13 @@ async function buildApi( req: IncomingMessage, res: ServerResponse, method: stri
 		if ( ! plan ) {
 			throw new HttpError( 400, 'The plan needs at least one page and one complete style.' );
 		}
-		if ( builds.list().some( ( x ) => 'building' === x.status || 'publishing' === x.status ) ) {
-			throw new HttpError( 409, 'A site is being built already. Wait for it to finish.' );
+		if ( builds.list().some( ( x ) => x.siteId === siteId && ( 'building' === x.status || 'publishing' === x.status ) ) ) {
+			throw new HttpError( 409, 'This site is being built already. Wait for it to finish.' );
+		}
+		// Colours, fonts and the site name are site-wide: on a real site they change for visitors
+		// as soon as the build starts, before any page is published. The author says so first.
+		if ( SANDBOX_ID !== siteId && true !== b.confirmLive ) {
+			throw new HttpError( 400, 'Confirm that the colours, fonts and site name change on the live site straight away.' );
 		}
 		const style = plan.styles[ Math.min( Math.max( 0, Number( b.style ) || 0 ), plan.styles.length - 1 ) ];
 		const build = builds.create( {

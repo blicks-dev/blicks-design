@@ -1,6 +1,6 @@
 import type { LockState, PageRow, PreviewInfo, Site } from '../shared/types';
 import { authHeader } from './oauth';
-import { partSlugs } from './site-build';
+import { usedParts } from './site-build';
 
 /** What the daemon does on a site itself, whichever plugin it is driven through. */
 export interface SiteApi {
@@ -37,7 +37,23 @@ export interface SiteApi {
 	lock( postId: number, action: 'take' | 'release' | 'status' ): Promise<LockState | null>;
 	/** Put a picture in the media library. `sourceUrl` is where it came from, for a site that fetches it itself. */
 	uploadImage( input: { bytes: Buffer; mime: string; filename: string; alt: string; title: string; caption: string; sourceUrl: string } ): Promise<{ id: number; url: string }>;
+
+	// Building a whole site.
+	/** Why this site cannot build a whole site, in words the author can act on; null when it can. */
+	buildCheck(): Promise<string | null>;
+	/** The fonts Blicks' design system can use here, by slug. */
+	designFonts(): Promise<string[]>;
+	/** Saves colours and type-role fonts in Blicks' design system. */
+	setDesign( payload: DesignChange ): Promise<void>;
+	/** The header and footer slugs the page templates show. */
+	partsInUse(): Promise<string[]>;
+	setSlug( postId: number, slug: string ): Promise<void>;
+	/** The site name, tagline and front page (a published page). */
+	setIdentity( change: { title?: string; tagline?: string; frontPageId?: number } ): Promise<void>;
 }
+
+/** What a whole-site build writes to Blicks' design system. */
+export type DesignChange = { tokens: { color: Record<string, string> }; typeRoles: Record<string, { fontFamily: string }> };
 
 /** The site has nothing to keep a draft of a header, footer or template with: work on it live. */
 export class NoDrafts extends Error {}
@@ -231,35 +247,46 @@ export class Wp implements SiteApi {
 		return { id, url: String( made.source_url ) };
 	}
 
-	/** The header and footer slugs the page templates show: `page`, then `front-page`, `singular`, `index`. */
-	async partsInUse(): Promise<string[]> {
-		const rows = await this.req( '/wp/v2/templates?context=edit&_fields=slug,content' );
-		const order = [ 'front-page', 'page', 'singular', 'index' ];
-		// eslint-disable-next-line @typescript-eslint/no-explicit-any
-		const picked = order.map( ( slug ) => rows.find( ( r: any ) => r.slug === slug ) ).filter( Boolean );
-		// eslint-disable-next-line @typescript-eslint/no-explicit-any
-		return picked.flatMap( ( r: any ) => partSlugs( String( r.content?.raw ?? '' ) ) );
+	async buildCheck(): Promise<string | null> {
+		try {
+			return ( await this.designFonts() ).length ? null : 'Blicks on this site has no fonts to choose from.';
+		} catch {
+			return 'Building a whole site needs Blicks active and an administrator account. Sign in again with one.';
+		}
 	}
 
-	/** The fonts Blicks' design system can use on this site, by slug. Used by a whole-site build. */
+	/** The header and footer slugs the page templates show: `front-page`, then `page`, `singular`, `index`. */
+	async partsInUse(): Promise<string[]> {
+		const rows = await this.req( '/wp/v2/templates?context=edit&_fields=slug,content' );
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		return usedParts( rows.map( ( r: any ) => ( { slug: String( r.slug ), content: String( r.content?.raw ?? '' ) } ) ) );
+	}
+
 	async designFonts(): Promise<string[]> {
 		const ds = await this.req( '/blicks/v1/design-system' );
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any
 		return Array.isArray( ds?.fontLibrary ) ? ds.fontLibrary.map( ( f: any ) => String( f.slug ) ).filter( Boolean ) : [];
 	}
 
-	/** Saves colours and type roles as the design system's own values, as its Save button does. */
-	async setDesign( payload: Record<string, unknown> ): Promise<void> {
+	async setDesign( payload: DesignChange ): Promise<void> {
 		await this.req( '/blicks/v1/design-system', { method: 'PATCH', body: JSON.stringify( payload ) } );
 	}
 
-	/** Changes a page's own fields, such as its slug. */
-	async setPage( restBase: string, postId: number, fields: Record<string, unknown> ): Promise<void> {
-		await this.req( `/wp/v2/${ restBase }/${ postId }`, { method: 'POST', body: JSON.stringify( fields ) } );
+	async setSlug( postId: number, slug: string ): Promise<void> {
+		await this.req( `/wp/v2/pages/${ postId }`, { method: 'POST', body: JSON.stringify( { slug } ) } );
 	}
 
-	/** Site settings: title, tagline, the front page. Needs an administrator. */
-	async setSettings( fields: Record<string, unknown> ): Promise<void> {
+	async setIdentity( change: { title?: string; tagline?: string; frontPageId?: number } ): Promise<void> {
+		const fields: Record<string, unknown> = {};
+		if ( undefined !== change.title ) {
+			fields.title = change.title;
+		}
+		if ( undefined !== change.tagline ) {
+			fields.description = change.tagline;
+		}
+		if ( change.frontPageId ) {
+			Object.assign( fields, { show_on_front: 'page', page_on_front: change.frontPageId } );
+		}
 		await this.req( '/wp/v2/settings', { method: 'POST', body: JSON.stringify( fields ) } );
 	}
 

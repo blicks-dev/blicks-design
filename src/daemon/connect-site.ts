@@ -1,7 +1,8 @@
 import type { LockState, PageRow, PreviewInfo, Site } from '../shared/types';
 import { Mcp } from './catalog';
 import { authHeader } from './oauth';
-import { NoDrafts, Wp, type SiteApi } from './wp';
+import { NoDrafts, Wp, type DesignChange, type SiteApi } from './wp';
+import { connectBuildCheck, PAGE_TEMPLATES, usedParts } from './site-build';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = any;
@@ -217,6 +218,46 @@ export class ConnectSite implements SiteApi {
 			throw new Error( 'Undo for headers, footers and templates is not available through Blicks Connect yet. The Site Editor keeps their revisions.' );
 		}
 		await this.call( 'content-restore-revision', { id: Number( postId ), revisionId } );
+	}
+
+	async buildCheck(): Promise<string | null> {
+		const [ tools, areas ] = await Promise.all( [ ( this.opened ?? Promise.resolve() ).then( () => this.call( 'get-site-info' ) ).then( () => this.mcp.tools() ), this.areas() ] );
+		const refused = connectBuildCheck( tools, areas );
+		if ( refused ) {
+			return refused;
+		}
+		try {
+			return ( await this.designFonts() ).length ? null : 'Blicks on this site has no fonts to choose from.';
+		} catch ( e ) {
+			return ( e as Error ).message;
+		}
+	}
+
+	async designFonts(): Promise<string[]> {
+		const got = await this.call( 'site-styles-get' );
+		return Array.isArray( got.fonts ) ? got.fonts.map( String ) : [];
+	}
+
+	async setDesign( payload: DesignChange ): Promise<void> {
+		await this.call( 'site-styles-set', { colors: payload.tokens.color, typeRoles: payload.typeRoles } );
+	}
+
+	async partsInUse(): Promise<string[]> {
+		const list = await this.call( 'design-list-parts', { kind: 'template' } );
+		const wanted = ( list.items ?? [] ).filter( ( r: Json ) => PAGE_TEMPLATES.includes( String( r.slug ) ) );
+		const templates = await Promise.all( wanted.map( async ( r: Json ) => ( {
+			slug: String( r.slug ),
+			content: String( ( await this.call( 'design-get-part', { id: String( r.id ), kind: 'template' } ) ).content ?? '' ),
+		} ) ) );
+		return usedParts( templates );
+	}
+
+	async setSlug( postId: number, slug: string ): Promise<void> {
+		await this.call( 'content-update', { id: postId, slug } );
+	}
+
+	async setIdentity( change: { title?: string; tagline?: string; frontPageId?: number } ): Promise<void> {
+		await this.call( 'site-identity-set', change );
 	}
 
 	async publish( restBase: string, postId: number ): Promise<string> {

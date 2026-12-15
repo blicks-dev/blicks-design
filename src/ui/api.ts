@@ -23,7 +23,7 @@ export type SiteCheck = { url: string; title: string; connect: boolean; blicks: 
 
 export const api = {
 	planSite: ( siteId: string, brief: string ) => call<{ plan: SitePlan; fonts: string[] }>( 'POST', '/builds/plan', { siteId, brief } ),
-	buildSite: ( siteId: string, brief: string, plan: SitePlan, style: number ) => call<{ build: SiteBuild }>( 'POST', '/builds', { siteId, brief, plan, style } ),
+	buildSite: ( siteId: string, brief: string, plan: SitePlan, style: number, confirmLive: boolean ) => call<{ build: SiteBuild }>( 'POST', '/builds', { siteId, brief, plan, style, confirmLive } ),
 	builds: () => call<{ builds: SiteBuild[] }>( 'GET', '/builds' ),
 	build: ( id: string ) => call<{ build: SiteBuild }>( 'GET', `/builds/${ id }` ),
 	publishBuild: ( id: string ) => call<{ build: SiteBuild }>( 'POST', `/builds/${ id }/publish` ),

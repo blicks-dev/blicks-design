@@ -835,3 +835,6 @@ button.bd-badge:focus-visible { box-shadow: var(--shadow-focus); }
 .bd-sb-open { width: fit-content; }
 .bd-sb-error { margin: 16px 24px 0; }
 .bd-badge.is-on { background: var(--brand-tint); color: var(--brand); }
+.bd-sb-live { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: var(--r-md); background: color-mix(in srgb, var(--warn) 10%, var(--paper)); color: var(--ink-2); font: 400 12px/17px var(--sans); cursor: pointer; }
+.bd-sb-live strong { color: var(--ink); font-weight: 600; }
+.bd-sb-live input { margin-top: 2px; }

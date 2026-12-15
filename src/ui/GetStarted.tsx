@@ -206,7 +206,7 @@ export function GetStarted( props: {
 				{ props.lead }
 				<div class="bd-seg bd-gs-seg" role="group" aria-label="Show">
 					<button aria-pressed={ 'start' === view } onClick={ () => setView( 'start' ) }>Get started</button>
-					{ site.builtin && props.onOpen && <button aria-pressed={ 'build' === view } onClick={ () => setView( 'build' ) }>Build a site</button> }
+					{ props.onOpen && <button aria-pressed={ 'build' === view } onClick={ () => setView( 'build' ) }>Build a site</button> }
 					<button aria-pressed={ 'site' === view } onClick={ () => setView( 'site' ) }>View site</button>
 				</div>
 				<span class="bd-grow" />

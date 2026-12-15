@@ -24,7 +24,7 @@ function Swatches( { style }: { style: SiteStyle } ) {
 	);
 }
 
-function PlanEditor( props: { plan: SitePlan; style: number; busy: boolean; onChange: ( plan: SitePlan ) => void; onStyle: ( i: number ) => void; onBuild: () => void; onBack: () => void } ) {
+function PlanEditor( props: { plan: SitePlan; style: number; busy: boolean; live: string | null; onChange: ( plan: SitePlan ) => void; onStyle: ( i: number ) => void; onBuild: () => void; onBack: () => void } ) {
 	const { plan } = props;
 	const setPage = ( i: number, change: Partial<SitePlanPage> ) => props.onChange( { ...plan, pages: plan.pages.map( ( p, j ) => ( j === i ? { ...p, ...change } : p ) ) } );
 	const setFront = ( i: number ) => props.onChange( { ...plan, pages: plan.pages.map( ( p, j ) => ( { ...p, front: j === i } ) ) } );
@@ -35,7 +35,8 @@ function PlanEditor( props: { plan: SitePlan; style: number; busy: boolean; onCh
 		}
 		props.onChange( { ...plan, pages } );
 	};
-	const ok = plan.pages.length > 0 && plan.pages.every( ( p ) => p.title.trim() );
+	const [ sure, setSure ] = useState( false );
+	const ok = plan.pages.length > 0 && plan.pages.every( ( p ) => p.title.trim() ) && ( ! props.live || sure );
 	return (
 		<div class="bd-sb">
 			<header class="bd-sb-head">
@@ -85,7 +86,13 @@ function PlanEditor( props: { plan: SitePlan; style: number; busy: boolean; onCh
 					<textarea class="bd-fld" rows={ 2 } aria-label="What the header holds" value={ plan.header } onInput={ ( e ) => props.onChange( { ...plan, header: ( e.target as HTMLTextAreaElement ).value } ) } />
 					<h3>Footer</h3>
 					<textarea class="bd-fld" rows={ 2 } aria-label="What the footer holds" value={ plan.footer } onInput={ ( e ) => props.onChange( { ...plan, footer: ( e.target as HTMLTextAreaElement ).value } ) } />
-					<p class="bd-sb-note"><Icon name="image" small />Prices, dates and names are left as placeholders to fill in. Everything is built as drafts.</p>
+					<p class="bd-sb-note"><Icon name="image" small />Prices, dates and names are left as placeholders to fill in. Every page is built as a draft.</p>
+					{ props.live && (
+						<label class="bd-sb-live">
+							<input type="checkbox" checked={ sure } onChange={ ( e ) => setSure( ( e.target as HTMLInputElement ).checked ) } />
+							<span><strong>Colours, fonts and the site name change on { props.live } straight away.</strong> They are site-wide, so visitors see them before any page is published.</span>
+						</label>
+					) }
 				</section>
 			</div>
 		</div>
@@ -208,8 +215,8 @@ export function SiteBuild( props: { site: Site; onOpen: ( sessionId: string ) =>
 		return (
 			<>
 				{ error && <p class="bd-error bd-sb-error">{ error }</p> }
-				<PlanEditor plan={ plan } style={ style } busy={ 'build' === busy } onChange={ setPlan } onStyle={ setStyle } onBack={ () => setPlan( null ) }
-					onBuild={ () => void act( 'build', async () => setBuild( ( await api.buildSite( site.id, brief, plan, style ) ).build ) ) } />
+				<PlanEditor plan={ plan } style={ style } busy={ 'build' === busy } live={ site.builtin ? null : site.name } onChange={ setPlan } onStyle={ setStyle } onBack={ () => setPlan( null ) }
+					onBuild={ () => void act( 'build', async () => setBuild( ( await api.buildSite( site.id, brief, plan, style, ! site.builtin ) ).build ) ) } />
 			</>
 		);
 	}
@@ -218,6 +225,7 @@ export function SiteBuild( props: { site: Site; onOpen: ( sessionId: string ) =>
 		<div class="bd-sb bd-sb-brief">
 			<h2>Build a whole site</h2>
 			<p>Describe the business or project. You get a plan of pages, header, footer and colours to change before anything is built. Every page is built as a draft.</p>
+			{ ! site.builtin && <p class="bd-sb-note"><Icon name="warning" small />Made for a new site: the build adds pages and sets the colours, fonts and name of { site.name }.</p> }
 			<label class="bd-gs-q" for="bd-sb-brief">What is the site for, and who is it for?</label>
 			<textarea id="bd-sb-brief" class="bd-fld" rows={ 6 } value={ brief } placeholder="A site for a small pottery studio in Leeds: weekend wheel classes, a shop for mugs and bowls, private bookings. Warm and calm."
 				onInput={ ( e ) => setBrief( ( e.target as HTMLTextAreaElement ).value ) } />

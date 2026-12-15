@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COLOR_KEYS, pickPart, partSlugs, checkPlan, designPayload, inBatches, menuOf, pageBrief, partBrief, readPlan } from '../src/daemon/site-build';
+import { COLOR_KEYS, connectBuildCheck, usedParts, pickPart, partSlugs, checkPlan, designPayload, inBatches, menuOf, pageBrief, partBrief, readPlan } from '../src/daemon/site-build';
 
 const fonts = [ 'inter', 'besley', 'manrope' ];
 const colors = Object.fromEntries( COLOR_KEYS.map( ( k ) => [ k, '#123ABC' ] ) );
@@ -89,5 +89,24 @@ describe( 'choosing the header and footer', () => {
 
 	it( 'reads template-part slugs from a template', () => {
 		expect( partSlugs( '<!-- wp:template-part {"slug":"header","tagName":"header"} /--><main></main><!-- wp:template-part {"slug":"footer"} /-->' ) ).toEqual( [ 'header', 'footer' ] );
+	} );
+} );
+
+describe( 'building on a connected site', () => {
+	const tools = [ 'blicks-connect-site-styles-set', 'blicks-connect-content-update' ];
+
+	it( 'asks for a Blicks Connect that can set colours and fonts', () => {
+		expect( connectBuildCheck( [ 'blicks-connect-content-update' ], { design: 'write', content: 'live' } ) ).toMatch( /0\.5\.0/ );
+	} );
+
+	it( 'asks for design write and draft access, by name', () => {
+		expect( connectBuildCheck( tools, { design: 'read', content: 'live' } ) ).toMatch( /Site design set to Write/ );
+		expect( connectBuildCheck( tools, { design: 'write', content: 'read' } ) ).toMatch( /Content set to Drafts only or Live/ );
+		expect( connectBuildCheck( tools, { design: 'write', content: 'drafts' } ) ).toBeNull();
+	} );
+
+	it( 'reads the parts from the templates pages use, front page first', () => {
+		const t = ( slug: string, parts: string[] ) => ( { slug, content: parts.map( ( p ) => `<!-- wp:template-part {"slug":"${ p }"} /-->` ).join( '' ) } );
+		expect( usedParts( [ t( 'single', [ 'header-x' ] ), t( 'page', [ 'header', 'footer' ] ), t( 'front-page', [ 'header-home' ] ) ] ) ).toEqual( [ 'header-home', 'header', 'footer' ] );
 	} );
 } );

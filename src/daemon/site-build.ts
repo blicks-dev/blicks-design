@@ -179,7 +179,7 @@ export function partBrief( plan: SitePlan, style: SiteStyle, area: 'header' | 'f
 	return [
 		siteNote( plan, style ),
 		'header' === area
-			? `This chat builds the site header: ${ plan.header } Its menu links every page, in this order, by these paths: ${ menuOf( plan ) }. Build the links as menu-link items, and show the site name "${ plan.title }" as text.`
+			? `This chat builds the site header: ${ plan.header } Its menu links every page, in this order, by these paths: ${ menuOf( plan ) }. Show the site name "${ plan.title }" as text.`
 			: `This chat builds the site footer: ${ plan.footer }`,
 	].join( '\n\n' );
 }
@@ -247,4 +247,29 @@ export function pickPart( rows: PageRow[], area: 'header' | 'footer', used: stri
 /** Template-part slugs a template's content names, in order. */
 export function partSlugs( content: string ): string[] {
 	return [ ...content.matchAll( /<!-- wp:template-part \{[^}]*"slug":"([^"]+)"/g ) ].map( ( m ) => m[ 1 ] );
+}
+
+/** The templates whose header and footer a page shows, in the order WordPress looks for them. */
+export const PAGE_TEMPLATES = [ 'front-page', 'page', 'singular', 'index' ];
+
+/** The template-part slugs the page templates name. */
+export function usedParts( templates: { slug: string; content: string }[] ): string[] {
+	return PAGE_TEMPLATES.map( ( slug ) => templates.find( ( t ) => t.slug === slug ) ).filter( ( t ): t is { slug: string; content: string } => !! t ).flatMap( ( t ) => partSlugs( t.content ) );
+}
+
+/**
+ * Why a Blicks Connect connection cannot build a whole site, or null. `tools` are the abilities it
+ * offers, `areas` its level in each access area.
+ */
+export function connectBuildCheck( tools: string[], areas: Record<string, string> ): string | null {
+	if ( ! tools.includes( 'blicks-connect-site-styles-set' ) ) {
+		return 'Update Blicks Connect on this site to 0.5.0 or later to build a whole site.';
+	}
+	if ( 'write' !== areas.design ) {
+		return 'This connection needs Site design set to Write. The site owner can change that under Settings → Blicks Connect.';
+	}
+	if ( ! [ 'drafts', 'live' ].includes( areas.content ?? '' ) ) {
+		return 'This connection needs Content set to Drafts only or Live. The site owner can change that under Settings → Blicks Connect.';
+	}
+	return null;
 }
