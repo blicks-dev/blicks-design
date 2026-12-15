@@ -6,7 +6,7 @@ import { readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import type { AgentEvent, ChatItem, PushEvent, Session } from '../shared/types';
+import type { AgentEvent, ChatItem, PushEvent, Session, SiteBuild, SiteBuildItem } from '../shared/types';
 import { SessionStore } from './sessions';
 import { SiteStore } from './sites';
 import { NoDrafts, Wp, type SiteApi } from './wp';
@@ -30,6 +30,7 @@ import { applyVariant, variantCount, variantPrompt, variantsSummary } from './va
 import { cleanRefs, refsNote } from './refs';
 import { FRESH_OVER, handover, recap } from './recap';
 import { readTexts, rephrase, saveEdits, tidy } from './quick';
+import { BuildStore, pickPart, checkPlan, designPayload, inBatches, makePlan, pageBrief, partBrief } from './site-build';
 import { buildsBlicks, onDraft, siteWide, type SubTarget, type TextEdit, type PageRef, type PreviewInfo, type Site, type VariantOption, type VariantSet } from '../shared/types';
 
 const HERE = dirname( fileURLToPath( import.meta.url ) );
@@ -512,7 +513,8 @@ async function layoutNow( site: Site, password: string, session: Session ): Prom
 	}
 }
 
-async function startTurn( session: Session, text: string, files: { name: string; data: string }[], refs: PageRef[] = [] ): Promise<void> {
+/** Starts a turn and returns once it is under way; `done` settles when the turn ends. */
+async function startTurn( session: Session, text: string, files: { name: string; data: string }[], refs: PageRef[] = [] ): Promise<{ done: Promise<void> }> {
 	const entry = room( session.id );
 	if ( entry.abort ) {
 		throw new HttpError( 409, 'The agent is still working on the last message.' );
@@ -596,7 +598,7 @@ async function startTurn( session: Session, text: string, files: { name: string;
 		sessions.save( session );
 		return target;
 	};
-	void Promise.all( [ catalogFor( site, password, buildsBlicks( site, session ) ), layoutNow( site, password, session ) ] ).then( ( [ catalog, layout ] ) => turnWith( {
+	const done = Promise.all( [ catalogFor( site, password, buildsBlicks( site, session ) ), layoutNow( site, password, session ) ] ).then( ( [ catalog, layout ] ) => turnWith( {
 		session, site, password, prompt: layout ? `${ prompt }\n\n${ layout.text }` : prompt, layout: layout?.blocks, check, view, offer, rules: rulesFor( site, catalog, session ), workDir, abort,
 		onEvent: ( event ) => apply( session, text, state, event ),
 	}, true ) ).finally( () => {
@@ -619,6 +621,7 @@ async function startTurn( session: Session, text: string, files: { name: string;
 			prewarm( session );
 		}
 	} );
+	return { done };
 }
 
 /** The set as the browser needs it: each finished variant with a fresh, short-lived link to look at it. */
@@ -763,11 +766,238 @@ async function startVariants( session: Session, text: string, count: number, ref
 		} );
 }
 
+// -------------------------------------------------------------------------------------------
+// Building a whole site
+// -------------------------------------------------------------------------------------------
+
+const builds = new BuildStore();
+// A build the app was closed during cannot carry on: what it finished stays, as drafts, to review.
+for ( const build of builds.list() ) {
+	if ( 'building' === build.status || 'publishing' === build.status ) {
+		for ( const item of [ ...build.parts, ...build.pages ] ) {
+			if ( 'waiting' === item.state || 'building' === item.state ) {
+				Object.assign( item, { state: 'failed', error: 'Stopped: Blicks Design was closed during the build.' } );
+			}
+		}
+		build.status = 'review';
+		build.error = 'Blicks Design was closed during this build. The pages it finished are kept as drafts.';
+		builds.save( build );
+	}
+}
+/** Pages built at once. Each is a full agent turn, so more mostly waits on the model. */
+const BUILD_LANES = 3;
+
+/**
+ * The sandbox only, for now: the app is its administrator there, so it can set the design system,
+ * the title and the front page. A real site needs Blicks Connect abilities for those first.
+ */
+async function buildWp( siteId: string ): Promise<Wp> {
+	if ( SANDBOX_ID !== siteId ) {
+		throw new HttpError( 400, 'Building a whole site works on the built-in sandbox for now.' );
+	}
+	if ( 'ready' !== sandbox.state().status ) {
+		throw new HttpError( 503, 'The sandbox is still starting. Try again in a moment.' );
+	}
+	const { wp } = await wpFor( siteId );
+	if ( ! ( wp instanceof Wp ) ) {
+		throw new HttpError( 400, 'Building a whole site works on the built-in sandbox for now.' );
+	}
+	return wp;
+}
+
+const lastError = ( session: Session ): string | null => {
+	const last = session.items[ session.items.length - 1 ];
+	return last && 'error' === last.kind ? last.text : null;
+};
+
+/** Sets the look, makes every page a draft with its own chat, then runs the chats a few at a time. */
+async function runBuild( build: SiteBuild ): Promise<void> {
+	const save = () => builds.save( build );
+	const step = ( text: string ) => {
+		build.steps.push( text );
+		save();
+	};
+	try {
+		const wp = await buildWp( build.siteId );
+		const { plan, style } = build;
+		await wp.setDesign( designPayload( style ) );
+		step( `Colours and fonts set: ${ style.name }` );
+		await wp.setSettings( { title: plan.title, description: plan.tagline } );
+		step( `Site title set: ${ plan.title }` );
+
+		for ( const item of build.pages ) {
+			const page = plan.pages.find( ( p ) => p.slug === item.slug )!;
+			const session = await createSession( { siteId: build.siteId, restBase: 'pages', title: item.title } );
+			await wp.setPage( 'pages', session.postId, { slug: page.slug } ).catch( () => null );
+			session.brief = pageBrief( plan, style, page );
+			sessions.save( session );
+			Object.assign( item, { sessionId: session.id, postId: session.postId } );
+			save();
+		}
+		step( `${ build.pages.length } pages made as drafts` );
+
+		// The header and footer chats hang off the front page's chat, so its preview shows their drafts.
+		const front = build.pages.find( ( p ) => p.front );
+		const rows = await wp.siteWide();
+		const used = await wp.partsInUse().catch( () => [] as string[] );
+		for ( const item of build.parts ) {
+			const row = pickPart( rows, item.area!, used );
+			if ( ! row?.restId ) {
+				Object.assign( item, { state: 'failed', error: `This theme has no ${ item.area }.` } );
+				continue;
+			}
+			try {
+				const session = await createSession( { siteId: build.siteId, restBase: 'template-parts', restId: row.restId, ...( front?.sessionId ? { parentId: front.sessionId } : {} ) } );
+				session.brief = partBrief( plan, style, item.area! );
+				sessions.save( session );
+				Object.assign( item, { sessionId: session.id, postId: session.postId } );
+			} catch ( e ) {
+				Object.assign( item, { state: 'failed', error: ( e as Error ).message } );
+			}
+			save();
+		}
+
+		const run = async ( item: SiteBuildItem ) => {
+			const session = item.sessionId ? sessions.get( item.sessionId ) : null;
+			if ( ! session ) {
+				return;
+			}
+			item.state = 'building';
+			save();
+			try {
+				const { done } = await startTurn( session, item.area ? `Build the site ${ item.area } as described above.` : 'Build this page as described above.', [] );
+				await done;
+				const failed = lastError( sessions.get( session.id ) ?? session );
+				Object.assign( item, failed ? { state: 'failed', error: failed } : { state: 'done', error: undefined } );
+			} catch ( e ) {
+				Object.assign( item, { state: 'failed', error: ( e as Error ).message } );
+			}
+			save();
+		};
+		await inBatches( [ ...build.parts, ...build.pages ].filter( ( i ) => i.sessionId ), BUILD_LANES, run );
+		build.status = 'review';
+		step( 'Every page built. Each is still a draft.' );
+	} catch ( e ) {
+		build.status = 'failed';
+		build.error = ( e as Error ).message;
+		save();
+	}
+}
+
+/** Publishes every finished page, the header and footer, and makes the front page the home page. */
+async function publishBuild( build: SiteBuild ): Promise<void> {
+	const wp = await buildWp( build.siteId );
+	build.status = 'publishing';
+	builds.save( build );
+	try {
+		for ( const item of build.pages ) {
+			if ( 'done' === item.state && item.postId ) {
+				item.link = await wp.publish( 'pages', item.postId );
+				item.state = 'live';
+				builds.save( build );
+			}
+		}
+		for ( const item of build.parts ) {
+			const session = item.sessionId ? sessions.get( item.sessionId ) : null;
+			if ( 'done' === item.state && session?.restId && onDraft( session ) ) {
+				item.link = await wp.publishPart( session.restBase, session.restId, session.slug ?? '', session.postId );
+				session.base = hashOf( await wp.partContent( session.restBase, session.restId ) );
+				sessions.save( session );
+				item.state = 'live';
+				builds.save( build );
+			}
+		}
+		const front = build.pages.find( ( p ) => p.front && 'live' === p.state );
+		if ( front?.postId ) {
+			await wp.setSettings( { show_on_front: 'page', page_on_front: front.postId } );
+			build.steps.push( `${ front.title } is the front page` );
+		}
+		build.status = 'published';
+		build.steps.push( 'Published' );
+	} catch ( e ) {
+		build.status = 'review';
+		build.error = `Publishing stopped: ${ ( e as Error ).message }`;
+	}
+	builds.save( build );
+}
+
+/** Build routes, or false when the path is not one. */
+async function buildApi( req: IncomingMessage, res: ServerResponse, method: string, path: string ): Promise<boolean> {
+	let m: RegExpMatchArray | null;
+	if ( 'POST' === method && '/builds/plan' === path ) {
+		const b = await body( req );
+		const brief = String( b.brief ?? '' ).trim();
+		if ( brief.length < 10 ) {
+			throw new HttpError( 400, 'Say a little more about the site: what it is for and who it is for.' );
+		}
+		const wp = await buildWp( String( b.siteId ?? '' ) );
+		const fonts = await wp.designFonts();
+		if ( 0 === fonts.length ) {
+			throw new HttpError( 400, 'This site has no fonts in its design system to choose from.' );
+		}
+		const plan = await makePlan( brief.slice( 0, 4000 ), fonts, sessions.workDir( 'site-plans' ), new AbortController() )
+			.catch( ( e ) => {
+				throw new HttpError( 502, ( e as Error ).message );
+			} );
+		json( res, 200, { plan, fonts } );
+		return true;
+	}
+	if ( 'POST' === method && '/builds' === path ) {
+		const b = await body( req );
+		const siteId = String( b.siteId ?? '' );
+		const wp = await buildWp( siteId );
+		const plan = checkPlan( b.plan, await wp.designFonts() );
+		if ( ! plan ) {
+			throw new HttpError( 400, 'The plan needs at least one page and one complete style.' );
+		}
+		if ( builds.list().some( ( x ) => 'building' === x.status || 'publishing' === x.status ) ) {
+			throw new HttpError( 409, 'A site is being built already. Wait for it to finish.' );
+		}
+		const style = plan.styles[ Math.min( Math.max( 0, Number( b.style ) || 0 ), plan.styles.length - 1 ) ];
+		const build = builds.create( {
+			siteId, brief: String( b.brief ?? '' ).slice( 0, 4000 ), plan, style, status: 'building', steps: [],
+			parts: ( [ 'header', 'footer' ] as const ).map( ( area ) => ( { title: 'header' === area ? 'Header' : 'Footer', area, state: 'waiting' } ) ),
+			pages: plan.pages.map( ( p ) => ( { title: p.title, slug: p.slug, front: p.front, state: 'waiting' } ) ),
+		} );
+		void runBuild( build );
+		json( res, 200, { build } );
+		return true;
+	}
+	if ( 'GET' === method && '/builds' === path ) {
+		json( res, 200, { builds: builds.list().slice( 0, 10 ) } );
+		return true;
+	}
+	if ( 'GET' === method && ( m = path.match( /^\/builds\/([\w-]+)$/ ) ) ) {
+		const build = builds.get( m[ 1 ] );
+		if ( ! build ) {
+			throw new HttpError( 404, 'No such build.' );
+		}
+		json( res, 200, { build } );
+		return true;
+	}
+	if ( 'POST' === method && ( m = path.match( /^\/builds\/([\w-]+)\/publish$/ ) ) ) {
+		const build = builds.get( m[ 1 ] );
+		if ( ! build ) {
+			throw new HttpError( 404, 'No such build.' );
+		}
+		if ( 'review' !== build.status ) {
+			throw new HttpError( 409, 'Only a finished build can be published.' );
+		}
+		await publishBuild( build );
+		json( res, 200, { build } );
+		return true;
+	}
+	return false;
+}
+
 async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promise<void> {
 	const path = url.pathname.replace( /^\/api/, '' );
 	const method = req.method ?? 'GET';
 	let m: RegExpMatchArray | null;
 
+	if ( path.startsWith( '/builds' ) && await buildApi( req, res, method, path ) ) {
+		return;
+	}
 	if ( '/settings' === path ) {
 		if ( 'POST' === method ) {
 			const had = settings.get();

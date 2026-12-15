@@ -186,3 +186,43 @@ export type ProviderInfo = {
 	url: string;
 	models: string[];
 };
+
+/** One page of a whole-site plan. */
+export type SitePlanPage = { title: string; slug: string; sections: string; front: boolean };
+
+/** A look for a whole site: Blicks colour tokens and two of the site's own fonts, by slug. */
+export type SiteStyle = { name: string; colors: Record<string, string>; heading: string; body: string };
+
+/** What a whole-site build will make, as the author can still change it. */
+export type SitePlan = { title: string; tagline: string; pages: SitePlanPage[]; header: string; footer: string; styles: SiteStyle[] };
+
+/** One thing a build makes: a page, or the header or footer. */
+export type SiteBuildItem = {
+	title: string;
+	/** Set on the header and footer. */
+	area?: 'header' | 'footer';
+	slug?: string;
+	front?: boolean;
+	sessionId?: string;
+	postId?: number;
+	state: 'waiting' | 'building' | 'done' | 'failed' | 'live';
+	error?: string;
+	link?: string;
+};
+
+/** A whole-site build: the plan it ran, the look it set, and each page's chat. */
+export type SiteBuild = {
+	id: string;
+	siteId: string;
+	brief: string;
+	plan: SitePlan;
+	style: SiteStyle;
+	status: 'building' | 'review' | 'publishing' | 'published' | 'failed';
+	/** Each step done so far, said plainly: "Colours and fonts set". */
+	steps: string[];
+	error?: string;
+	parts: SiteBuildItem[];
+	pages: SiteBuildItem[];
+	createdAt: string;
+	updatedAt: string;
+};

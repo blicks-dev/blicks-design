@@ -1,5 +1,6 @@
 import type { LockState, PageRow, PreviewInfo, Site } from '../shared/types';
 import { authHeader } from './oauth';
+import { partSlugs } from './site-build';
 
 /** What the daemon does on a site itself, whichever plugin it is driven through. */
 export interface SiteApi {
@@ -228,6 +229,38 @@ export class Wp implements SiteApi {
 		}
 		await this.req( `/wp/v2/media/${ id }`, { method: 'POST', body: JSON.stringify( { alt_text: input.alt, title: input.title, caption: input.caption } ) } ).catch( () => null );
 		return { id, url: String( made.source_url ) };
+	}
+
+	/** The header and footer slugs the page templates show: `page`, then `front-page`, `singular`, `index`. */
+	async partsInUse(): Promise<string[]> {
+		const rows = await this.req( '/wp/v2/templates?context=edit&_fields=slug,content' );
+		const order = [ 'front-page', 'page', 'singular', 'index' ];
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		const picked = order.map( ( slug ) => rows.find( ( r: any ) => r.slug === slug ) ).filter( Boolean );
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		return picked.flatMap( ( r: any ) => partSlugs( String( r.content?.raw ?? '' ) ) );
+	}
+
+	/** The fonts Blicks' design system can use on this site, by slug. Used by a whole-site build. */
+	async designFonts(): Promise<string[]> {
+		const ds = await this.req( '/blicks/v1/design-system' );
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		return Array.isArray( ds?.fontLibrary ) ? ds.fontLibrary.map( ( f: any ) => String( f.slug ) ).filter( Boolean ) : [];
+	}
+
+	/** Saves colours and type roles as the design system's own values, as its Save button does. */
+	async setDesign( payload: Record<string, unknown> ): Promise<void> {
+		await this.req( '/blicks/v1/design-system', { method: 'PATCH', body: JSON.stringify( payload ) } );
+	}
+
+	/** Changes a page's own fields, such as its slug. */
+	async setPage( restBase: string, postId: number, fields: Record<string, unknown> ): Promise<void> {
+		await this.req( `/wp/v2/${ restBase }/${ postId }`, { method: 'POST', body: JSON.stringify( fields ) } );
+	}
+
+	/** Site settings: title, tagline, the front page. Needs an administrator. */
+	async setSettings( fields: Record<string, unknown> ): Promise<void> {
+		await this.req( '/wp/v2/settings', { method: 'POST', body: JSON.stringify( fields ) } );
 	}
 
 	async publish( restBase: string, postId: number ): Promise<string> {

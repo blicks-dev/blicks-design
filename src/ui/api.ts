@@ -1,4 +1,4 @@
-import type { AppSettings, ProviderInfo, ImageCredit, KeyedProvider, TextEdit, PageRef, PageRow, PreviewInfo, PushEvent, SandboxState, Session, SessionSummary, Site, VariantSet } from '../shared/types';
+import type { SiteBuild, SitePlan, AppSettings, ProviderInfo, ImageCredit, KeyedProvider, TextEdit, PageRef, PageRow, PreviewInfo, PushEvent, SandboxState, Session, SessionSummary, Site, VariantSet } from '../shared/types';
 
 /** Which of the keyed stock-photo services have a key. Never the keys. */
 export type ImageSources = Record<KeyedProvider, boolean>;
@@ -22,6 +22,11 @@ async function call<T>( method: string, path: string, body?: unknown ): Promise<
 export type SiteCheck = { url: string; title: string; connect: boolean; blicks: boolean; saved: string | null };
 
 export const api = {
+	planSite: ( siteId: string, brief: string ) => call<{ plan: SitePlan; fonts: string[] }>( 'POST', '/builds/plan', { siteId, brief } ),
+	buildSite: ( siteId: string, brief: string, plan: SitePlan, style: number ) => call<{ build: SiteBuild }>( 'POST', '/builds', { siteId, brief, plan, style } ),
+	builds: () => call<{ builds: SiteBuild[] }>( 'GET', '/builds' ),
+	build: ( id: string ) => call<{ build: SiteBuild }>( 'GET', `/builds/${ id }` ),
+	publishBuild: ( id: string ) => call<{ build: SiteBuild }>( 'POST', `/builds/${ id }/publish` ),
 	state: () => call<{ sites: Site[]; sessions: SessionSummary[]; sandbox: SandboxState; images: ImageSources; cli: string }>( 'GET', '/state' ),
 	settings: ( fresh = false ) => call<{ settings: AppSettings; providers: ProviderInfo[] }>( 'GET', `/settings${ fresh ? '?look=fresh' : '' }` ),
 	saveSettings: ( change: Partial<AppSettings> ) => call<{ settings: AppSettings; providers: ProviderInfo[] }>( 'POST', '/settings', change ),

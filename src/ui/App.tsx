@@ -571,7 +571,7 @@ export function App() {
 					</aside>
 				) }
 				{ ! session && draft && ! draftParent && sites.some( ( s ) => s.id === draft ) && (
-					<GetStarted site={ sites.find( ( s ) => s.id === draft )! } sandbox={ sandbox } justAdded={ added === draft } onStart={ start }
+					<GetStarted site={ sites.find( ( s ) => s.id === draft )! } sandbox={ sandbox } justAdded={ added === draft } onStart={ start } onOpen={ open }
 						lead={ collapsed && <button class="bd-btn is-quiet is-icon" aria-label="Show the chat" title="Show the chat" onClick={ () => fold( false ) }><Icon name="left_panel_open" /></button> } />
 				) }
 				{ ! session && ! ( draft && ! draftParent && sites.some( ( s ) => s.id === draft ) ) && (

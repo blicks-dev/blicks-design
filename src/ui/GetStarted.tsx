@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { PageRow, SandboxState, Site } from '../shared/types';
 import { Icon } from './icons';
+import { SiteBuild } from './SiteBuild';
 import { useSitePages, type StartFn, type StartInput } from './Starter';
 import { plainTitle } from './title';
 import { compose, FEELS, GOALS, KINDS, PAGE_CHANGES, PART_CHANGES, type Answers, type Choice, type Goal } from './questions';
@@ -24,6 +25,8 @@ export function GetStarted( props: {
 	justAdded: boolean;
 	lead?: preact.ComponentChildren;
 	onStart: StartFn;
+	/** Opens a chat: used by a whole-site build to show one page's chat. */
+	onOpen?: ( sessionId: string ) => void;
 } ) {
 	const { site } = props;
 	const waiting = !! site.builtin && 'ready' !== props.sandbox?.status;
@@ -35,7 +38,7 @@ export function GetStarted( props: {
 	const [ error, setError ] = useState( '' );
 	const root = useRef<HTMLElement>( null );
 	/** The questions, or the site itself as visitors see it, with no chat needed. */
-	const [ view, setView ] = useState<'start' | 'site'>( 'start' );
+	const [ view, setView ] = useState<'start' | 'site' | 'build'>( 'start' );
 	/** The page shown in View site: '' for the home page, else a page id. */
 	const [ shown, setShown ] = useState( '' );
 
@@ -198,11 +201,12 @@ export function GetStarted( props: {
 	}
 
 	return (
-		<section ref={ root } class="bd-panel bd-preview bd-gs" aria-label={ 'site' === view ? `${ siteName } as visitors see it` : 'Get started' }>
+		<section ref={ root } class="bd-panel bd-preview bd-gs" aria-label={ 'site' === view ? `${ siteName } as visitors see it` : 'build' === view ? 'Build a site' : 'Get started' }>
 			<div class="bd-bar">
 				{ props.lead }
 				<div class="bd-seg bd-gs-seg" role="group" aria-label="Show">
 					<button aria-pressed={ 'start' === view } onClick={ () => setView( 'start' ) }>Get started</button>
+					{ site.builtin && props.onOpen && <button aria-pressed={ 'build' === view } onClick={ () => setView( 'build' ) }>Build a site</button> }
 					<button aria-pressed={ 'site' === view } onClick={ () => setView( 'site' ) }>View site</button>
 				</div>
 				<span class="bd-grow" />
@@ -216,7 +220,11 @@ export function GetStarted( props: {
 					</>
 				) }
 			</div>
-			{ 'site' === view ? (
+			{ 'build' === view && props.onOpen ? (
+				waiting
+					? <p class="bd-variant-note">The sandbox is still starting. Building a site can start as soon as it is up.</p>
+					: <div class="bd-gs-build"><SiteBuild site={ site } onOpen={ props.onOpen } /></div>
+			) : 'site' === view ? (
 				waiting
 					? <p class="bd-variant-note">The sandbox is still starting. It shows here as soon as it is up.</p>
 					: <iframe class="bd-gs-site" key={ shownUrl } title={ `${ siteName }, as visitors see it` } src={ shownUrl } />
