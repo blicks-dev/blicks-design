@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { SandboxState, SessionSummary, Site } from '../shared/types';
 import { Icon, Logo } from './icons';
+import { boxLabel, isAddedSandbox } from './title';
 
 /** "now", "12m", "3h", "9d": how long since a session was last touched. */
 export function age( iso: string, now = Date.now() ): string {
@@ -71,6 +72,7 @@ export function Switcher( props: {
 	sandbox: SandboxState | null;
 	onPickSite: ( id: string ) => void;
 	onAddSite: () => void;
+	onAddSandbox: () => void;
 	onRemoveSite: ( site: Site ) => void;
 	onOpen: ( id: string ) => void;
 	onNew: () => void;
@@ -94,7 +96,8 @@ export function Switcher( props: {
 			<span class="bd-age">{ age( s.updatedAt ) }</span>
 		</button>
 	);
-	const sandboxDown = props.site?.builtin && props.sandbox && 'ready' !== props.sandbox.status;
+	const box = props.site?.sandbox;
+	const sandboxDown = !! box && 'ready' !== box.status;
 
 	return (
 		<header class="bd-side-head">
@@ -105,8 +108,8 @@ export function Switcher( props: {
 				<Icon name="expand_more" small />
 			</button>
 			{ sandboxDown && (
-				<span class={ `bd-badge ${ 'error' === props.sandbox!.status ? 'is-err' : 'is-warn' }` } title={ props.sandbox!.error }>
-					{ 'error' === props.sandbox!.status ? 'Failed' : 'Starting' }
+				<span class={ `bd-badge ${ 'error' === box!.status ? 'is-err' : 'stopped' === box!.status ? 'is-quiet' : 'is-warn' }` } title={ box!.error }>
+					{ boxLabel( box!.status ) }
 				</span>
 			) }
 			<span class="bd-grow" />
@@ -124,13 +127,14 @@ export function Switcher( props: {
 									<span>{ s.name }</span>
 									<span class="bd-age">{ props.sessions.filter( ( x ) => x.siteId === s.id ).length || '' }</span>
 								</button>
-								{ ! s.builtin && (
+								{ ( ! s.builtin || isAddedSandbox( s ) ) && (
 									<button class="bd-btn is-quiet is-icon is-sm" aria-label={ `Remove ${ s.name }` } title="Remove this site" onClick={ () => { setOpen( '' ); props.onRemoveSite( s ); } }><Icon name="delete" small /></button>
 								) }
 							</div>
 						) ) }
 					</div>
 					<button class="bd-node bd-pop-add" onClick={ () => { setOpen( '' ); props.onAddSite(); } }><Icon name="add" />Add a site</button>
+					<button class="bd-node bd-pop-add" onClick={ () => { setOpen( '' ); props.onAddSandbox(); } }><Icon name="desktop_windows" />New sandbox</button>
 				</Pop>
 			) }
 			{ 'sessions' === open && (

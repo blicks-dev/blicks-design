@@ -3,7 +3,7 @@ import type { PageRow, SandboxState, Site } from '../shared/types';
 import { Icon } from './icons';
 import { SiteBuild } from './SiteBuild';
 import { useSitePages, type StartFn, type StartInput } from './Starter';
-import { plainTitle } from './title';
+import { placeName, plainTitle } from './title';
 import { compose, FEELS, GOALS, KINDS, PAGE_CHANGES, PART_CHANGES, type Answers, type Choice, type Goal } from './questions';
 
 /**
@@ -29,7 +29,8 @@ export function GetStarted( props: {
 	onOpen?: ( sessionId: string ) => void;
 } ) {
 	const { site } = props;
-	const waiting = !! site.builtin && 'ready' !== props.sandbox?.status;
+	const box = site.sandbox ?? null;
+	const waiting = !! site.builtin && 'ready' !== box?.status;
 	const pages = useSitePages( site, waiting );
 	const [ a, setA ] = useState<Answers>( {} );
 	const [ who, setWho ] = useState( '' );
@@ -49,12 +50,12 @@ export function GetStarted( props: {
 		setShown( '' );
 	}, [ site.id ] );
 
-	const siteName = site.builtin ? 'The sandbox' : site.name;
+	const siteName = site.name;
 	const published = ( pages ?? [] ).filter( ( p ) => 'pages' === p.restBase && 'publish' === p.status );
 	// ?page_id= reaches a page whatever the permalinks are; WordPress redirects it to the pretty one.
 	const shownUrl = shown ? `${ site.url }/?page_id=${ shown }` : `${ site.url }/`;
 
-	const message = compose( a, site.builtin ? 'the sandbox' : site.name );
+	const message = compose( a, placeName( site ) );
 	useEffect( () => setText( message ), [ message ] );
 	// After an answer the next question takes the focus (its text box, when it has one), so a
 	// keyboard user carries on from there. Not on opening: the chat's box keeps that focus.
@@ -81,7 +82,7 @@ export function GetStarted( props: {
 			return;
 		}
 		if ( waiting ) {
-			setError( 'error' === props.sandbox?.status ? props.sandbox.error : 'The sandbox is still starting. Try again in a moment.' );
+			setError( 'error' === box?.status ? box.error : `${ site.name } is still starting. Try again in a moment.` );
 			return;
 		}
 		setBusy( true );
@@ -124,7 +125,7 @@ export function GetStarted( props: {
 
 	const name = ( p: PageRow ) => plainTitle( p.title ) || '(no title)';
 	/** The first few as one-click answers, every one of them in the list after. */
-	const targets = ( list: PageRow[] ) => null === pages ? <p class="bd-gs-note">Loading what { site.builtin ? 'the sandbox' : site.name } has…</p> : 0 === list.length ? <p class="bd-gs-note">There are none yet. Start over and build a new page instead.</p> : (
+	const targets = ( list: PageRow[] ) => null === pages ? <p class="bd-gs-note">Loading what { placeName( site ) } has…</p> : 0 === list.length ? <p class="bd-gs-note">There are none yet. Start over and build a new page instead.</p> : (
 		<div class="bd-gs-chips">
 			{ list.slice( 0, 8 ).map( ( p ) => (
 				<button class="bd-btn is-sm bd-home-starter" title={ p.status && 'publish' !== p.status ? `${ name( p ) } (${ p.status })` : name( p ) }
@@ -222,11 +223,11 @@ export function GetStarted( props: {
 			</div>
 			{ 'build' === view && props.onOpen ? (
 				waiting
-					? <p class="bd-variant-note">The sandbox is still starting. Building a site can start as soon as it is up.</p>
+					? <p class="bd-variant-note">{ site.name } is still starting. Building a site can start as soon as it is up.</p>
 					: <div class="bd-gs-build"><SiteBuild site={ site } onOpen={ props.onOpen } /></div>
 			) : 'site' === view ? (
 				waiting
-					? <p class="bd-variant-note">The sandbox is still starting. It shows here as soon as it is up.</p>
+					? <p class="bd-variant-note">{ site.name } is still starting. It shows here as soon as it is up.</p>
 					: <iframe class="bd-gs-site" key={ shownUrl } title={ `${ siteName }, as visitors see it` } src={ shownUrl } />
 			) : (
 			<div class="bd-gs-body">
@@ -236,7 +237,7 @@ export function GetStarted( props: {
 							<span class="bd-gs-ok"><Icon name="check_circle" />Connected</span>
 							<h2>{ site.name } is ready</h2>
 						</>
-					) : <h2>Start on { site.builtin ? 'the sandbox' : site.name }</h2> }
+					) : <h2>Start on { placeName( site ) }</h2> }
 					<ul class="bd-gs-can" aria-label="What the app can do here">
 						{ abilities( site ).map( ( t ) => <li>{ t }</li> ) }
 					</ul>

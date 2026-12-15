@@ -62,7 +62,8 @@ export function Starter( props: {
 	const [ text, setText ] = useState( '' );
 	const [ files, setFiles ] = useState<File[]>( [] );
 	const site = props.sites.find( ( s ) => s.id === props.siteId ) ?? props.sites[ 0 ] ?? null;
-	const waiting = !! site?.builtin && 'ready' !== props.sandbox?.status;
+	const wp = site?.sandbox ?? null;
+	const waiting = !! site?.builtin && 'ready' !== wp?.status;
 	const pages = useSitePages( site, waiting );
 	const [ target, setTarget ] = useState( 'new' );
 	const [ busy, setBusy ] = useState( false );
@@ -83,7 +84,7 @@ export function Starter( props: {
 			return;
 		}
 		if ( waiting ) {
-			setError( 'error' === props.sandbox?.status ? props.sandbox.error : 'The sandbox is still starting. Try again in a moment.' );
+			setError( 'error' === wp?.status ? wp.error : `${ site?.name ?? 'The sandbox' } is still starting. Try again in a moment.` );
 			return;
 		}
 		setBusy( true );
@@ -181,7 +182,7 @@ export function Starter( props: {
 					</select>
 				</label>
 			</div>
-			{ sitewide && <p class="bd-home-warn"><Icon name="draft" small />The agent works on a draft copy of this { 'templates' === picked!.restBase ? 'template' : 'header or footer' }. { site?.builtin ? 'The sandbox' : site?.name } keeps the original until you press Publish.</p> }
+			{ sitewide && <p class="bd-home-warn"><Icon name="draft" small />The agent works on a draft copy of this { 'templates' === picked!.restBase ? 'template' : 'header or footer' }. { site?.name } keeps the original until you press Publish.</p> }
 		</>
 	);
 

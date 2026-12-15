@@ -1,5 +1,6 @@
 import type { SandboxState, SessionSummary, Site } from '../shared/types';
 import { Icon, Logo } from './icons';
+import { boxLabel, isAddedSandbox } from './title';
 import { Starter, type StartFn } from './Starter';
 import { useState } from 'preact/hooks';
 import { age } from './Switcher';
@@ -23,6 +24,7 @@ export function Home( props: {
 	onPickSite: ( id: string ) => void;
 	onOpenSite: ( id: string ) => void;
 	onAddSite: () => void;
+	onAddSandbox: () => void;
 	onRemoveSite: ( site: Site ) => void;
 	onOpen: ( id: string ) => void;
 	onStart: StartFn;
@@ -108,14 +110,15 @@ export function Home( props: {
 							<div class="bd-pop-row">
 								<button class="bd-node" title={ `Open ${ s.name } in the editor` } onClick={ () => props.onOpenSite( s.id ) }>
 									<span>{ s.name }</span>
-									{ s.builtin && props.sandbox && 'ready' !== props.sandbox.status
-										? <span class={ `bd-badge ${ 'error' === props.sandbox.status ? 'is-err' : 'is-warn' }` } title={ props.sandbox.error }>{ 'error' === props.sandbox.status ? 'Failed' : 'Starting' }</span>
+									{ s.sandbox && 'ready' !== s.sandbox.status
+										? <span class={ `bd-badge ${ 'error' === s.sandbox.status ? 'is-err' : 'stopped' === s.sandbox.status ? 'is-quiet' : 'is-warn' }` } title={ s.sandbox.error }>{ boxLabel( s.sandbox.status ) }</span>
 										: <span class="bd-age">{ counts.get( s.id ) || '' }</span> }
 								</button>
-								{ ! s.builtin && <button class="bd-btn is-quiet is-icon is-sm" aria-label={ `Remove ${ s.name }` } title="Remove this site" onClick={ () => props.onRemoveSite( s ) }><Icon name="delete" small /></button> }
+								{ ( ! s.builtin || isAddedSandbox( s ) ) && <button class="bd-btn is-quiet is-icon is-sm" aria-label={ `Remove ${ s.name }` } title="Remove this site" onClick={ () => props.onRemoveSite( s ) }><Icon name="delete" small /></button> }
 							</div>
 						) ) }
 						<button class="bd-node bd-home-add" onClick={ props.onAddSite }><Icon name="add" small /><span>Add a site</span></button>
+						<button class="bd-node bd-home-add" onClick={ props.onAddSandbox }><Icon name="desktop_windows" small /><span>New sandbox</span></button>
 					</div>
 				</section>
 

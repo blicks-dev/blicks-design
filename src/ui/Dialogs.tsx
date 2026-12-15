@@ -217,3 +217,38 @@ export function CreditsDialog( props: { credits: ImageCredit[]; onClose: () => v
 		</Dialog>
 	);
 }
+
+/** A new, empty WordPress inside the app, beside the built-in one: for a separate project. */
+export function NewSandbox( props: { onClose: () => void; onAdded: ( site: Site ) => void } ) {
+	const [ name, setName ] = useState( '' );
+	const [ busy, setBusy ] = useState( false );
+	const [ error, setError ] = useState( '' );
+	const make = async ( e: Event ) => {
+		e.preventDefault();
+		setBusy( true );
+		setError( '' );
+		try {
+			props.onAdded( ( await api.addSandbox( name ) ).site );
+		} catch ( err ) {
+			setError( ( err as Error ).message );
+			setBusy( false );
+		}
+	};
+	return (
+		<Dialog title="New sandbox" onClose={ props.onClose }>
+			<form class="bd-dialog-body" onSubmit={ make }>
+				<p class="bd-gs-note">A separate WordPress inside the app, with its own pages, pictures and colours. It starts in about a minute the first time, and after that only when you open it.</p>
+				<label class="bd-gs-q" for="bd-sandbox-name">Name</label>
+				<input id="bd-sandbox-name" class="bd-fld" value={ name } maxLength={ 60 } placeholder="Pottery studio" onInput={ ( e ) => setName( ( e.target as HTMLInputElement ).value ) } />
+				{ error && <p class="bd-error">{ error }</p> }
+				<div class="bd-gs-row">
+					<span class="bd-grow" />
+					<button type="button" class="bd-btn is-quiet" onClick={ props.onClose }>Cancel</button>
+					<button type="submit" class="bd-btn is-primary" disabled={ busy }>
+						<Icon name={ busy ? 'progress_activity' : 'add' } spin={ busy } />{ busy ? 'Making…' : 'Make sandbox' }
+					</button>
+				</div>
+			</form>
+		</Dialog>
+	);
+}

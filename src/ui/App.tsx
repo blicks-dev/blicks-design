@@ -8,7 +8,8 @@ import { clampWidth, DEFAULT_WIDTH, MIN_WIDTH } from './width';
 import { Preview } from './Preview';
 import { GetStarted } from './GetStarted';
 import { markWelcomed, Welcome, welcomed } from './Setup';
-import { AddSite, ConfirmPublish, CreditsDialog, SendToSite } from './Dialogs';
+import { AddSite, ConfirmPublish, CreditsDialog, NewSandbox, SendToSite } from './Dialogs';
+import { isAddedSandbox } from './title';
 import { Home } from './Home';
 import { Starter, type StartFn } from './Starter';
 import { SettingsScreen, type SettingsTab } from './Settings';
@@ -42,7 +43,7 @@ export function App() {
 	const [ info, setInfo ] = useState<PreviewInfo | null>( null );
 	const [ previewError, setPreviewError ] = useState( '' );
 	const [ nonce, setNonce ] = useState( 0 );
-	const [ dialog, setDialog ] = useState<'' | 'site' | 'publish' | 'send' | 'credits'>( '' );
+	const [ dialog, setDialog ] = useState<'' | 'site' | 'sandbox' | 'publish' | 'send' | 'credits'>( '' );
 	/** A site the editor is open on for a new conversation, before there is a session. */
 	const [ draft, setDraft ] = useState( hashDraft );
 	/** The site added last in this visit, so its first panel says it is connected. */
@@ -245,21 +246,23 @@ export function App() {
 		return () => close.current();
 	}, [] );
 
-	// The bundled WordPress takes a few seconds (a minute on first launch); watch until it is up.
+	// A sandbox takes a few seconds to start (a minute on its first launch); watch until each is up.
+	const starting = sites.filter( ( s ) => 'starting' === s.sandbox?.status ).map( ( s ) => s.id ).join( ',' );
 	useEffect( () => {
-		if ( 'starting' !== sandbox?.status ) {
+		if ( ! starting ) {
 			return;
 		}
 		const timer = setInterval( () => void refresh(), 2000 );
 		return () => clearInterval( timer );
-	}, [ sandbox?.status, refresh ] );
+	}, [ starting, refresh ] );
 
-	// A session opened while the sandbox was still starting has no preview yet: load it once it is up.
+	// A session opened while its sandbox was still starting has no preview yet: load it once it is up.
+	const sessionBox = session ? sites.find( ( s ) => s.id === session.siteId )?.sandbox?.status : undefined;
 	useEffect( () => {
-		if ( 'ready' === sandbox?.status && session && previewError ) {
+		if ( 'ready' === sessionBox && session && previewError ) {
 			void loadPreview( session.id );
 		}
-	}, [ sandbox?.status ] );
+	}, [ sessionBox ] );
 
 	// While this chat's sub-tasks work, watch them: their chips show it, and when one finishes the
 	// page's preview is fetched again, since it shows their drafts.
@@ -285,6 +288,15 @@ export function App() {
 	}, [ hasSubs, subsBusy, session?.id ] );
 
 	const removeSite = async ( gone: Site ) => {
+		if ( isAddedSandbox( gone ) ) {
+			if ( ! confirm( `Delete ${ gone.name } and everything on it? Its pages, pictures and settings are deleted for good. Its chats stay in the list but can no longer run.` ) ) {
+				return;
+			}
+			await api.removeSandbox( gone.id ).catch( ( err ) => setNotice( ( err as Error ).message ) );
+			const state = await refresh();
+			setSiteId( state.sites[ 0 ]?.id ?? '' );
+			return;
+		}
 		if ( gone.builtin || ! confirm( `Remove ${ gone.name }? Its sessions stay in the list but can no longer run.` ) ) {
 			return;
 		}
@@ -366,6 +378,7 @@ export function App() {
 		setSetupUrl( '' );
 		inShell ? post( { t: 'addSite' } ) : setDialog( 'site' );
 	};
+	const addSandbox = () => setDialog( 'sandbox' );
 	/** A site that was added, from the welcome or the dialog: straight to a new conversation on it. */
 	const siteAdded = ( id: string ) => {
 		setDialog( '' );
@@ -501,14 +514,14 @@ export function App() {
 					} } />
 			) : ! editing ? (
 				<Home sites={ sites } sessions={ list } sandbox={ sandbox } siteId={ siteId } cli={ cli } onSettings={ () => showSettings( 'providers' ) }
-					onPickSite={ setSiteId } onOpenSite={ newChat } onAddSite={ addSite } onRemoveSite={ ( s ) => void removeSite( s ) }
+					onPickSite={ setSiteId } onOpenSite={ newChat } onAddSite={ addSite } onAddSandbox={ addSandbox } onRemoveSite={ ( s ) => void removeSite( s ) }
 					onOpen={ open } onStart={ start } />
 			) : (
 			<div class={ `bd-body${ collapsed ? ' is-wide' : '' }${ dragging ? ' is-dragging' : '' }` } style={ { '--side': `${ sideWidth }px` } }>
 				{ ! collapsed && (
 					<aside class="bd-panel bd-side" aria-label="Chat">
 						<Switcher sites={ sites } site={ site } sessions={ list } current={ session?.id ?? '' } sandbox={ sandbox }
-							onPickSite={ pickSite } onAddSite={ addSite } onRemoveSite={ ( s ) => void removeSite( s ) }
+							onPickSite={ pickSite } onAddSite={ addSite } onAddSandbox={ addSandbox } onRemoveSite={ ( s ) => void removeSite( s ) }
 							onOpen={ open } onHome={ home } onNew={ () => site && newChat( site.id ) } onCollapse={ () => fold( true ) } />
 						{ ! session && draft && (
 							<Starter key={ `${ draft }:${ draftParent }` } layout="chat" sites={ sites } siteId={ draft } sandbox={ sandbox } parentTitle={ parentOf( draftParent )?.title }
@@ -638,6 +651,12 @@ export function App() {
 			{ 'site' === dialog && (
 				// A new conversation even when the site had chats before: the panel beside it says it is connected.
 				<AddSite url={ setupUrl || undefined } onClose={ () => setDialog( '' ) } onAdded={ ( site ) => siteAdded( site.id ) } />
+			) }
+			{ 'sandbox' === dialog && (
+				<NewSandbox onClose={ () => setDialog( '' ) } onAdded={ ( site ) => {
+					setDialog( '' );
+					void refresh().then( () => newChat( site.id ) );
+				} } />
 			) }
 			{ 'credits' === dialog && <CreditsDialog credits={ credits } onClose={ () => setDialog( '' ) } /> }
 			{ 'send' === dialog && session && (

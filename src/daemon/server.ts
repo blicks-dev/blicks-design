@@ -20,7 +20,7 @@ import { gateway } from './gateway';
 import { editorNotice, holdLock } from './lock';
 import { binOf, detect, specOf } from './providers';
 import { relaunchWithTrust, trustSystemCas } from './trust';
-import { Sandbox, SANDBOX_ID } from './sandbox';
+import { Sandboxes } from './sandbox';
 import { blicksMcp, catalogFor, catalogStale, Mcp } from './catalog';
 import { outline } from './markup';
 import { Approvals, authHeader, fresh } from './oauth';
@@ -44,12 +44,12 @@ const MIME: Record<string, string> = { '.js': 'text/javascript', '.css': 'text/c
 
 const sessions = new SessionStore();
 const sites = new SiteStore();
-const sandbox = new Sandbox();
+const sandboxes = new Sandboxes();
 // 127.0.0.1, never localhost: WordPress accepts a plain-http return address only on the loopback IP.
 
 /** A site by id: the built-in sandbox, or one the author saved. */
 function siteOf( id: string ): Site | null {
-	return SANDBOX_ID === id ? sandbox.site() : sites.get( id );
+	return sandboxes.get( id )?.site() ?? sites.get( id );
 }
 
 const blicksSeen = new Map<string, { at: number; on: Promise<boolean> }>();
@@ -86,9 +86,12 @@ async function withBlicks( site: Site, password: string ): Promise<Site> {
 async function passwordOf( id: string ): Promise<string> {
 	let saved: string;
 	try {
-		saved = SANDBOX_ID === id ? sandbox.password() : sites.password( id );
+		const box = sandboxes.get( id );
+		// An added sandbox starts the first time something needs it.
+		box?.start();
+		saved = box ? box.password() : sites.password( id );
 	} catch ( e ) {
-		throw new HttpError( 503, SANDBOX_ID === id ? ( e as Error ).message : 'That site\'s sign-in is missing from the Keychain. Remove the site and add it again.' );
+		throw new HttpError( 503, sandboxes.has( id ) ? ( e as Error ).message : 'That site\'s sign-in is missing from the Keychain. Remove the site and add it again.' );
 	}
 	try {
 		return await fresh( saved, ( next ) => sites.setPassword( id, next ) );
@@ -792,8 +795,10 @@ const BUILD_LANES = 3;
  * signed in with an administrator's password, or a Blicks Connect connection with design write.
  */
 async function buildWp( siteId: string ): Promise<SiteApi> {
-	if ( SANDBOX_ID === siteId && 'ready' !== sandbox.state().status ) {
-		throw new HttpError( 503, 'The sandbox is still starting. Try again in a moment.' );
+	const box = sandboxes.get( siteId );
+	if ( box && 'ready' !== box.state().status ) {
+		box.start();
+		throw new HttpError( 503, `${ box.name } is still starting. Try again in a moment.` );
 	}
 	const { wp } = await wpFor( siteId );
 	// Blicks' own design system is what the build writes to; this asks the site whether it can.
@@ -802,6 +807,11 @@ async function buildWp( siteId: string ): Promise<SiteApi> {
 		throw new HttpError( 400, refused );
 	}
 	return wp;
+}
+
+/** Is any chat on this site at work? */
+function running( siteId: string ): boolean {
+	return sessions.list().some( ( s ) => s.siteId === siteId && null !== ( live.get( s.id )?.abort ?? null ) );
 }
 
 const lastError = ( session: Session ): string | null => {
@@ -954,7 +964,7 @@ async function buildApi( req: IncomingMessage, res: ServerResponse, method: stri
 		}
 		// Colours, fonts and the site name are site-wide: on a real site they change for visitors
 		// as soon as the build starts, before any page is published. The author says so first.
-		if ( SANDBOX_ID !== siteId && true !== b.confirmLive ) {
+		if ( ! sandboxes.has( siteId ) && true !== b.confirmLive ) {
 			throw new HttpError( 400, 'Confirm that the colours, fonts and site name change on the live site straight away.' );
 		}
 		const style = plan.styles[ Math.min( Math.max( 0, Number( b.style ) || 0 ), plan.styles.length - 1 ) ];
@@ -1014,7 +1024,7 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 		return json( res, 200, { settings: settings.get(), providers: await detect( 'fresh' === url.searchParams.get( 'look' ) ) } );
 	}
 	if ( 'GET' === method && '/state' === path ) {
-		return json( res, 200, { sites: [ sandbox.site(), ...sites.list() ], sessions: sessions.list().map( ( s ) => ( { ...s, running: null !== ( live.get( s.id )?.abort ?? null ) } ) ), sandbox: sandbox.state(), images: imageKeys.state(), cli: specOf( settings.get().provider ).name } );
+		return json( res, 200, { sites: [ ...sandboxes.all().map( ( box ) => box.site() ), ...sites.list() ], sessions: sessions.list().map( ( s ) => ( { ...s, running: null !== ( live.get( s.id )?.abort ?? null ) } ) ), sandbox: sandboxes.main.state(), images: imageKeys.state(), cli: specOf( settings.get().provider ).name } );
 	}
 	if ( ( m = path.match( /^\/images\/(pexels|pixabay)$/ ) ) ) {
 		const provider = m[ 1 ] as KeyedProvider;
@@ -1074,6 +1084,33 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 	}
 	if ( 'GET' === method && ( m = path.match( /^\/sites\/approve\/([0-9a-f]{48})$/ ) ) ) {
 		return json( res, 200, approvals.status( m[ 1 ] ) );
+	}
+	if ( 'POST' === method && '/sandboxes' === path ) {
+		const box = await sandboxes.add( String( ( await body( req ) ).name ?? '' ) );
+		return json( res, 200, { site: box.site() } );
+	}
+	if ( ( m = path.match( /^\/sandboxes\/(sandbox-[0-9a-f]{8}|sandbox)\/(start|stop|rename)$/ ) ) && 'POST' === method ) {
+		const box = sandboxes.get( m[ 1 ] );
+		if ( ! box ) {
+			throw new HttpError( 404, 'That sandbox is gone.' );
+		}
+		if ( 'start' === m[ 2 ] ) {
+			box.start();
+		} else if ( 'stop' === m[ 2 ] ) {
+			await box.stop();
+		} else {
+			sandboxes.rename( box.id, String( ( await body( req ) ).name ?? '' ) );
+		}
+		return json( res, 200, { site: box.site() } );
+	}
+	if ( ( m = path.match( /^\/sandboxes\/(sandbox-[0-9a-f]{8})$/ ) ) && 'DELETE' === method ) {
+		if ( running( m[ 1 ] ) ) {
+			throw new HttpError( 409, 'A chat on this sandbox is working. Stop it first.' );
+		}
+		await sandboxes.remove( m[ 1 ] ).catch( ( e ) => {
+			throw new HttpError( 400, ( e as Error ).message );
+		} );
+		return json( res, 200, { ok: true } );
 	}
 	if ( 'POST' === method && '/sites' === path ) {
 		const b = await body( req );
@@ -1143,7 +1180,7 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			const { wp } = await wpFor( session.siteId );
 			// A draft copy opens as the page it is kept in; a live header, footer or template in the Site Editor.
 			const wide = siteWide( session ) && session.restId && ! onDraft( session );
-			const login = SANDBOX_ID === session.siteId ? await wp.loginUrl( wide ? Wp.siteEditor( session.restBase, session.restId ?? '' ) : `post.php?post=${ session.postId }&action=edit` ) : null;
+			const login = sandboxes.has( session.siteId ) ? await wp.loginUrl( wide ? Wp.siteEditor( session.restBase, session.restId ?? '' ) : `post.php?post=${ session.postId }&action=edit` ) : null;
 			return json( res, 200, { url: login ?? ( await previewOf( wp, session ) ).editUrl } );
 		}
 		if ( 'GET' === method && 'preview' === action ) {
@@ -1471,17 +1508,17 @@ const server = createServer( ( req, res ) => {
 
 if ( ! relaunchWithTrust() ) {
 	trustSystemCas();
-	sandbox.onReady = () => void catalogFor( sandbox.site(), sandbox.password() );
-	sandbox.start();
+	sandboxes.onReady = ( box ) => void catalogFor( box.site(), box.password() );
+	sandboxes.main.start();
 	for ( const signal of [ 'SIGINT', 'SIGTERM' ] as const ) {
 		process.on( signal, () => {
-			sandbox.stop();
+			sandboxes.stopAll();
 			process.exit( 0 );
 		} );
 	}
 	process.on( 'exit', () => {
 		coolDown();
-		sandbox.stop();
+		sandboxes.stopAll();
 		void closeBrowser();
 	} );
 	server.listen( PORT, '127.0.0.1', () => {

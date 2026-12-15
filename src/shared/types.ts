@@ -4,11 +4,11 @@
  * `kind`: which plugin the site is driven through. Blicks (the default, for sites saved before) or Blicks Connect.
  * `blicks`: on a Connect site, whether Blicks is active too, so Connect also offers Blicks' tools.
  */
-export type Site = { id: string; name: string; url: string; username: string; builtin?: boolean; kind?: SiteKind; blicks?: boolean };
+export type Site = { id: string; name: string; url: string; username: string; builtin?: boolean; kind?: SiteKind; blicks?: boolean; sandbox?: SandboxState };
 export type SiteKind = 'blicks' | 'connect';
 
 /** The app's own bundled WordPress. */
-export type SandboxState = { status: 'starting' | 'ready' | 'error'; error: string; url: string };
+export type SandboxState = { status: 'stopped' | 'starting' | 'ready' | 'error'; error: string; url: string };
 
 /** A block the user clicked in the preview: its `uniqueId`, its kind (`heading`) and its first words. */
 export type PageRef = { id: string; block: string; text: string };
