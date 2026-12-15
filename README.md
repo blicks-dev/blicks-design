@@ -5,6 +5,7 @@
 </p>
 
 <p align="center">
+  <a href="https://design.blicks.dev">Website</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#what-you-can-do">Features</a> ·
   <a href="#use-your-own-site">Your own site</a> ·
