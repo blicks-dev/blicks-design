@@ -46,15 +46,37 @@ async function getJson( url: string ): Promise<Record<string, unknown>> {
 	return await res.json() as Record<string, unknown>;
 }
 
+const trim = ( u: string ) => u.replace( /\/+$/, '' );
+
+/** Is this address the site itself, or under it? `example.com/shop` is not `example.com/blog`. */
+const within = ( at: string, site: string ) => trim( at ) === trim( site ) || trim( at ).startsWith( trim( site ) + '/' );
+
+/**
+ * The first discovery document that describes this site. On a subdirectory multisite the domain
+ * root belongs to the main site, so ask under the site's own path first, and refuse an answer
+ * that describes another site of the network.
+ */
+async function discover( base: string, name: string, ok: ( doc: Record<string, unknown> ) => boolean ): Promise<Record<string, unknown>> {
+	const { origin, pathname } = new URL( base );
+	const path = trim( pathname );
+	const tries = [ ...( path ? [ `${ origin }${ path }/.well-known/${ name }`, `${ origin }/.well-known/${ name }${ path }` ] : [] ), `${ origin }/.well-known/${ name }` ];
+	for ( const at of tries ) {
+		const doc = await getJson( at ).catch( () => null );
+		if ( doc && ok( doc ) ) {
+			return doc;
+		}
+	}
+	throw new Error( 'This site does not offer sign-in by approval. Use a username and password instead.' );
+}
+
 /** Where the site signs apps in, read from its published metadata. */
-async function serverOf( url: string ): Promise<Server> {
-	const origin = new URL( url ).origin;
-	const path = new URL( url ).pathname.replace( /\/+$/, '' );
-	const resource = await getJson( `${ origin }/.well-known/oauth-protected-resource${ path }` )
-		.catch( () => getJson( `${ origin }/.well-known/oauth-protected-resource` ) );
-	const issuer = String( ( resource.authorization_servers as string[] | undefined )?.[ 0 ] ?? url );
-	const meta = await getJson( `${ new URL( issuer ).origin }/.well-known/oauth-authorization-server${ new URL( issuer ).pathname.replace( /\/+$/, '' ) }` )
-		.catch( () => getJson( `${ new URL( issuer ).origin }/.well-known/oauth-authorization-server` ) );
+export async function serverOf( url: string ): Promise<Server> {
+	const resource = await discover( url, 'oauth-protected-resource', ( d ) => within( String( d.resource ?? '' ), url ) );
+	const issuer = trim( String( ( resource.authorization_servers as string[] | undefined )?.[ 0 ] ?? url ) );
+	if ( ! within( issuer, url ) && ! within( url, issuer ) ) {
+		throw new Error( 'This site does not offer sign-in by approval. Use a username and password instead.' );
+	}
+	const meta = await discover( issuer, 'oauth-authorization-server', ( d ) => trim( String( d.issuer ?? '' ) ) === issuer );
 	const server = {
 		issuer,
 		authorize: String( meta.authorization_endpoint ?? '' ),

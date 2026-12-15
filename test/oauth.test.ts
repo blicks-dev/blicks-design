@@ -41,3 +41,43 @@ describe( 'a saved credential', () => {
 		await expect( fresh( packTokens( tokens( 60_000 ) ), () => {} ) ).rejects.toThrow( /Connect it again/ );
 	} );
 } );
+
+describe( 'finding where a site signs apps in', () => {
+	const main = { resource: 'https://net.test/wp-json/blicks-connect/mcp', authorization_servers: [ 'https://net.test' ] };
+	const shop = { resource: 'https://net.test/shop/wp-json/blicks-connect/mcp', authorization_servers: [ 'https://net.test/shop' ] };
+	const meta = ( issuer: string ) => ( { issuer, authorization_endpoint: `${ issuer }/wp-json/blicks-connect/oauth/authorize`, token_endpoint: `${ issuer }/wp-json/blicks-connect/oauth/token`, registration_endpoint: `${ issuer }/wp-json/blicks-connect/oauth/register` } );
+	const site = ( routes: Record<string, unknown> ) => vi.fn( async ( at: string ) => at in routes ? new Response( JSON.stringify( routes[ at ] ) ) : new Response( 'no', { status: 404 } ) );
+
+	it( 'connects a subdirectory site, not the main site that answers at the domain root', async () => {
+		vi.stubGlobal( 'fetch', site( {
+			'https://net.test/.well-known/oauth-protected-resource': main,
+			'https://net.test/.well-known/oauth-protected-resource/shop': main,
+			'https://net.test/.well-known/oauth-authorization-server': meta( 'https://net.test' ),
+			'https://net.test/shop/.well-known/oauth-protected-resource': shop,
+			'https://net.test/shop/.well-known/oauth-authorization-server': meta( 'https://net.test/shop' ),
+		} ) );
+		const { serverOf } = await import( '../src/daemon/oauth' );
+		const server = await serverOf( 'https://net.test/shop/' );
+		expect( server.issuer ).toBe( 'https://net.test/shop' );
+		expect( server.authorize ).toBe( 'https://net.test/shop/wp-json/blicks-connect/oauth/authorize' );
+		expect( server.resource ).toBe( shop.resource );
+	} );
+
+	it( 'refuses when only the main site answers', async () => {
+		vi.stubGlobal( 'fetch', site( {
+			'https://net.test/.well-known/oauth-protected-resource': main,
+			'https://net.test/.well-known/oauth-authorization-server': meta( 'https://net.test' ),
+		} ) );
+		const { serverOf } = await import( '../src/daemon/oauth' );
+		await expect( serverOf( 'https://net.test/shop' ) ).rejects.toThrow( /does not offer sign-in by approval/ );
+	} );
+
+	it( 'still connects a site at a domain root', async () => {
+		vi.stubGlobal( 'fetch', site( {
+			'https://net.test/.well-known/oauth-protected-resource': main,
+			'https://net.test/.well-known/oauth-authorization-server': meta( 'https://net.test' ),
+		} ) );
+		const { serverOf } = await import( '../src/daemon/oauth' );
+		expect( ( await serverOf( 'https://net.test' ) ).issuer ).toBe( 'https://net.test' );
+	} );
+} );
