@@ -1,5 +1,7 @@
 /** Finding a WordPress site and what it has, before signing in. */
 
+import { connectResource } from './oauth';
+
 export type Found = {
 	url: string;
 	/** WordPress's own "Authorize application" screen, when the site offers one. */
@@ -66,6 +68,15 @@ export async function discover( input: string ): Promise<Found> {
 			const cause = ( e as { cause?: { code?: string } } ).cause;
 			last = cause?.code ?? ( e as Error ).message;
 		}
+	}
+	// The REST index refused us, but Blicks Connect may still answer: some sites keep the index
+	// private to visitors. Its own sign-in does not need the index.
+	if ( /^40[13]\b/.test( last ) ) {
+		const resource = await connectResource( url ).catch( () => null );
+		if ( resource ) {
+			return { url, authorization: null, blicks: false, mcp: false, connect: true, title: resource.title };
+		}
+		throw new Error( `${ url } keeps its REST API private (${ last }), and Blicks Connect did not answer there. Install and activate Blicks Connect, or ask the site's owner to open the REST API.` );
 	}
 	throw new Error( `No WordPress REST API answered at ${ url } (${ last }). Check the address.` );
 }

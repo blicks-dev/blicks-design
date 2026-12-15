@@ -69,6 +69,15 @@ async function discover( base: string, name: string, ok: ( doc: Record<string, u
 	throw new Error( 'This site does not offer sign-in by approval. Use a username and password instead.' );
 }
 
+/**
+ * Blicks Connect's own description of the site, read without the REST API. A site can keep its
+ * REST index private (a login-only demo, a security plugin) while Blicks Connect still answers here.
+ */
+export async function connectResource( url: string ): Promise<{ title: string }> {
+	const doc = await discover( url, 'oauth-protected-resource', ( d ) => within( String( d.resource ?? '' ), url ) && /\/blicks-connect\/mcp\/?$/.test( String( d.resource ?? '' ) ) );
+	return { title: 'string' === typeof doc.resource_name ? doc.resource_name : '' };
+}
+
 /** Where the site signs apps in, read from its published metadata. */
 export async function serverOf( url: string ): Promise<Server> {
 	const resource = await discover( url, 'oauth-protected-resource', ( d ) => within( String( d.resource ?? '' ), url ) );
