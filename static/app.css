@@ -263,7 +263,8 @@ button.bd-badge:focus-visible { box-shadow: var(--shadow-focus); }
 	top: 46px;
 	left: 8px;
 	right: 8px;
-	z-index: 5;
+	/* Above the theme panel, which opens over the chat at 3. */
+	z-index: 8;
 	display: grid;
 	gap: 6px;
 	max-height: min(420px, calc(100% - 64px));
@@ -950,7 +951,7 @@ button.bd-badge:focus-visible { box-shadow: var(--shadow-focus); }
 .bd-tp-more { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--brand); font: 500 12px/16px var(--sans); cursor: pointer; }
 
 /* The theme panel as an overlay: tabs open it on hover, the chat blurs behind it. */
-.bd-tp { position: relative; z-index: 5; }
+.bd-tp { position: relative; z-index: 3; }
 .bd-tp-tabs { position: relative; isolation: isolate; }
 .bd-tp-tabs button, .bd-tp-tabs button[aria-selected="true"] { position: relative; z-index: 1; background: transparent; box-shadow: none; transition: color 160ms var(--ease); }
 .bd-tp-thumb { position: absolute; top: 3px; bottom: 3px; left: 3px; z-index: 0; border-radius: 7px; background: var(--paper); box-shadow: 0 1px 3px rgb(16 24 40 / 14%); transition: transform 240ms cubic-bezier(.2, .8, .2, 1), width 240ms cubic-bezier(.2, .8, .2, 1); }
