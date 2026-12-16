@@ -14,7 +14,7 @@ import { Home } from './Home';
 import { Starter, type StartFn } from './Starter';
 import { SettingsScreen, type SettingsTab } from './Settings';
 import { inShell, onCommand, post } from './shell';
-import { CHIPS, ReviewTheme, ThemePanel, type Chip } from './ThemePanel';
+import { CHIPS, ReviewTheme, SYNC_CONFIRM, ThemePanel, type Chip } from './ThemePanel';
 
 /** The open session lives in the address, so a reload keeps it and a fresh start shows Home. */
 const hashId = () => /^#s=([\w-]+)$/.exec( location.hash )?.[ 1 ] ?? '';
@@ -360,6 +360,11 @@ export function App() {
 			setThemeBusy( false );
 		}
 	};
+	const turnOnSync = () => {
+		if ( session && confirm( SYNC_CONFIRM ) ) {
+			void themeAct( () => api.themeSync( session.siteId ) ).then( () => setNotice( 'Sync with Global Styles is on: the theme now follows the design system.' ) );
+		}
+	};
 	/** Pages | Theme: the site's theme chat, or back to its latest page chat. */
 	const switchMode = async ( mode: 'pages' | 'theme' ) => {
 		const id = session?.siteId ?? siteId;
@@ -629,6 +634,7 @@ export function App() {
 									<ThemePanel state={ theme } error={ themeError } busy={ running || themeBusy }
 										onAsk={ ( text ) => setPrefill( { text, at: Date.now() } ) }
 										onLook={ ( id ) => void themeAct( () => api.themeLook( session.siteId, id ) ) }
+										onSync={ turnOnSync }
 										onPart={ async ( restId, title ) => {
 											try {
 												const { session: made } = await api.createSession( { siteId: session.siteId, restBase: 'template-parts', restId, title, parentId: session.id } );
@@ -772,7 +778,7 @@ export function App() {
 				} } />
 			) }
 			{ 'review' === dialog && session && theme && (
-				<ReviewTheme state={ theme } site={ sessionSite?.name ?? 'the site' } onClose={ () => setDialog( '' ) }
+				<ReviewTheme state={ theme } site={ sessionSite?.name ?? 'the site' } onClose={ () => setDialog( '' ) } onSync={ turnOnSync }
 					onDiscard={ async () => {
 						setTheme( await api.themeDiscard( session.siteId ) );
 						setDialog( '' );

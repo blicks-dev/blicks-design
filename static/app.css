@@ -864,3 +864,4 @@ button.bd-badge:focus-visible { box-shadow: var(--shadow-focus); }
 .bd-theme-changes li { display: flex; align-items: center; gap: 8px; font: 500 13px/18px var(--sans); }
 .bd-theme-diff { display: inline-flex; align-items: center; gap: 4px; }
 .bd-theme-diff i { width: 20px; height: 20px; border-radius: var(--r-xs); }
+.bd-sync { display: grid; gap: 8px; justify-items: start; padding: 10px 12px; border-radius: var(--r-md); background: color-mix(in srgb, var(--warn) 8%, var(--paper)); }

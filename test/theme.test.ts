@@ -33,6 +33,8 @@ describe( 'theme mode', () => {
 		// Publishing is the author's button, in every chat.
 		expect( decide( site( 'design-system-publish' ), {}, '/w', theme ).allow ).toBe( false );
 		expect( decide( site( 'design-system-publish' ), {}, '/w', page ).allow ).toBe( false );
+		// Turning on Global Styles sync changes the live site: the author's button only.
+		expect( decide( site( 'design-theme-sync' ), {}, '/w', theme ).allow ).toBe( false );
 	} );
 
 	it( 'keeps the whole-site tools out of a page chat', () => {

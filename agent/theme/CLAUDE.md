@@ -27,7 +27,7 @@ blocks and Blicks blocks all show the same values.
 - **Check `themeSync` first.** When `on` is false, the design system reaches Blicks blocks only:
   a core theme and core blocks keep their own colours and fonts, in the preview and after
   publishing. Before changing colours or type, say so in one line and that the author can turn
-  on **Sync with Global Styles** under Blicks → Settings; then make the change, which still
+  it on with **Turn on sync** in the Styles tab (you cannot); then make the change, which still
   applies to Blicks blocks. Do not try to get round it by writing colours into templates.
 - **Fonts come from `fonts`, or a web-safe stack.** A type role's font is one of the installed
   fonts by slug. When none fits the brief (no serif, say), use a web-safe stack every device has

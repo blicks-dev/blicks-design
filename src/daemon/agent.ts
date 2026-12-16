@@ -23,7 +23,7 @@ const WITHHELD = [ 'mcp__blicks__blicks-set-post-status', 'mcp__blicks__blicks-c
  * Blicks Connect abilities the agent never gets. Making pages, publishing and undo are the app's
  * buttons; editor links are the app's own check; global styles are the site's design system.
  */
-const CONNECT_WITHHELD = [ 'content-set-status', 'content-create-draft', 'content-restore-revision', 'preview-editor-link', 'design-update-global-styles', 'design-system-publish', 'blicks-set-post-status', 'blicks-create-page' ].map( ( n ) => `mcp__site__blicks-connect-${ n }` );
+const CONNECT_WITHHELD = [ 'content-set-status', 'content-create-draft', 'content-restore-revision', 'preview-editor-link', 'design-update-global-styles', 'design-system-publish', 'design-theme-sync', 'blicks-set-post-status', 'blicks-create-page' ].map( ( n ) => `mcp__site__blicks-connect-${ n }` );
 
 /** Connect abilities that work on the theme as a whole: a theme chat's, never a page's. */
 const THEME_ONLY = [ 'design-system-draft', 'design-kits', 'design-create-template', 'pattern-save' ];

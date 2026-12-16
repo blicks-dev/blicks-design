@@ -1279,7 +1279,7 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 		const [ pages, wide ] = await Promise.all( [ wp.pages(), wp.siteWide() ] );
 		return json( res, 200, { pages: [ ...pages, ...wide ] } );
 	}
-	if ( ( m = path.match( /^\/sites\/([\w-]+)\/theme(?:\/(look|publish|discard|preview))?$/ ) ) ) {
+	if ( ( m = path.match( /^\/sites\/([\w-]+)\/theme(?:\/(look|publish|discard|preview|sync))?$/ ) ) ) {
 		const siteId = m[ 1 ];
 		const action = m[ 2 ] ?? '';
 		if ( 'GET' === method && '' === action ) {
@@ -1311,6 +1311,11 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 				sessions.save( chat );
 			}, state );
 			return json( res, result.error ? 409 : 200, { ...result, state: ( await themeNow( siteId ) ).state } );
+		}
+		if ( 'POST' === method && 'sync' === action ) {
+			// The author's button only: the agent never gets design-theme-sync.
+			await ( await themeSite( siteId ) ).ability( 'design-theme-sync' );
+			return json( res, 200, ( await themeNow( siteId ) ).state );
 		}
 		if ( 'POST' === method && 'discard' === action ) {
 			const { call, state } = await themeNow( siteId );

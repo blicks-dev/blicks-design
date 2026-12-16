@@ -21,6 +21,8 @@ export function ThemePanel( props: {
 	onAsk: ( text: string ) => void;
 	onLook: ( id: string ) => void;
 	onPart: ( id: string, title: string ) => void;
+	/** Turns on Blicks' Sync with Global Styles, after asking. */
+	onSync: () => void;
 } ) {
 	const [ tab, setTab ] = useState<Tab>( 'styles' );
 	const [ open, setOpen ] = useState( true );
@@ -45,7 +47,7 @@ export function ThemePanel( props: {
 				<div class="bd-theme-body" role="tabpanel">
 					{ props.error && <p class="bd-error">{ props.error }</p> }
 					{ ! state && ! props.error && <p class="bd-theme-note">Reading the theme…</p> }
-					{ state && 'styles' === tab && <Styles state={ state } onAsk={ props.onAsk } /> }
+					{ state && 'styles' === tab && <Styles state={ state } busy={ props.busy } onSync={ props.onSync } /> }
 					{ state && 'pages' === tab && <Pages state={ state } busy={ props.busy } onAsk={ props.onAsk } /> }
 					{ state && 'parts' === tab && (
 						<ul class="bd-theme-list">
@@ -95,14 +97,14 @@ const presetName = ( value?: string ) => value?.replace( /^var\(--wp--preset--[\
 /** The first family of a font stack, or the preset's slug. */
 const fontName = ( value?: string ) => presetName( value )?.split( ',' )[ 0 ].replace( /['"]/g, '' ).trim();
 
-function Styles( props: { state: ThemeState; onAsk: ( text: string ) => void } ) {
+function Styles( props: { state: ThemeState; busy: boolean; onSync: () => void } ) {
 	const { system } = props.state;
 	const colors = Object.entries( system.values.color ?? {} );
 	const lang = system.language.languages.find( ( l ) => l.id === system.language.active );
 	const unreadable = system.contrast.filter( ( c ) => ! c.readable );
 	return (
 		<div class="bd-theme-styles">
-			{ ! system.themeSync.on && <SyncNote supported={ system.themeSync.supported } /> }
+			{ ! system.themeSync.on && <SyncNote supported={ system.themeSync.supported } busy={ props.busy } onSync={ props.onSync } /> }
 			<div class="bd-swatches">
 				{ colors.map( ( [ slug, value ] ) => (
 					<span class="bd-swatch" title={ `${ slug }: ${ value }` }><i style={ { background: value } } /><small>{ slug }</small></span>
@@ -161,19 +163,25 @@ const LABEL: Record<ThemeChange[ 'kind' ], string> = { color: 'Colour', type: 'T
  * Said wherever colours and fonts are changed: with Global Styles sync off, the design system
  * reaches Blicks blocks only, so a core theme and core blocks keep their own look.
  */
-export function SyncNote( props: { supported: boolean } ) {
+export function SyncNote( props: { supported: boolean; busy?: boolean; onSync?: () => void } ) {
 	return (
-		<p class="bd-home-warn">
-			<Icon name="warning" small />
-			<span>{ props.supported
-				? 'Colours and fonts reach Blicks blocks only: this site does not copy the Blicks design system into its theme. To restyle the whole site, turn on Sync with Global Styles under Blicks → Settings.'
-				: 'Colours and fonts reach Blicks blocks only: the active theme has no theme.json, so its own styles stay as they are.' }</span>
-		</p>
+		<div class="bd-sync">
+			<p class="bd-home-warn">
+				<Icon name="warning" small />
+				<span>{ props.supported
+					? 'Colours and fonts reach Blicks blocks only: this site does not copy the Blicks design system into its theme, so the theme and core blocks keep their own look.'
+					: 'Colours and fonts reach Blicks blocks only: the active theme has no theme.json, so its own styles stay as they are.' }</span>
+			</p>
+			{ props.supported && props.onSync && <button class="bd-btn is-sm" disabled={ props.busy } onClick={ props.onSync }>Turn on sync</button> }
+		</div>
 	);
 }
 
+/** What turning sync on does, asked before it is done: it writes into the site's own Global Styles. */
+export const SYNC_CONFIRM = 'Turn on Sync with Global Styles?\n\nBlicks will copy its colours, fonts and sizes into the theme\'s Global Styles, so the whole site follows the design system. Colours and fonts of the same names set in the Site Editor are replaced, and the live site changes now, not when you publish.\n\nYou can turn it off again under Blicks → Settings; the values already written stay.';
+
 /** What Publish would put live, and the button that does it. */
-export function ReviewTheme( props: { state: ThemeState; site: string; onClose: () => void; onPublish: () => Promise<void>; onDiscard: () => Promise<void> } ) {
+export function ReviewTheme( props: { state: ThemeState; site: string; onClose: () => void; onPublish: () => Promise<void>; onDiscard: () => Promise<void>; onSync: () => void } ) {
 	const [ busy, setBusy ] = useState( '' );
 	const [ error, setError ] = useState( '' );
 	const run = async ( what: 'publish' | 'discard', fn: () => Promise<void> ) => {
@@ -199,7 +207,7 @@ export function ReviewTheme( props: { state: ThemeState; site: string; onClose: 
 					</li>
 				) ) }
 			</ul>
-			{ ! props.state.system.themeSync.on && props.state.changes.some( ( c ) => 'part' !== c.kind && 'template' !== c.kind ) && <SyncNote supported={ props.state.system.themeSync.supported } /> }
+			{ ! props.state.system.themeSync.on && props.state.changes.some( ( c ) => 'part' !== c.kind && 'template' !== c.kind ) && <SyncNote supported={ props.state.system.themeSync.supported } busy={ !! busy } onSync={ props.onSync } /> }
 			<p>Every page changes at once. Colours, type and the language go first; if they are refused, nothing else is published.</p>
 			{ error && <p class="bd-error">{ error }</p> }
 			<div class="bd-actions">

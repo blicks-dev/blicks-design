@@ -60,6 +60,7 @@ export const api = {
 	theme: ( siteId: string ) => call<ThemeState>( 'GET', `/sites/${ siteId }/theme` ),
 	themeLook: ( siteId: string, id: string ) => call<ThemeState>( 'POST', `/sites/${ siteId }/theme/look`, { id } ),
 	themePublish: ( siteId: string ) => call<{ done: string[]; error?: string; state: ThemeState }>( 'POST', `/sites/${ siteId }/theme/publish` ),
+	themeSync: ( siteId: string ) => call<ThemeState>( 'POST', `/sites/${ siteId }/theme/sync` ),
 	themeDiscard: ( siteId: string ) => call<ThemeState>( 'POST', `/sites/${ siteId }/theme/discard` ),
 	themePreview: ( siteId: string, chip: string ) => call<{ previewUrl: string }>( 'GET', `/sites/${ siteId }/theme/preview?chip=${ chip }` ),
 	/** Live events for one session. Returns the function that closes the stream. */
