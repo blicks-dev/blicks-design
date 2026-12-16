@@ -4,7 +4,7 @@ import { apiFor } from './site-api';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { resolve, sep } from 'node:path';
-import { buildsBlicks, onDraft, siteWide, writesLive, type SubTarget, type AgentEvent, type Session, type Site } from '../shared/types';
+import { buildsBlicks, isTheme, onDraft, siteWide, writesLive, type SubTarget, type AgentEvent, type Session, type Site } from '../shared/types';
 import { dig, EventMapper, readResult } from './events';
 import { authHeader } from './oauth';
 import type { CheckResult } from './check';
@@ -23,10 +23,26 @@ const WITHHELD = [ 'mcp__blicks__blicks-set-post-status', 'mcp__blicks__blicks-c
  * Blicks Connect abilities the agent never gets. Making pages, publishing and undo are the app's
  * buttons; editor links are the app's own check; global styles are the site's design system.
  */
-const CONNECT_WITHHELD = [ 'content-set-status', 'content-create-draft', 'content-restore-revision', 'preview-editor-link', 'design-update-global-styles', 'blicks-set-post-status', 'blicks-create-page' ].map( ( n ) => `mcp__site__blicks-connect-${ n }` );
+const CONNECT_WITHHELD = [ 'content-set-status', 'content-create-draft', 'content-restore-revision', 'preview-editor-link', 'design-update-global-styles', 'design-system-publish', 'blicks-set-post-status', 'blicks-create-page' ].map( ( n ) => `mcp__site__blicks-connect-${ n }` );
 
-/** The post a session may write to: a page by id, or a header, footer or template by its theme id. */
-export type Target = { postId: number; restId?: string };
+/** Connect abilities that work on the theme as a whole: a theme chat's, never a page's. */
+const THEME_ONLY = [ 'design-system-draft', 'design-kits', 'design-create-template', 'pattern-save' ];
+
+/** What a theme chat may not do: everything it changes goes into the draft theme, menus aside. */
+const THEME_REFUSED: Record<string, string> = {
+	'content-update': 'A theme chat changes no page. Offer a sub-task for a page.',
+	'blicks-update-post-layout': 'A theme chat changes no page. Offer a sub-task for a page.',
+	'design-update-part': 'A theme chat does not write live templates or parts. For a template you made, call design-create-template again with the same slug; for one the site already has, offer a sub-task with its id.',
+	'site-styles-set': 'Colours and fonts go into the draft theme: use design-system-draft.',
+	'site-identity-set': 'The site name and front page are the author\'s to change.',
+	'variant-keep': 'A theme chat keeps no page variants.',
+};
+
+/**
+ * The post a session may write to: a page by id, or a header, footer or template by its theme id.
+ * `theme`: the session works on the site's theme as a whole, through the draft theme.
+ */
+export type Target = { postId: number; restId?: string; theme?: boolean };
 
 /**
  * Whether a Blicks Connect call may run. Unlike Blicks' tools, Connect's reach the whole site the
@@ -38,6 +54,18 @@ function decideConnect( tool: string, input: Record<string, unknown>, target?: T
 		return { allow: false, why: 'Making pages, publishing, undo and the site\'s global styles are done by the author, not by the agent.' };
 	}
 	const name = tool.replace( 'mcp__site__blicks-connect-', '' );
+	if ( target?.theme ) {
+		if ( THEME_REFUSED[ name ] ) {
+			return { allow: false, why: THEME_REFUSED[ name ] };
+		}
+		if ( 'pattern-save' === name && input.id ) {
+			return { allow: false, why: 'A synced pattern change is live on every page that uses it: a theme chat only creates new patterns.' };
+		}
+		return { allow: true };
+	}
+	if ( THEME_ONLY.includes( name ) ) {
+		return { allow: false, why: 'That changes the whole site\'s theme: the author does it in the theme chat (Theme, in the top bar). Offer it as a suggestion instead.' };
+	}
 	if ( 'content-update' === name && ( target?.restId || Number( input.id ) !== target?.postId ) ) {
 		return { allow: false, why: `Write only to the session's post${ target?.restId ? ', which is a template part or template: use design-update-part' : ` (id ${ target?.postId })` }.` };
 	}
@@ -154,7 +182,9 @@ export function contextOf( { session, site, rules, workDir }: Base ): string {
 		rules,
 		'## This session',
 		`- Site: ${ site.url }`,
-		onDraft( session )
+		isTheme( session )
+			? '- What you are working on: the site\'s theme as a whole, in the draft theme. Follow these rules; nothing reaches visitors until the author publishes, menus aside.'
+			: onDraft( session )
 			? `- What you are building: a draft of the site's "${ session.title }" ${ 'templates' === session.restBase ? 'template' : 'template part' } (slug \`${ session.slug ?? '' }\`), kept in draft page ID ${ session.postId }. It is a header, footer or template, not a page: once the author publishes it, it shows on every page that uses it. Until then nothing is live, and check-page shows a real page of the site with this draft in place. Read and write it as the page it is kept in (post ${ session.postId }), never the original. Follow "Headers, footers and templates". Write only to this post.`
 			: siteWide( session )
 			? `- What you are building: the site's "${ session.title }" ${ 'templates' === session.restBase ? 'template' : 'template part' } (slug \`${ session.slug ?? '' }\`), post ID ${ session.postId }. It is not a page: it shows on every page that uses it, and each write is live at once. Follow "Headers, footers and templates". Write only to this post.`
@@ -412,7 +442,7 @@ export const withheld = ( site: Site ) => 'connect' === site.kind ? CONNECT_WITH
  * check that follows knows there is a layout to look at.
  */
 export function permit( base: Base, turn: Hands | null, name: string, toolInput: Record<string, unknown> ): { allow: boolean; why?: string } {
-	const verdict = decide( name, toolInput, base.workDir, { postId: base.session.postId, restId: writesLive( base.session ) ? base.session.restId : undefined } );
+	const verdict = decide( name, toolInput, base.workDir, { postId: base.session.postId, restId: writesLive( base.session ) ? base.session.restId : undefined, theme: isTheme( base.session ) } );
 	if ( verdict.allow && 'connect' === base.site.kind && buildsBlicks( base.site, base.session ) && name.endsWith( 'blicks-connect-content-update' ) ) {
 		return { allow: false, why: 'This page is built with Blicks blocks: change it with edit-blocks or blicks-connect-blicks-update-post-layout, not as markup.' };
 	}

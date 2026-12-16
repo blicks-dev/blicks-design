@@ -838,3 +838,29 @@ button.bd-badge:focus-visible { box-shadow: var(--shadow-focus); }
 .bd-sb-live { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: var(--r-md); background: color-mix(in srgb, var(--warn) 10%, var(--paper)); color: var(--ink-2); font: 400 12px/17px var(--sans); cursor: pointer; }
 .bd-sb-live strong { color: var(--ink); font-weight: 600; }
 .bd-sb-live input { margin-top: 2px; }
+
+/* Theme mode: the Pages | Theme switch, the theme panel above the chat, and Review. */
+.bd-seg.is-text button { width: auto; padding: 0 9px; font: 500 12px/16px var(--sans); white-space: nowrap; }
+.bd-theme { margin: 4px 12px 0; border-radius: var(--r-xl); background: var(--plate); }
+.bd-theme-head { display: flex; align-items: center; gap: 6px; padding: 6px; }
+.bd-theme-head .bd-seg { overflow-x: auto; scrollbar-width: none; }
+.bd-theme.is-folded .bd-seg button[aria-selected="true"] { background: transparent; color: var(--ink-2); box-shadow: none; }
+.bd-flip { display: inline-flex; transform: rotate(180deg); }
+.bd-theme-body { display: grid; gap: 8px; max-height: 34vh; overflow: auto; padding: 2px 12px 12px; }
+.bd-theme-note { margin: 0; color: var(--ink-3); font: 400 12px/18px var(--sans); }
+.bd-theme-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.bd-theme-list li { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 3px 4px 3px 8px; border-radius: var(--r-md); font: 500 13px/18px var(--sans); }
+.bd-theme-list li:hover { background: var(--field); }
+.bd-theme-list small, .bd-theme-changes small { display: block; color: var(--ink-3); font: 400 11px/15px var(--mono); }
+.bd-theme-row { display: flex; justify-content: space-between; gap: 12px; margin: 0; font: 400 12px/18px var(--sans); color: var(--ink-2); }
+.bd-theme-row strong { overflow: hidden; color: var(--ink); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.bd-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.bd-swatch { display: grid; justify-items: center; gap: 3px; width: 52px; }
+.bd-swatch i, .bd-theme-diff i { display: block; width: 32px; height: 32px; border-radius: var(--r-md); box-shadow: inset 0 0 0 1px rgb(16 24 40 / 10%); }
+.bd-swatch small { max-width: 100%; overflow: hidden; color: var(--ink-3); font: 400 10px/13px var(--mono); text-overflow: ellipsis; white-space: nowrap; }
+.bd-theme-add { display: flex; gap: 6px; }
+.bd-theme-add select { flex: 1; min-width: 0; height: var(--field-h-sm); padding: 0 8px; border: 0; border-radius: var(--r-md); background: var(--field); color: var(--ink); font: 400 12px/16px var(--sans); }
+.bd-theme-changes { display: grid; gap: 4px; max-height: 40vh; overflow: auto; margin: 0 0 12px; padding: 0; list-style: none; }
+.bd-theme-changes li { display: flex; align-items: center; gap: 8px; font: 500 13px/18px var(--sans); }
+.bd-theme-diff { display: inline-flex; align-items: center; gap: 4px; }
+.bd-theme-diff i { width: 20px; height: 20px; border-radius: var(--r-xs); }

@@ -78,6 +78,9 @@ export function Switcher( props: {
 	onNew: () => void;
 	onHome: () => void;
 	onCollapse: () => void;
+	/** On a Blicks Connect site: which mode the open chat is in, and the switch between them. */
+	mode?: 'pages' | 'theme';
+	onMode?: ( mode: 'pages' | 'theme' ) => void;
 } ) {
 	const [ open, setOpen ] = useState<'' | 'sites' | 'sessions'>( '' );
 	const [ query, setQuery ] = useState( '' );
@@ -113,6 +116,12 @@ export function Switcher( props: {
 				</span>
 			) }
 			<span class="bd-grow" />
+			{ props.mode && props.onMode && (
+				<div class="bd-seg is-text" role="group" aria-label="Mode">
+					<button aria-pressed={ 'pages' === props.mode } title="Build and change pages" onClick={ () => props.onMode!( 'pages' ) }>Pages</button>
+					<button aria-pressed={ 'theme' === props.mode } title="Work on the whole site's theme: colours, type, templates, header, footer and menus, as one draft" onClick={ () => props.onMode!( 'theme' ) }>Theme</button>
+				</div>
+			) }
 			<button class="bd-btn is-quiet is-icon" aria-label="New chat" title="New chat on this site" disabled={ ! props.site } onClick={ props.onNew }><Icon name="add" /></button>
 			<button class={ `bd-btn is-icon ${ 'sessions' === open ? 'is-on' : 'is-quiet' }` } data-pop-toggle aria-haspopup="dialog" aria-expanded={ 'sessions' === open }
 				aria-label="Sessions" title="Sessions" onClick={ () => toggle( 'sessions' ) }><Icon name="forum" /></button>

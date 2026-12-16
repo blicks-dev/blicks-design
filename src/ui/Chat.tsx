@@ -100,6 +100,10 @@ export function Chat( props: {
 	head?: ComponentChildren;
 	/** Sub-tasks whose agent is at work now. */
 	runningSubs: string[];
+	/** Words to put in the message box, for the author to finish; `at` changes with each ask. */
+	prefill?: { text: string; at: number };
+	/** What the empty chat suggests, when it is not a page. */
+	hint?: string;
 } ) {
 	// The cards call through this, so the memoised list need not be rebuilt when the handlers change.
 	const act = useRef<SubActions>( props );
@@ -125,6 +129,16 @@ export function Chat( props: {
 	const list = useMemo( () => props.items.map( ( item, i ) => <Item key={ i } item={ item } index={ i } act={ act } running={ props.runningSubs } /> ), [ props.items, busySubs ] );
 	const end = useRef<HTMLDivElement>( null );
 	const picker = useRef<HTMLInputElement>( null );
+	const box = useRef<HTMLTextAreaElement>( null );
+	useEffect( () => {
+		if ( props.prefill ) {
+			setText( props.prefill.text );
+			requestAnimationFrame( () => {
+				box.current?.focus();
+				box.current?.setSelectionRange( props.prefill!.text.length, props.prefill!.text.length );
+			} );
+		}
+	}, [ props.prefill?.at ] );
 
 	useEffect( () => end.current?.scrollIntoView( { block: 'end' } ), [ props.items.length, props.streaming ] );
 	useEffect( () => {
@@ -171,7 +185,7 @@ export function Chat( props: {
 			{ props.head }
 			<div class="bd-msgs">
 				{ 0 === props.items.length && ! props.streaming && (
-					<p class="bd-empty">Describe the page you want, or paste or drop a screenshot or mock-up to build from.</p>
+					<p class="bd-empty">{ props.hint ?? 'Describe the page you want, or paste or drop a screenshot or mock-up to build from.' }</p>
 				) }
 				{ list }
 				{ props.streaming && <div class="bd-msg is-assistant"><Markdown source={ props.streaming } /></div> }
@@ -198,7 +212,7 @@ export function Chat( props: {
 						) ) }
 					</div>
 				) }
-				<textarea value={ text } placeholder="Describe a change…" aria-label="Message"
+				<textarea ref={ box } value={ text } placeholder="Describe a change…" aria-label="Message"
 					onInput={ ( e ) => setText( ( e.target as HTMLTextAreaElement ).value ) }
 					onPaste={ ( e ) => {
 						const pasted = Array.from( e.clipboardData?.files ?? [] );

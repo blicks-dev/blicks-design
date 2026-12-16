@@ -1,4 +1,4 @@
-import type { SiteBuild, SitePlan, AppSettings, ProviderInfo, ImageCredit, KeyedProvider, TextEdit, PageRef, PageRow, PreviewInfo, PushEvent, SandboxState, Session, SessionSummary, Site, VariantSet } from '../shared/types';
+import type { SiteBuild, SitePlan, AppSettings, ProviderInfo, ImageCredit, KeyedProvider, TextEdit, PageRef, PageRow, PreviewInfo, PushEvent, SandboxState, Session, SessionSummary, Site, ThemeState, VariantSet } from '../shared/types';
 
 /** Which of the keyed stock-photo services have a key. Never the keys. */
 export type ImageSources = Record<KeyedProvider, boolean>;
@@ -57,6 +57,11 @@ export const api = {
 	undo: ( id: string, turn: number ) => call( 'POST', `/sessions/${ id }/undo`, { turn } ),
 	sendTo: ( id: string, input: { siteId: string; title: string } ) => call<{ session: Session; blockCount: number; localLinks: string[] }>( 'POST', `/sessions/${ id }/send`, input ),
 	publish: ( id: string, force = false ) => call<{ link: string }>( 'POST', `/sessions/${ id }/publish`, force ? { force: true } : undefined ),
+	theme: ( siteId: string ) => call<ThemeState>( 'GET', `/sites/${ siteId }/theme` ),
+	themeLook: ( siteId: string, id: string ) => call<ThemeState>( 'POST', `/sites/${ siteId }/theme/look`, { id } ),
+	themePublish: ( siteId: string ) => call<{ done: string[]; error?: string; state: ThemeState }>( 'POST', `/sites/${ siteId }/theme/publish` ),
+	themeDiscard: ( siteId: string ) => call<ThemeState>( 'POST', `/sites/${ siteId }/theme/discard` ),
+	themePreview: ( siteId: string, chip: string ) => call<{ previewUrl: string }>( 'GET', `/sites/${ siteId }/theme/preview?chip=${ chip }` ),
 	/** Live events for one session. Returns the function that closes the stream. */
 	listen( id: string, on: ( event: PushEvent ) => void ): () => void {
 		const source = new EventSource( `/api/sessions/${ id }/events?token=${ TOKEN }` );

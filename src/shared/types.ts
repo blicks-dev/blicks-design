@@ -85,6 +85,46 @@ export type SessionSummary = Pick<Session, 'id' | 'siteId' | 'postId' | 'restBas
 /** A header, footer or template rather than a page. WordPress gives it no draft. */
 export const siteWide = ( at: { restBase: string } ): boolean => 'template-parts' === at.restBase || 'templates' === at.restBase;
 
+/** The site's theme as a whole: its design system, templates, parts and menus, drafted together. */
+export const isTheme = ( at: { restBase: string } ): boolean => 'theme' === at.restBase;
+
+/** One pending change in the draft theme, as Review lists it. */
+export type ThemeChange = {
+	kind: 'color' | 'type' | 'language' | 'part' | 'template';
+	label: string;
+	before: string | null;
+	after: string;
+	/** A header or footer: the chat its draft is kept in. */
+	sessionId?: string;
+	/** A new template: its `theme//slug`. */
+	restId?: string;
+};
+
+export type ThemeTemplate = { slug: string; for: string; exists: boolean; source: 'theme' | 'custom' | 'draft' | null; id: string | null };
+
+export type ContrastPair = { fill: string; text: string; ratio: number; readable: boolean };
+
+/** What the theme panel shows. `system` is the draft's design system when there is one, else the site's. */
+export type ThemeState = {
+	ok: true;
+	system: {
+		values: Record<string, Record<string, string>>;
+		typeRoles: Record<string, Record<string, string>>;
+		language: { active: string | null; languages: { id: string; name: string; description: string }[] };
+		fonts: { slug: string; name: string }[];
+		contrast: ContrastPair[];
+	};
+	draft: boolean;
+	kits: { id: string; name: string; language: string }[];
+	templates: ThemeTemplate[];
+	parts: { id: string; title: string; area: string | null; changed: boolean; drafting: boolean }[];
+	patterns: { id: number; title: string; synced: boolean; uses: number }[];
+	menus: { id: number; title: string }[];
+	changes: ThemeChange[];
+	/** How many things Publish would put live. */
+	count: number;
+};
+
 /** A header, footer or template built on the app's own draft copy: nothing is live until it is published. */
 export const onDraft = ( at: { restBase: string; liveId?: number } ): boolean => siteWide( at ) && !! at.liveId;
 
@@ -97,7 +137,7 @@ export const writesLive = ( at: { restBase: string; liveId?: number } ): boolean
  * core block markup, drafted by Connect.
  */
 export const buildsBlicks = ( site: Pick<Site, 'kind' | 'blicks'>, at?: { restBase: string } ): boolean =>
-	'connect' !== site.kind || ( !! site.blicks && ! ( at && siteWide( at ) ) );
+	'connect' !== site.kind || ( !! site.blicks && ! ( at && ( siteWide( at ) || isTheme( at ) ) ) );
 
 /** What the agent driver reports, already stripped of SDK detail. */
 export type AgentEvent =

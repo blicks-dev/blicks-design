@@ -38,6 +38,18 @@ export class ConnectSite implements SiteApi {
 		return this.mcp.call( `blicks-connect-${ name }`, args );
 	}
 
+	/** Any Blicks Connect ability by its short name (`design-system-get`), for the theme studio. */
+	ability( name: string, args: Json = {} ): Promise<Json> {
+		return this.call( name, args );
+	}
+
+	/** The abilities this connection is offered, by short name: tells which Connect version the site runs. */
+	async abilities(): Promise<string[]> {
+		this.opened ??= this.mcp.open();
+		await this.opened;
+		return ( await this.mcp.tools() ).map( ( t ) => t.replace( /^blicks-connect-/, '' ) );
+	}
+
 	async check(): Promise<{ user: string; mcp: boolean }> {
 		const info = await this.call( 'get-site-info' );
 		return { user: String( info.connection?.account || info.connection?.name || this.site.username ), mcp: true };

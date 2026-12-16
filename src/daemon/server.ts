@@ -23,6 +23,7 @@ import { relaunchWithTrust, trustSystemCas } from './trust';
 import { Sandboxes } from './sandbox';
 import { blicksMcp, catalogFor, catalogStale, Mcp } from './catalog';
 import { outline } from './markup';
+import { discardTheme, withToken, publishTheme, themeReady, themeState, type PartDraft } from './theme';
 import { Approvals, authHeader, fresh } from './oauth';
 import { checkPage, closeBrowser } from './check';
 import { viewPage } from './view';
@@ -31,7 +32,7 @@ import { cleanRefs, refsNote } from './refs';
 import { FRESH_OVER, handover, recap } from './recap';
 import { readTexts, rephrase, saveEdits, tidy } from './quick';
 import { BuildStore, pickPart, checkPlan, designPayload, inBatches, makePlan, pageBrief, partBrief } from './site-build';
-import { buildsBlicks, onDraft, siteWide, type SubTarget, type TextEdit, type PageRef, type PreviewInfo, type Site, type VariantOption, type VariantSet } from '../shared/types';
+import { buildsBlicks, isTheme, onDraft, siteWide, type SubTarget, type TextEdit, type PageRef, type PreviewInfo, type Site, type VariantOption, type VariantSet } from '../shared/types';
 
 const HERE = dirname( fileURLToPath( import.meta.url ) );
 const PORT = Number( process.env.BLICKS_DESIGN_PORT ) || 4319;
@@ -111,8 +112,10 @@ const live = new Map<string, { abort: AbortController | null; since: number; cli
  */
 const rulesRead = new Map<string, { stamp: string; text: string }>();
 
-function rules( kind: 'blicks' | 'connect' = 'blicks' ): string {
-	const files = ( 'connect' === kind
+function rules( kind: 'blicks' | 'connect' | 'theme' = 'blicks' ): string {
+	const files = ( 'theme' === kind
+		? [ join( 'theme', 'CLAUDE.md' ) ]
+		: 'connect' === kind
 		? [ join( 'connect', 'CLAUDE.md' ) ]
 		: [ 'CLAUDE.md', join( 'references', 'spec.md' ), join( 'references', 'mapping.md' ) ] ).map( ( name ) => join( HERE, '..', 'agent', name ) );
 	// Read again only when a file changed: an edit to the rules reaches the next turn without a restart.
@@ -202,6 +205,10 @@ async function wpFor( siteId: string ): Promise<{ wp: SiteApi; password: string 
  * template, a real page of the site, showing the draft copy (or the original, on a live session).
  */
 async function previewOf( wp: SiteApi, session: Session ): Promise<PreviewInfo> {
+	if ( isTheme( session ) ) {
+		const previewUrl = await themePreview( session.siteId, 'home' );
+		return { previewUrl, editUrl: `${ siteOf( session.siteId )?.url ?? '' }/wp-admin/site-editor.php`, draftUrl: previewUrl };
+	}
 	if ( ! siteWide( session ) ) {
 		return withSubtasks( wp, session, await wp.preview( session.postId ) );
 	}
@@ -335,7 +342,7 @@ const THROUGH_CONNECT = [
 
 /** The rules, and the site's catalog when there is one. */
 const rulesFor = ( site: Site, catalog: string | null | undefined, session?: Session ) => [
-	rules( buildsBlicks( site, session ) ? 'blicks' : 'connect' ),
+	rules( session && isTheme( session ) ? 'theme' : buildsBlicks( site, session ) ? 'blicks' : 'connect' ),
 	'connect' === site.kind && buildsBlicks( site, session ) ? THROUGH_CONNECT : '',
 	catalog ?? '',
 ].filter( Boolean ).join( '\n\n---\n\n' );
@@ -411,6 +418,119 @@ async function subTarget( wp: SiteApi, session: Session, input: { target: string
 	return { restBase: part.restBase, restId: part.restId, title: part.title };
 }
 
+/** The site's theme chat, if it has one. One per site: its draft theme is the site's. */
+function themeSession( siteId: string ): Session | null {
+	const found = sessions.list().find( ( s ) => s.siteId === siteId && isTheme( s ) );
+	return found ? sessions.get( found.id ) : null;
+}
+
+/** Blicks Connect on the site, for the theme studio; refused with what to do when theme mode cannot work there. */
+async function themeSite( siteId: string ): Promise<ConnectSite> {
+	const site = siteOf( siteId );
+	if ( ! site ) {
+		throw new HttpError( 404, 'That site is no longer saved.' );
+	}
+	if ( 'connect' !== site.kind ) {
+		throw new HttpError( 400, 'Theme mode works on a site connected through Blicks Connect 0.6.0 or later.' );
+	}
+	const { wp } = await wpFor( siteId );
+	const connect = wp as ConnectSite;
+	const ready = themeReady( await connect.abilities() );
+	if ( ! ready.ok ) {
+		throw new HttpError( 400, ready.why ?? 'Theme mode is not available on this site.' );
+	}
+	return connect;
+}
+
+/** Headers and footers drafted in chats started from the site's theme chat, newest first, one per part. */
+function themeParts( siteId: string ): PartDraft[] {
+	const theme = themeSession( siteId );
+	const seen = new Set<string>();
+	const out: PartDraft[] = [];
+	for ( const summary of sessions.list() ) {
+		const child = theme && summary.parentId === theme.id ? sessions.get( summary.id ) : null;
+		if ( child && onDraft( child ) && child.restId && ! seen.has( child.restId ) ) {
+			seen.add( child.restId );
+			out.push( { id: child.id, title: child.title, restBase: child.restBase, restId: child.restId, postId: child.postId, base: child.base } );
+		}
+	}
+	return out;
+}
+
+async function themeNow( siteId: string ) {
+	const connect = await themeSite( siteId );
+	const call = ( name: string, args?: Json ) => connect.ability( name, args );
+	const parts = themeParts( siteId );
+	const state = await themeState( call, parts, async ( id ) => String( ( await connect.ability( 'content-get', { id } ) ).content ?? '' ) );
+	return { connect, call, parts, state };
+}
+
+/**
+ * A page of the site with the whole draft theme on it: the front page, the newest post, or a
+ * missing page. A page this connection may preview is signed, and carries the header and footer
+ * drafts too; any other address borrows the design token from a signed link.
+ */
+async function themePreview( siteId: string, chip: 'home' | 'post' | '404' ): Promise<string> {
+	const connect = await themeSite( siteId );
+	const base = ( siteOf( siteId )?.url ?? '' ).replace( /\/?$/, '/' );
+	const info = await connect.ability( 'get-site-info' ).catch( () => ( {} ) );
+	const front = Number( info?.frontPageId ?? 0 );
+	const newest = async ( postType: string ) => Number( ( await connect.ability( 'content-list', { postType, perPage: 1, status: 'publish' } ).catch( () => ( { items: [] } ) ) ).items?.[ 0 ]?.id ?? 0 );
+	const signed = async ( id: number ): Promise<string> => {
+		const link = ( await connect.preview( id ) ).previewUrl ?? base;
+		const parts = themeParts( siteId );
+		return parts.length ? connect.withParts( link, parts.map( ( p ) => p.postId ) ).catch( () => link ) : link;
+	};
+	const post = 'post' === chip ? await newest( 'post' ) : 0;
+	const own = 'home' === chip ? front : post;
+	if ( own ) {
+		return signed( own );
+	}
+	const any = front || await newest( 'page' );
+	const token = any ? ( await connect.preview( any ) ).previewUrl : null;
+	if ( '404' === chip ) {
+		return withToken( `${ base }blicks-design-no-such-page/`, token );
+	}
+	if ( 'post' === chip ) {
+		// Posts this connection does not cover: the newest one's public address.
+		const listed = await fetch( `${ base }wp-json/wp/v2/posts?per_page=1&_fields=link` ).then( ( r ) => r.ok ? r.json() : [] ).catch( () => [] );
+		const link = Array.isArray( listed ) && 'string' === typeof listed[ 0 ]?.link ? listed[ 0 ].link : base;
+		return withToken( link.startsWith( base ) ? link : base, token );
+	}
+	return withToken( base, token );
+}
+
+/** The draft theme, read ahead for a theme chat's turn, so the agent starts from it. */
+async function themeNowText( siteId: string ): Promise<{ text: string } | null> {
+	try {
+		const { state } = await themeNow( siteId );
+		const summary = {
+			colors: state.system.values.color ?? {},
+			typeRoles: state.system.typeRoles,
+			language: state.system.language.active,
+			languages: state.system.language.languages.map( ( l ) => l.id ),
+			fonts: state.system.fonts.map( ( f ) => f.slug ),
+			unreadable: state.system.contrast.filter( ( c ) => ! c.readable ),
+			looks: state.kits.map( ( k ) => ( { id: k.id, name: k.name } ) ),
+			templates: state.templates.filter( ( t ) => t.exists ).map( ( t ) => `${ t.slug } (${ t.source })` ),
+			couldAdd: state.templates.filter( ( t ) => ! t.exists ).map( ( t ) => t.slug ),
+			parts: state.parts.map( ( p ) => `${ p.id }${ p.area ? ` (${ p.area })` : '' }` ),
+			menus: state.menus,
+			pending: state.changes.map( ( c ) => `${ c.kind }: ${ c.label }` ),
+		};
+		return { text: [
+			'## The theme as it is now',
+			`The app read this a moment before this message${ state.draft ? ', with the draft theme applied' : '' }: what design-system-get, design-list-templates, design-list-parts and menus-get would say. Start from it.`,
+			'```json',
+			JSON.stringify( summary ),
+			'```',
+		].join( '\n' ) };
+	} catch ( e ) {
+		console.log( `[theme ${ siteId.slice( 0, 8 ) }] not read ahead: ${ ( e as Error ).message }` );
+		return null;
+	}
+}
+
 /** A new session on a page (new or existing), or on a draft of a header, footer or template. */
 async function createSession( input: { siteId: string; restBase: string; restId?: string; postId?: number; title?: string; parentId?: string } ): Promise<Session> {
 	const { siteId, restBase } = input;
@@ -420,6 +540,10 @@ async function createSession( input: { siteId: string; restBase: string; restId?
 		throw new HttpError( 400, 'A sub-task works on the same site as the chat it comes from.' );
 	}
 	const family = parent ? { parentId: parent.id, brief: handover( parent ) } : {};
+	if ( isTheme( { restBase } ) ) {
+		await themeSite( siteId );
+		return themeSession( siteId ) ?? sessions.create( { siteId, postId: 0, restBase: 'theme', title: 'Theme' } );
+	}
 	if ( siteWide( { restBase } ) ) {
 		const restId = String( input.restId ?? '' );
 		if ( ! /^[\w.-]+\/\/[\w.-]+$/.test( restId ) ) {
@@ -472,6 +596,9 @@ const LAYOUT_MAX = 60 * 1024;
  * when it cannot be had or is too big — the agent then reads it itself, as before.
  */
 async function layoutNow( site: Site, password: string, session: Session ): Promise<{ text: string; blocks?: unknown[] } | null> {
+	if ( isTheme( session ) ) {
+		return themeNowText( session.siteId );
+	}
 	try {
 		let json: Json;
 		let reads: string;
@@ -561,7 +688,7 @@ async function startTurn( session: Session, text: string, files: { name: string;
 	entry.since = Date.now();
 	push( session.id, { t: 'status', running: true } );
 	// Anyone opening the page in WordPress meanwhile is told, and their saving waits for the agent.
-	const lock = holdLock( apiFor( site, password ), session.postId );
+	const lock = isTheme( session ) ? { first: Promise.resolve( null ), release: async () => {} } : holdLock( apiFor( site, password ), session.postId );
 	void lock.first.then( ( state ) => {
 		const text = editorNotice( state );
 		if ( text ) {
@@ -577,7 +704,7 @@ async function startTurn( session: Session, text: string, files: { name: string;
 		// The Site Editor is not opened for a header, footer or template: only the front end is looked at.
 		const [ preview, login ] = await Promise.all( [
 			previewOf( wp, session ),
-			siteWide( session ) ? null : wp.editorLink( session.postId ),
+			siteWide( session ) || isTheme( session ) ? null : wp.editorLink( session.postId ),
 		] );
 		return checkPage( {
 			previewUrl: preview.previewUrl,
@@ -1151,6 +1278,45 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 		const [ pages, wide ] = await Promise.all( [ wp.pages(), wp.siteWide() ] );
 		return json( res, 200, { pages: [ ...pages, ...wide ] } );
 	}
+	if ( ( m = path.match( /^\/sites\/([\w-]+)\/theme(?:\/(look|publish|discard|preview))?$/ ) ) ) {
+		const siteId = m[ 1 ];
+		const action = m[ 2 ] ?? '';
+		if ( 'GET' === method && '' === action ) {
+			return json( res, 200, ( await themeNow( siteId ) ).state );
+		}
+		if ( 'GET' === method && 'preview' === action ) {
+			const chip = String( url.searchParams.get( 'chip' ) ?? 'home' );
+			return json( res, 200, { previewUrl: await themePreview( siteId, 'post' === chip ? 'post' : '404' === chip ? '404' : 'home' ) } );
+		}
+		if ( 'POST' === method && 'look' === action ) {
+			const id = String( ( await body( req ) ).id ?? '' );
+			const connect = await themeSite( siteId );
+			await connect.ability( 'design-kits', { action: 'draft', id } );
+			return json( res, 200, ( await themeNow( siteId ) ).state );
+		}
+		if ( 'POST' === method && 'publish' === action ) {
+			const { call, parts, state } = await themeNow( siteId );
+			const { wp } = await wpFor( siteId );
+			const result = await publishTheme( call, parts, async ( p ) => {
+				const chat = sessions.get( p.id );
+				if ( ! chat || ! chat.restId ) {
+					return;
+				}
+				if ( chat.base && hashOf( await wp.partContent( chat.restBase, chat.restId ) ) !== chat.base ) {
+					throw new Error( `the live ${ chat.title } was changed after its draft was made. Publish it from its own chat to replace those changes.` );
+				}
+				await wp.publishPart( chat.restBase, chat.restId, chat.slug ?? '', chat.postId );
+				chat.base = hashOf( await wp.partContent( chat.restBase, chat.restId ) );
+				sessions.save( chat );
+			}, state );
+			return json( res, result.error ? 409 : 200, { ...result, state: ( await themeNow( siteId ) ).state } );
+		}
+		if ( 'POST' === method && 'discard' === action ) {
+			const { call, state } = await themeNow( siteId );
+			await discardTheme( call, state );
+			return json( res, 200, ( await themeNow( siteId ) ).state );
+		}
+	}
 	if ( 'POST' === method && '/sessions' === path ) {
 		const b = await body( req );
 		return json( res, 200, { session: await createSession( {
@@ -1394,6 +1560,9 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			return json( res, 200, { session: next, blockCount: sent.blockCount, localLinks: sent.localLinks } );
 		}
 		if ( 'POST' === method && 'publish' === action ) {
+			if ( isTheme( session ) ) {
+				throw new HttpError( 400, 'The theme is published from Review, as one draft.' );
+			}
 			if ( onDraft( session ) && session.restId ) {
 				const { wp } = await wpFor( session.siteId );
 				const force = true === ( await body( req ) ).force;

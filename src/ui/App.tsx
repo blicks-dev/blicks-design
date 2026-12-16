@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { onDraft, siteWide, type TextEdit, type ChatItem, type ImageCredit, type PageRef, type VariantSet, type PreviewInfo, type SandboxState, type Session, type SessionSummary, type Site, type Turn } from '../shared/types';
+import { isTheme, onDraft, siteWide, type ThemeState, type TextEdit, type ChatItem, type ImageCredit, type PageRef, type VariantSet, type PreviewInfo, type SandboxState, type Session, type SessionSummary, type Site, type Turn } from '../shared/types';
 import { api, type ImageSources } from './api';
 import { Chat } from './Chat';
 import { Icon } from './icons';
@@ -14,6 +14,7 @@ import { Home } from './Home';
 import { Starter, type StartFn } from './Starter';
 import { SettingsScreen, type SettingsTab } from './Settings';
 import { inShell, onCommand, post } from './shell';
+import { CHIPS, ReviewTheme, ThemePanel, type Chip } from './ThemePanel';
 
 /** The open session lives in the address, so a reload keeps it and a fresh start shows Home. */
 const hashId = () => /^#s=([\w-]+)$/.exec( location.hash )?.[ 1 ] ?? '';
@@ -43,7 +44,7 @@ export function App() {
 	const [ info, setInfo ] = useState<PreviewInfo | null>( null );
 	const [ previewError, setPreviewError ] = useState( '' );
 	const [ nonce, setNonce ] = useState( 0 );
-	const [ dialog, setDialog ] = useState<'' | 'site' | 'sandbox' | 'publish' | 'send' | 'credits'>( '' );
+	const [ dialog, setDialog ] = useState<'' | 'site' | 'sandbox' | 'publish' | 'send' | 'credits' | 'review'>( '' );
 	/** A site the editor is open on for a new conversation, before there is a session. */
 	const [ draft, setDraft ] = useState( hashDraft );
 	/** The site added last in this visit, so its first panel says it is connected. */
@@ -67,6 +68,12 @@ export function App() {
 	const [ keeping, setKeeping ] = useState( 0 );
 	const [ edits, setEdits ] = useState<TextEdit[]>( [] );
 	const [ savingEdits, setSavingEdits ] = useState( false );
+	// The theme chat: the theme as it is now (with the draft), and which page the preview shows.
+	const [ theme, setTheme ] = useState<ThemeState | null>( null );
+	const [ themeError, setThemeError ] = useState( '' );
+	const [ themeBusy, setThemeBusy ] = useState( false );
+	const [ chip, setChip ] = useState<Chip>( 'home' );
+	const [ prefill, setPrefill ] = useState<{ text: string; at: number } | undefined>( undefined );
 	/** One entry per block: the latest wording, against what the page read before any of it. */
 	const addEdits = ( added: TextEdit[] ) => setEdits( ( had ) => {
 		let next = had;
@@ -308,6 +315,71 @@ export function App() {
 	const site = sites.find( ( s ) => s.id === siteId ) ?? null;
 	const sessionSite = session ? sites.find( ( s ) => s.id === session.siteId ) : null;
 
+	const inTheme = !! session && isTheme( session );
+	const loadTheme = useCallback( async ( id: string ) => {
+		try {
+			setTheme( await api.theme( id ) );
+			setThemeError( '' );
+		} catch ( err ) {
+			setThemeError( ( err as Error ).message );
+		}
+	}, [] );
+	// Read when the theme chat opens, and again each time the agent finishes: it may have changed the draft.
+	useEffect( () => {
+		if ( inTheme && ! running ) {
+			void loadTheme( session!.siteId );
+		}
+		if ( ! inTheme ) {
+			setTheme( null );
+			setThemeError( '' );
+			setChip( 'home' );
+		}
+	}, [ inTheme, running, session?.siteId ] );
+	const showChip = async ( next: Chip ) => {
+		if ( ! session ) {
+			return;
+		}
+		setChip( next );
+		try {
+			const { previewUrl } = await api.themePreview( session.siteId, next );
+			setInfo( ( had ) => ( { ...( had ?? { editUrl: '' } ), previewUrl, draftUrl: previewUrl } as PreviewInfo ) );
+			setNonce( ( n ) => n + 1 );
+		} catch ( err ) {
+			setPreviewError( ( err as Error ).message );
+		}
+	};
+	const themeAct = async ( what: () => Promise<ThemeState> ) => {
+		setThemeBusy( true );
+		try {
+			setTheme( await what() );
+			setThemeError( '' );
+			void showChip( chip );
+		} catch ( err ) {
+			setThemeError( ( err as Error ).message );
+		} finally {
+			setThemeBusy( false );
+		}
+	};
+	/** Pages | Theme: the site's theme chat, or back to its latest page chat. */
+	const switchMode = async ( mode: 'pages' | 'theme' ) => {
+		const id = session?.siteId ?? siteId;
+		if ( ! id || ( 'theme' === mode ) === inTheme ) {
+			return;
+		}
+		if ( 'theme' === mode ) {
+			try {
+				const { session: made } = await api.createSession( { siteId: id, restBase: 'theme', title: 'Theme' } );
+				await refresh();
+				open( made.id );
+			} catch ( err ) {
+				setNotice( ( err as Error ).message );
+			}
+			return;
+		}
+		const last = list.filter( ( s ) => s.siteId === id && 'theme' !== s.restBase ).sort( ( a, b ) => b.updatedAt.localeCompare( a.updatedAt ) )[ 0 ];
+		last ? open( last.id ) : newChat( id );
+	};
+
 	/** Back to the first screen: no session open, the stream closed. */
 	const home = () => {
 		close.current();
@@ -522,7 +594,8 @@ export function App() {
 					<aside class="bd-panel bd-side" aria-label="Chat">
 						<Switcher sites={ sites } site={ site } sessions={ list } current={ session?.id ?? '' } sandbox={ sandbox }
 							onPickSite={ pickSite } onAddSite={ addSite } onAddSandbox={ addSandbox } onRemoveSite={ ( s ) => void removeSite( s ) }
-							onOpen={ open } onHome={ home } onNew={ () => site && newChat( site.id ) } onCollapse={ () => fold( true ) } />
+							onOpen={ open } onHome={ home } onNew={ () => site && newChat( site.id ) } onCollapse={ () => fold( true ) }
+							mode={ 'connect' === ( sessionSite ?? site )?.kind ? ( inTheme ? 'theme' : 'pages' ) : undefined } onMode={ ( m ) => void switchMode( m ) } />
 						{ ! session && draft && (
 							<Starter key={ `${ draft }:${ draftParent }` } layout="chat" sites={ sites } siteId={ draft } sandbox={ sandbox } parentTitle={ parentOf( draftParent )?.title }
 								onPickSite={ pickSite } onAddSite={ addSite } onStart={ start } />
@@ -531,7 +604,7 @@ export function App() {
 						{ session && (
 							<Chat items={ items } streaming={ streaming } running={ running } startedAt={ startedAt }
 								refs={ refs } onRemoveRef={ ( id ) => setRefs( refs.filter( ( r ) => r.id !== id ) ) }
-								choosing={ null !== variants && ! running } single={ siteWide( session ) }
+								choosing={ null !== variants && ! running } single={ siteWide( session ) || inTheme }
 								onSend={ async ( text, files, takes ) => {
 									if ( takes > 1 ) {
 										await api.variants( session.id, text, takes, refs );
@@ -551,7 +624,23 @@ export function App() {
 									setRefs( [] );
 								} }
 								onStop={ () => void api.stop( session.id ) }
-								head={ subsBar }
+								head={ inTheme ? <>
+									{ subsBar }
+									<ThemePanel state={ theme } error={ themeError } busy={ running || themeBusy }
+										onAsk={ ( text ) => setPrefill( { text, at: Date.now() } ) }
+										onLook={ ( id ) => void themeAct( () => api.themeLook( session.siteId, id ) ) }
+										onPart={ async ( restId, title ) => {
+											try {
+												const { session: made } = await api.createSession( { siteId: session.siteId, restBase: 'template-parts', restId, title, parentId: session.id } );
+												await refresh();
+												open( made.id );
+											} catch ( err ) {
+												setNotice( ( err as Error ).message );
+											}
+										} } />
+								</> : subsBar }
+								prefill={ prefill }
+								hint={ inTheme ? 'Ask for a change to the whole site: “warmer colours and a serif for headings”, “a 404 page with a search box”, “try a brutalist look”. It goes into the draft theme; nothing is public until you publish.' : undefined }
 								runningSubs={ runningSubs }
 								onOpen={ open }
 								onStartSub={ async ( index ) => {
@@ -595,8 +684,20 @@ export function App() {
 				) }
 				{ session && (
 					<Preview info={ info } error={ previewError } nonce={ nonce } turns={ turns } busy={ running } title={ session.title }
-						lead={ collapsed && <button class="bd-btn is-quiet is-icon" aria-label="Show the chat" title="Show the chat" onClick={ () => fold( false ) }><Icon name="left_panel_open" /></button> }
-						actions={ <>
+						lead={ <>
+							{ collapsed && <button class="bd-btn is-quiet is-icon" aria-label="Show the chat" title="Show the chat" onClick={ () => fold( false ) }><Icon name="left_panel_open" /></button> }
+							{ inTheme && (
+								<div class="bd-seg is-text" role="group" aria-label="Page shown">
+									{ CHIPS.map( ( [ id, label ] ) => <button aria-pressed={ id === chip } onClick={ () => void showChip( id ) }>{ label }</button> ) }
+								</div>
+							) }
+						</> }
+						actions={ inTheme ? <>
+							{ theme?.draft || theme?.count ? <span class="bd-badge is-on" title="Visitors see the live theme until you publish.">Draft theme</span> : null }
+							<button class="bd-btn is-primary" disabled={ running || themeBusy || ! theme?.count } onClick={ () => setDialog( 'review' ) }>
+								{ theme?.count ? `Review ${ theme.count } change${ 1 === theme.count ? '' : 's' }` : 'No changes' }
+							</button>
+						</> : <>
 							<button class="bd-btn is-quiet is-icon" aria-label="Open in the editor" title="Open in the editor" onClick={ () => openEditor( session.id ) }><Icon name="edit_square" /></button>
 							{ credits.length > 0 && <button class="bd-btn is-quiet is-icon" aria-label={ `Photo credits: ${ credits.length }` } title={ `Photo credits (${ credits.length })` } onClick={ () => setDialog( 'credits' ) }><Icon name="image" /></button> }
 							{ ! siteWide( session ) && info?.with?.length ? (
@@ -669,6 +770,26 @@ export function App() {
 					open( sent.session.id );
 					setNotice( `Sent ${ sent.blockCount } blocks to ${ where } as a draft${ links ? ` — ${ links } file${ 1 === links ? '' : 's' } still point${ 1 === links ? 's' : '' } at the old site` : '' }` );
 				} } />
+			) }
+			{ 'review' === dialog && session && theme && (
+				<ReviewTheme state={ theme } site={ sessionSite?.name ?? 'the site' } onClose={ () => setDialog( '' ) }
+					onDiscard={ async () => {
+						setTheme( await api.themeDiscard( session.siteId ) );
+						setDialog( '' );
+						setNotice( 'The draft theme was discarded. Header and footer drafts stay in their own chats.' );
+						void showChip( chip );
+					} }
+					onPublish={ async () => {
+						try {
+							const out = await api.themePublish( session.siteId );
+							setTheme( out.state );
+							setDialog( '' );
+							setNotice( `Published: ${ out.done.join( ', ' ) }.` );
+						} finally {
+							void loadTheme( session.siteId );
+							void showChip( chip );
+						}
+					} } />
 			) }
 			{ 'publish' === dialog && session && (
 				<ConfirmPublish title={ session.title } site={ sessionSite?.name ?? 'the site' } onClose={ () => setDialog( '' ) }

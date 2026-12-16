@@ -1,0 +1,191 @@
+import { useState } from 'preact/hooks';
+import type { ThemeChange, ThemeState } from '../shared/types';
+import { Icon } from './icons';
+import { Dialog } from './Dialogs';
+
+const TABS = [ [ 'styles', 'Styles' ], [ 'pages', 'Pages' ], [ 'parts', 'Parts' ], [ 'menus', 'Menus' ], [ 'looks', 'Looks' ] ] as const;
+type Tab = typeof TABS[ number ][ 0 ];
+
+/** The page chips of a theme preview: which real page of the site the draft theme is shown on. */
+export const CHIPS = [ [ 'home', 'Home' ], [ 'post', 'A post' ], [ '404', '404' ] ] as const;
+export type Chip = typeof CHIPS[ number ][ 0 ];
+
+/**
+ * The theme chat's panel, above the conversation: what the site's theme holds now, with the draft
+ * applied. Reading it is free; changing it is a message to the agent, or a look tried on.
+ */
+export function ThemePanel( props: {
+	state: ThemeState | null;
+	error: string;
+	busy: boolean;
+	onAsk: ( text: string ) => void;
+	onLook: ( id: string ) => void;
+	onPart: ( id: string, title: string ) => void;
+} ) {
+	const [ tab, setTab ] = useState<Tab>( 'styles' );
+	const [ open, setOpen ] = useState( true );
+	const { state } = props;
+	return (
+		<section class={ `bd-theme${ open ? '' : ' is-folded' }` } aria-label="Theme">
+			<div class="bd-theme-head">
+				<div class="bd-seg is-text" role="tablist" aria-label="Theme">
+					{ TABS.map( ( [ id, label ] ) => (
+						<button role="tab" aria-selected={ id === tab } aria-pressed={ id === tab && open } onClick={ () => {
+							setTab( id );
+							setOpen( true );
+						} }>{ label }</button>
+					) ) }
+				</div>
+				<span class="bd-grow" />
+				<button class="bd-btn is-quiet is-icon is-sm" aria-label={ open ? 'Fold the theme panel' : 'Show the theme panel' } aria-expanded={ open } onClick={ () => setOpen( ! open ) }>
+					<span class={ open ? 'bd-flip' : '' }><Icon name="expand_more" small /></span>
+				</button>
+			</div>
+			{ open && (
+				<div class="bd-theme-body" role="tabpanel">
+					{ props.error && <p class="bd-error">{ props.error }</p> }
+					{ ! state && ! props.error && <p class="bd-theme-note">Reading the theme…</p> }
+					{ state && 'styles' === tab && <Styles state={ state } onAsk={ props.onAsk } /> }
+					{ state && 'pages' === tab && <Pages state={ state } busy={ props.busy } onAsk={ props.onAsk } /> }
+					{ state && 'parts' === tab && (
+						<ul class="bd-theme-list">
+							{ state.parts.map( ( p ) => (
+								<li>
+									<span class="bd-grow">{ p.title }<small>{ p.area ?? p.id }</small></span>
+									{ p.drafting && <span class="bd-badge is-on">Draft</span> }
+									<button class="bd-btn is-sm" onClick={ () => props.onPart( p.id, p.title ) }>Edit</button>
+								</li>
+							) ) }
+							{ 0 === state.parts.length && <li class="bd-theme-note">The theme has no template parts.</li> }
+						</ul>
+					) }
+					{ state && 'menus' === tab && (
+						<>
+							<ul class="bd-theme-list">
+								{ state.menus.map( ( m ) => (
+									<li>
+										<span class="bd-grow">{ m.title || `Menu ${ m.id }` }</span>
+										<button class="bd-btn is-sm" disabled={ props.busy } onClick={ () => props.onAsk( `Change the menu “${ m.title || m.id }”: ` ) }>Change</button>
+									</li>
+								) ) }
+								{ 0 === state.menus.length && <li class="bd-theme-note">No menus yet: the header shows the site's pages.</li> }
+							</ul>
+							<p class="bd-theme-note">A menu change is live as soon as it is made; WordPress keeps a revision.</p>
+						</>
+					) }
+					{ state && 'looks' === tab && (
+						<ul class="bd-theme-list">
+							{ state.kits.map( ( k ) => (
+								<li>
+									<span class="bd-grow">{ k.name }<small>{ k.language }</small></span>
+									<button class="bd-btn is-sm" disabled={ props.busy } onClick={ () => props.onLook( k.id ) }>Try</button>
+								</li>
+							) ) }
+							{ 0 === state.kits.length && <li class="bd-theme-note">No saved looks. Ask for one: “save this as a look called Autumn”.</li> }
+						</ul>
+					) }
+				</div>
+			) }
+		</section>
+	);
+}
+
+function Styles( props: { state: ThemeState; onAsk: ( text: string ) => void } ) {
+	const { system } = props.state;
+	const colors = Object.entries( system.values.color ?? {} );
+	const lang = system.language.languages.find( ( l ) => l.id === system.language.active );
+	const unreadable = system.contrast.filter( ( c ) => ! c.readable );
+	return (
+		<div class="bd-theme-styles">
+			<div class="bd-swatches">
+				{ colors.map( ( [ slug, value ] ) => (
+					<span class="bd-swatch" title={ `${ slug }: ${ value }` }><i style={ { background: value } } /><small>{ slug }</small></span>
+				) ) }
+			</div>
+			<p class="bd-theme-row"><span>Design language</span><strong>{ lang?.name ?? system.language.active ?? 'None' }</strong></p>
+			{ Object.entries( system.typeRoles ).slice( 0, 4 ).map( ( [ role, props ] ) => (
+				<p class="bd-theme-row"><span>{ role }</span><strong>{ [ props.fontFamily?.replace( /^var\(--wp--preset--font-family--([\w-]+)\)$/, '$1' ), props.fontSize ].filter( Boolean ).join( ' · ' ) || '—' }</strong></p>
+			) ) }
+			{ unreadable.length > 0 && (
+				<p class="bd-home-warn">{ unreadable.length } colour pair{ 1 === unreadable.length ? ' reads' : 's read' } below 4.5:1: { unreadable.map( ( c ) => `${ c.text } on ${ c.fill } (${ c.ratio.toFixed( 1 ) })` ).join( ', ' ) }.</p>
+			) }
+			{ props.state.draft && <p class="bd-theme-note">Shown with the draft theme. Visitors see the live one until you publish.</p> }
+		</div>
+	);
+}
+
+function Pages( props: { state: ThemeState; busy: boolean; onAsk: ( text: string ) => void } ) {
+	const have = props.state.templates.filter( ( t ) => t.exists );
+	const could = props.state.templates.filter( ( t ) => ! t.exists );
+	const [ adding, setAdding ] = useState( '' );
+	return (
+		<>
+			<ul class="bd-theme-list">
+				{ have.map( ( t ) => (
+					<li>
+						<span class="bd-grow">{ t.for }<small>{ t.slug }</small></span>
+						{ 'draft' === t.source && <span class="bd-badge is-on">New</span> }
+						{ 'custom' === t.source && <span class="bd-badge is-quiet">Edited</span> }
+					</li>
+				) ) }
+			</ul>
+			{ could.length > 0 && (
+				<form class="bd-theme-add" onSubmit={ ( e ) => {
+					e.preventDefault();
+					const t = could.find( ( c ) => c.slug === adding );
+					if ( t ) {
+						props.onAsk( `Make the ${ t.slug } template (${ t.for }), in the style of the rest of the theme.` );
+						setAdding( '' );
+					}
+				} }>
+					<select class="bd-input is-sm" value={ adding } onChange={ ( e ) => setAdding( ( e.target as HTMLSelectElement ).value ) } aria-label="Template to add">
+						<option value="">New template…</option>
+						{ could.map( ( t ) => <option value={ t.slug }>{ t.for } ({ t.slug })</option> ) }
+					</select>
+					<button class="bd-btn is-sm" disabled={ ! adding || props.busy }>Add</button>
+				</form>
+			) }
+		</>
+	);
+}
+
+const LABEL: Record<ThemeChange[ 'kind' ], string> = { color: 'Colour', type: 'Type', language: 'Language', part: 'Part', template: 'Template' };
+
+/** What Publish would put live, and the button that does it. */
+export function ReviewTheme( props: { state: ThemeState; site: string; onClose: () => void; onPublish: () => Promise<void>; onDiscard: () => Promise<void> } ) {
+	const [ busy, setBusy ] = useState( '' );
+	const [ error, setError ] = useState( '' );
+	const run = async ( what: 'publish' | 'discard', fn: () => Promise<void> ) => {
+		setBusy( what );
+		setError( '' );
+		try {
+			await fn();
+		} catch ( err ) {
+			setError( ( err as Error ).message );
+			setBusy( '' );
+		}
+	};
+	return (
+		<Dialog title={ `Publish the theme on ${ props.site }?` } onClose={ props.onClose }>
+			<ul class="bd-theme-changes">
+				{ props.state.changes.map( ( c ) => (
+					<li>
+						<span class="bd-badge is-quiet">{ LABEL[ c.kind ] }</span>
+						<span class="bd-grow">{ c.label }</span>
+						{ 'color' === c.kind
+							? <span class="bd-theme-diff">{ c.before && <i style={ { background: c.before } } /> }<Icon name="chevron_right" small /><i style={ { background: c.after } } /></span>
+							: <small>{ c.before ? `${ c.before } → ${ c.after }` : c.after }</small> }
+					</li>
+				) ) }
+			</ul>
+			<p>Every page changes at once. Colours, type and the language go first; if they are refused, nothing else is published.</p>
+			{ error && <p class="bd-error">{ error }</p> }
+			<div class="bd-actions">
+				<button class="bd-btn is-quiet" disabled={ !! busy } onClick={ () => void run( 'discard', props.onDiscard ) }>{ 'discard' === busy ? 'Discarding…' : 'Discard draft' }</button>
+				<span class="bd-grow" />
+				<button class="bd-btn is-quiet" onClick={ props.onClose }>Cancel</button>
+				<button class="bd-btn is-primary" disabled={ !! busy } onClick={ () => void run( 'publish', props.onPublish ) }>{ 'publish' === busy ? 'Publishing…' : 'Publish' }</button>
+			</div>
+		</Dialog>
+	);
+}
