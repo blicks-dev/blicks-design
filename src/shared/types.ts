@@ -113,6 +113,8 @@ export type ThemeState = {
 		language: { active: string | null; languages: { id: string; name: string; description: string }[] };
 		fonts: { slug: string; name: string }[];
 		contrast: ContrastPair[];
+		/** Whether Blicks copies the design system into the theme's Global Styles. Off: Blicks blocks only. */
+		themeSync: { supported: boolean; on: boolean };
 	};
 	draft: boolean;
 	kits: { id: string; name: string; language: string }[];

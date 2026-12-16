@@ -511,6 +511,7 @@ async function themeNowText( siteId: string ): Promise<{ text: string } | null> 
 			languages: state.system.language.languages.map( ( l ) => l.id ),
 			fonts: state.system.fonts.map( ( f ) => f.slug ),
 			unreadable: state.system.contrast.filter( ( c ) => ! c.readable ),
+			themeSync: state.system.themeSync,
 			looks: state.kits.map( ( k ) => ( { id: k.id, name: k.name } ) ),
 			templates: state.templates.filter( ( t ) => t.exists ).map( ( t ) => `${ t.slug } (${ t.source })` ),
 			couldAdd: state.templates.filter( ( t ) => ! t.exists ).map( ( t ) => t.slug ),

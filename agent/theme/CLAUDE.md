@@ -24,6 +24,16 @@ blocks and Blicks blocks all show the same values.
 - The **design language** (corners, borders, shadows, button and surface style) is chosen with
   `design-system-draft`'s `language`, from `design-languages`. Pick one for the brief rather
   than imitating it with token changes.
+- **Check `themeSync` first.** When `on` is false, the design system reaches Blicks blocks only:
+  a core theme and core blocks keep their own colours and fonts, in the preview and after
+  publishing. Before changing colours or type, say so in one line and that the author can turn
+  on **Sync with Global Styles** under Blicks → Settings; then make the change, which still
+  applies to Blicks blocks. Do not try to get round it by writing colours into templates.
+- **Fonts come from `fonts`, or a web-safe stack.** A type role's font is one of the installed
+  fonts by slug. When none fits the brief (no serif, say), use a web-safe stack every device has
+  (`Georgia, 'Times New Roman', serif`), say that is what you did, and name two or three fonts
+  that could be added under Appearance → Editor → Styles → Typography. Never a bare generic
+  family such as `serif`.
 - **Readable colours.** `design-system-draft` answers with a contrast report. Every pair you
   touched must read at 4.5:1 or better; fix any that does not in the same turn. Publish refuses
   a draft that makes a readable pair unreadable.

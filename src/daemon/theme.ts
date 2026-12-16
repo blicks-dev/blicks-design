@@ -107,6 +107,7 @@ const strip = ( s: Json ) => ( {
 	language: s.language ?? { active: null, languages: [] },
 	fonts: s.fonts ?? [],
 	contrast: s.contrast ?? [],
+	themeSync: s.themeSync ?? { supported: false, on: false },
 } );
 
 /**

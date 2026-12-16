@@ -90,6 +90,11 @@ export function ThemePanel( props: {
 	);
 }
 
+/** A preset reference or a value, as a short name: `var(--wp--preset--font-size--large)` reads `large`. */
+const presetName = ( value?: string ) => value?.replace( /^var\(--wp--preset--[\w-]+?--([\w-]+)\)$/, '$1' );
+/** The first family of a font stack, or the preset's slug. */
+const fontName = ( value?: string ) => presetName( value )?.split( ',' )[ 0 ].replace( /['"]/g, '' ).trim();
+
 function Styles( props: { state: ThemeState; onAsk: ( text: string ) => void } ) {
 	const { system } = props.state;
 	const colors = Object.entries( system.values.color ?? {} );
@@ -97,14 +102,15 @@ function Styles( props: { state: ThemeState; onAsk: ( text: string ) => void } )
 	const unreadable = system.contrast.filter( ( c ) => ! c.readable );
 	return (
 		<div class="bd-theme-styles">
+			{ ! system.themeSync.on && <SyncNote supported={ system.themeSync.supported } /> }
 			<div class="bd-swatches">
 				{ colors.map( ( [ slug, value ] ) => (
 					<span class="bd-swatch" title={ `${ slug }: ${ value }` }><i style={ { background: value } } /><small>{ slug }</small></span>
 				) ) }
 			</div>
-			<p class="bd-theme-row"><span>Design language</span><strong>{ lang?.name ?? system.language.active ?? 'None' }</strong></p>
+			<p class="bd-theme-row"><span>Design language</span><strong>{ lang?.name || system.language.active || 'None' }</strong></p>
 			{ Object.entries( system.typeRoles ).slice( 0, 4 ).map( ( [ role, props ] ) => (
-				<p class="bd-theme-row"><span>{ role }</span><strong>{ [ props.fontFamily?.replace( /^var\(--wp--preset--font-family--([\w-]+)\)$/, '$1' ), props.fontSize ].filter( Boolean ).join( ' · ' ) || '—' }</strong></p>
+				<p class="bd-theme-row"><span>{ role }</span><strong>{ [ fontName( props.fontFamily ), presetName( props.fontSize ) ].filter( Boolean ).join( ' · ' ) || '—' }</strong></p>
 			) ) }
 			{ unreadable.length > 0 && (
 				<p class="bd-home-warn">{ unreadable.length } colour pair{ 1 === unreadable.length ? ' reads' : 's read' } below 4.5:1: { unreadable.map( ( c ) => `${ c.text } on ${ c.fill } (${ c.ratio.toFixed( 1 ) })` ).join( ', ' ) }.</p>
@@ -151,6 +157,21 @@ function Pages( props: { state: ThemeState; busy: boolean; onAsk: ( text: string
 
 const LABEL: Record<ThemeChange[ 'kind' ], string> = { color: 'Colour', type: 'Type', language: 'Language', part: 'Part', template: 'Template' };
 
+/**
+ * Said wherever colours and fonts are changed: with Global Styles sync off, the design system
+ * reaches Blicks blocks only, so a core theme and core blocks keep their own look.
+ */
+export function SyncNote( props: { supported: boolean } ) {
+	return (
+		<p class="bd-home-warn">
+			<Icon name="warning" small />
+			<span>{ props.supported
+				? 'Colours and fonts reach Blicks blocks only: this site does not copy the Blicks design system into its theme. To restyle the whole site, turn on Sync with Global Styles under Blicks → Settings.'
+				: 'Colours and fonts reach Blicks blocks only: the active theme has no theme.json, so its own styles stay as they are.' }</span>
+		</p>
+	);
+}
+
 /** What Publish would put live, and the button that does it. */
 export function ReviewTheme( props: { state: ThemeState; site: string; onClose: () => void; onPublish: () => Promise<void>; onDiscard: () => Promise<void> } ) {
 	const [ busy, setBusy ] = useState( '' );
@@ -178,6 +199,7 @@ export function ReviewTheme( props: { state: ThemeState; site: string; onClose: 
 					</li>
 				) ) }
 			</ul>
+			{ ! props.state.system.themeSync.on && props.state.changes.some( ( c ) => 'part' !== c.kind && 'template' !== c.kind ) && <SyncNote supported={ props.state.system.themeSync.supported } /> }
 			<p>Every page changes at once. Colours, type and the language go first; if they are refused, nothing else is published.</p>
 			{ error && <p class="bd-error">{ error }</p> }
 			<div class="bd-actions">
