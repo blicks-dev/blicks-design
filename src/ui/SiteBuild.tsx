@@ -77,7 +77,7 @@ function PlanEditor( props: { plan: SitePlan; style: number; busy: boolean; live
 						{ plan.styles.map( ( s, i ) => (
 							<button role="radio" aria-checked={ i === props.style } class={ `bd-sb-style${ i === props.style ? ' is-on' : '' }` } onClick={ () => props.onStyle( i ) }>
 								<Swatches style={ s } />
-								<span><strong>{ s.name }</strong><small>{ s.heading } headings, { s.body } body</small></span>
+								<span><strong>{ s.name }{ s.kit && <span class="bd-badge is-on bd-sb-look">Your look</span> }</strong><small>{ s.kit ? 'Saved look, applied whole' : `${ s.heading } headings, ${ s.body } body` }</small></span>
 								{ i === props.style && <Icon name="check" /> }
 							</button>
 						) ) }

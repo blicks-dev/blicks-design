@@ -42,6 +42,9 @@ describe( 'theme mode', () => {
 		expect( decide( site( 'design-kits' ), { action: 'draft' }, '/w', page ).allow ).toBe( false );
 		expect( decide( site( 'design-create-template' ), {}, '/w', page ).allow ).toBe( false );
 		expect( decide( site( 'design-system-get' ), {}, '/w', page ).allow ).toBe( true );
+		// Save as pattern: a page chat makes new patterns, and changes no existing one.
+		expect( decide( site( 'pattern-save' ), { title: 'Hero' }, '/w', page ).allow ).toBe( true );
+		expect( decide( site( 'pattern-save' ), { id: 9 }, '/w', page ).allow ).toBe( false );
 	} );
 
 	it( 'lists what the draft changes, by name', () => {
@@ -79,7 +82,7 @@ describe( 'theme mode', () => {
 		expect( state.count ).toBe( 3 );
 		expect( state.changes.map( ( c ) => c.kind ) ).toEqual( [ 'color', 'part', 'template' ] );
 		expect( state.changes[ 1 ].label ).toBe( 'Footer' );
-		expect( state.kits ).toEqual( [ { id: 'k1', name: 'Autumn', language: 'warm' } ] );
+		expect( state.kits ).toEqual( [ { id: 'k1', name: 'Autumn', language: 'warm', colors: {}, fonts: { heading: null, body: null } } ] );
 	} );
 
 	it( 'publishes the design system first and stops at the first refusal', async () => {

@@ -23,6 +23,8 @@ export function ThemePanel( props: {
 	onPart: ( id: string, title: string ) => void;
 	/** Turns on Blicks' Sync with Global Styles, after asking. */
 	onSync: () => void;
+	/** Sends a message to the theme agent straight away. */
+	onSend: ( text: string ) => void;
 } ) {
 	const [ tab, setTab ] = useState<Tab>( 'styles' );
 	const [ open, setOpen ] = useState( true );
@@ -50,6 +52,7 @@ export function ThemePanel( props: {
 					{ state && 'styles' === tab && <Styles state={ state } busy={ props.busy } onSync={ props.onSync } /> }
 					{ state && 'pages' === tab && <Pages state={ state } busy={ props.busy } onAsk={ props.onAsk } /> }
 					{ state && 'parts' === tab && (
+						<>
 						<ul class="bd-theme-list">
 							{ state.parts.map( ( p ) => (
 								<li>
@@ -60,6 +63,16 @@ export function ThemePanel( props: {
 							) ) }
 							{ 0 === state.parts.length && <li class="bd-theme-note">The theme has no template parts.</li> }
 						</ul>
+						<p class="bd-theme-label">Patterns</p>
+						<ul class="bd-theme-list">
+							{ state.patterns.map( ( p ) => (
+								<li>
+									<span class="bd-grow">{ p.title || `Pattern ${ p.id }` }<small>{ p.synced ? ( p.uses ? `synced · on ${ p.uses } page${ 1 === p.uses ? '' : 's' }` : 'synced · not used yet' ) : 'not synced' }</small></span>
+								</li>
+							) ) }
+							{ 0 === state.patterns.length && <li class="bd-theme-note">No patterns yet. In a page chat, point at a section and choose Save as pattern.</li> }
+						</ul>
+						</>
 					) }
 					{ state && 'menus' === tab && (
 						<>
@@ -76,15 +89,22 @@ export function ThemePanel( props: {
 						</>
 					) }
 					{ state && 'looks' === tab && (
-						<ul class="bd-theme-list">
-							{ state.kits.map( ( k ) => (
-								<li>
-									<span class="bd-grow">{ k.name }<small>{ k.language }</small></span>
-									<button class="bd-btn is-sm" disabled={ props.busy } onClick={ () => props.onLook( k.id ) }>Try</button>
-								</li>
-							) ) }
-							{ 0 === state.kits.length && <li class="bd-theme-note">No saved looks. Ask for one: “save this as a look called Autumn”.</li> }
-						</ul>
+						<>
+							<div class="bd-looks">
+								{ state.kits.map( ( k ) => (
+									<button class="bd-look" disabled={ props.busy } title={ `Try ${ k.name }: it goes into the draft theme, on every page in the preview` } onClick={ () => props.onLook( k.id ) }>
+										<span class="bd-look-swatch" style={ { background: k.colors.background ?? '#fff', color: k.colors.foreground ?? '#111' } }>
+											<b style={ { fontFamily: k.fonts.heading ?? undefined } }>Aa</b>
+											<i style={ { background: k.colors.primary } } /><i style={ { background: k.colors.accent } } /><i style={ { background: k.colors.secondary } } />
+										</span>
+										<span class="bd-look-name">{ k.name }</span>
+										<small>{ state.system.language.languages.find( ( l ) => l.id === k.language )?.name ?? k.language }</small>
+									</button>
+								) ) }
+							</div>
+							{ 0 === state.kits.length && <p class="bd-theme-note">No saved looks yet.</p> }
+							<button class="bd-btn is-sm" disabled={ props.busy } onClick={ () => props.onSend( 'Make three looks for this site, each different in mood, and save each as a look. Follow "Making looks".' ) }>Make three looks</button>
+						</>
 					) }
 				</div>
 			) }

@@ -117,7 +117,7 @@ export type ThemeState = {
 		themeSync: { supported: boolean; on: boolean };
 	};
 	draft: boolean;
-	kits: { id: string; name: string; language: string }[];
+	kits: { id: string; name: string; language: string; colors: Record<string, string>; fonts: { heading: string | null; body: string | null } }[];
 	templates: ThemeTemplate[];
 	parts: { id: string; title: string; area: string | null; changed: boolean; drafting: boolean }[];
 	patterns: { id: number; title: string; synced: boolean; uses: number }[];
@@ -233,7 +233,8 @@ export type ProviderInfo = {
 export type SitePlanPage = { title: string; slug: string; sections: string; front: boolean };
 
 /** A look for a whole site: Blicks colour tokens and two of the site's own fonts, by slug. */
-export type SiteStyle = { name: string; colors: Record<string, string>; heading: string; body: string };
+/** A build's colours and fonts. `kit`: one of the site's saved looks, applied whole (language too). */
+export type SiteStyle = { name: string; colors: Record<string, string>; heading: string; body: string; kit?: string };
 
 /** What a whole-site build will make, as the author can still change it. */
 export type SitePlan = { title: string; tagline: string; pages: SitePlanPage[]; header: string; footer: string; styles: SiteStyle[] };

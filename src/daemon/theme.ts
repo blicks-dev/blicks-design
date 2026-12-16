@@ -91,7 +91,7 @@ export async function themeState( call: Call, parts: PartDraft[], draftOf: ( id:
 		ok: true,
 		system: hasDraft ? strip( draft ) : strip( live ),
 		draft: hasDraft,
-		kits: ( kits.kits ?? [] ).map( ( k: Json ) => ( { id: k.id, name: k.name, language: k.language } ) ),
+		kits: ( kits.kits ?? [] ).map( ( k: Json ) => ( { id: k.id, name: k.name, language: k.language, colors: k.colors ?? {}, fonts: k.fonts ?? { heading: null, body: null } } ) ),
 		templates: templates.templates ?? [],
 		parts: ( list.items ?? [] ).map( ( i: Json ) => ( { id: i.id, title: i.title, area: i.area ?? null, changed: !! i.changed, drafting: parts.some( ( p ) => p.restId === i.id ) } ) ),
 		patterns: ( patterns.items ?? [] ).map( ( p: Json ) => ( { id: p.id, title: p.title, synced: !! p.synced, uses: ( p.usedIn ?? [] ).length } ) ),

@@ -48,12 +48,17 @@ function readStyle( raw: Json, fonts: string[] ): SiteStyle | null {
 		}
 		colors[ key ] = value.toLowerCase();
 	}
-	const heading = String( raw?.heading ?? '' );
-	const body = String( raw?.body ?? '' );
+	const heading = String( raw?.heading ?? '' ).slice( 0, 60 );
+	const body = String( raw?.body ?? '' ).slice( 0, 60 );
+	const name = String( raw?.name ?? '' ).slice( 0, 40 ) || 'Style';
+	// A saved look carries its own fonts and is applied whole: its fonts need not be in the list.
+	if ( 'string' === typeof raw?.kit && /^[A-Za-z0-9_-]{1,64}$/.test( raw.kit ) ) {
+		return { name, colors, heading, body, kit: raw.kit };
+	}
 	if ( ! fonts.includes( heading ) || ! fonts.includes( body ) ) {
 		return null;
 	}
-	return { name: String( raw?.name ?? '' ).slice( 0, 40 ) || 'Style', colors, heading, body };
+	return { name, colors, heading, body };
 }
 
 /** The planner's answer, checked: null when it holds no usable plan. */
@@ -84,7 +89,7 @@ export function readPlan( raw: string, fonts: string[] ): SitePlan | null {
 	// Exactly one front page: the first marked, else the first.
 	const front = Math.max( 0, pages.findIndex( ( p ) => p.front ) );
 	pages.forEach( ( p, i ) => ( p.front = i === front ) );
-	const styles = ( Array.isArray( answer?.styles ) ? answer.styles : [] ).map( ( s: Json ) => readStyle( s, fonts ) ).filter( Boolean ).slice( 0, 3 ) as SiteStyle[];
+	const styles = ( Array.isArray( answer?.styles ) ? answer.styles : [] ).map( ( s: Json ) => readStyle( s, fonts ) ).filter( Boolean ).slice( 0, 9 ) as SiteStyle[];
 	if ( 0 === styles.length ) {
 		return null;
 	}

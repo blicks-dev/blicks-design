@@ -104,6 +104,8 @@ export function Chat( props: {
 	prefill?: { text: string; at: number };
 	/** What the empty chat suggests, when it is not a page. */
 	hint?: string;
+	/** Offered beside the pointed-at blocks on a Blicks Connect page: keep them as a pattern. */
+	canSavePattern?: boolean;
 } ) {
 	// The cards call through this, so the memoised list need not be rebuilt when the handlers change.
 	const act = useRef<SubActions>( props );
@@ -205,6 +207,19 @@ export function Chat( props: {
 								<Icon name="arrow_selector_tool" />{ refLabel( r ) }<Icon name="close" />
 							</button>
 						) ) }
+						{ props.canSavePattern && props.refs.length > 0 && (
+							<button class="bd-badge is-on" title="Save what you pointed at as a synced pattern, to use on other pages"
+								onClick={ () => {
+									setText( 'Save the section I pointed at as a synced pattern called “”. Follow "Saving a pattern".' );
+									requestAnimationFrame( () => {
+										const at = box.current?.value.indexOf( '“”' ) ?? -1;
+										box.current?.focus();
+										at >= 0 && box.current?.setSelectionRange( at + 1, at + 1 );
+									} );
+								} }>
+								Save as pattern
+							</button>
+						) }
 						{ files.map( ( f, i ) => (
 							<button class="bd-badge is-quiet" title="Remove this file" onClick={ () => setFiles( files.filter( ( _, j ) => j !== i ) ) }>
 								{ f.name }<Icon name="close" />

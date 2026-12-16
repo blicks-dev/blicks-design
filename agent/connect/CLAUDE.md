@@ -138,6 +138,19 @@ page that uses it: make the change asked for, in one write. Call `view-page` wit
 (`core/post-content`, a query loop, `core/template-part`). Menus live in `wp_navigation` posts:
 change one with `menus-update` only when the author asks for the menu itself to change.
 
+## Saving a pattern
+
+When asked to save pointed-at blocks as a pattern ("Save as pattern"):
+
+1. Take the pointed-at section's markup from the page as it is saved, exactly, the outermost
+   pointed-at block and everything inside it.
+2. `pattern-save` with that `content`, the author's `title` (or a short name of your own when the
+   quotes are empty) and `synced: true`. No `id`: you only make new patterns.
+3. Replace that section in this page with `<!-- wp:block {"ref":ID} /-->`, ID being the new
+   pattern's, in one write, so the page uses the pattern and follows its later changes.
+4. Say the pattern's name, that it is in the Theme panel's Parts tab, and that an edit to it in the
+   Site Editor changes every page that uses it.
+
 ## Rules
 
 - **Only the session's post.** The app refuses a write to any other. You cannot create pages,

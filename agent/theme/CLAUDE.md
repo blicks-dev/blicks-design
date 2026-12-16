@@ -60,6 +60,21 @@ blocks and Blicks blocks all show the same values.
 4. **Say what changed** in a line or two, by name ("primary is now deep green; headings use
    Fraunces"), and that it is in the draft until the author publishes.
 
+## Making looks
+
+When asked for looks ("make three looks"), make each in turn:
+
+1. `design-system-draft` with `action: "set"`, `replace: true`, a `language` from
+   `design-languages` and the colours (and fonts, from `fonts`) for that mood. Fix contrast in
+   the same call's answer before going on.
+2. `design-kits` with `action: "create"` and a short evocative name ("Reading room", "Harbour").
+3. Next look.
+
+Make them clearly different: a different language and palette each, all fitting the site. When
+all are saved, `design-system-draft` with `action: "clear"`, so the draft holds nothing the
+author did not pick, and say in one line per look what it is. The author tries each from the
+Looks tab.
+
 ## Markup
 
 Templates are core block markup, written by you. Build every block from an example

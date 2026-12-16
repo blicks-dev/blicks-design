@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { isTheme, onDraft, siteWide, type ThemeState, type TextEdit, type ChatItem, type ImageCredit, type PageRef, type VariantSet, type PreviewInfo, type SandboxState, type Session, type SessionSummary, type Site, type Turn } from '../shared/types';
+import { buildsBlicks, isTheme, onDraft, siteWide, type ThemeState, type TextEdit, type ChatItem, type ImageCredit, type PageRef, type VariantSet, type PreviewInfo, type SandboxState, type Session, type SessionSummary, type Site, type Turn } from '../shared/types';
 import { api, type ImageSources } from './api';
 import { Chat } from './Chat';
 import { Icon } from './icons';
@@ -635,6 +635,7 @@ export function App() {
 										onAsk={ ( text ) => setPrefill( { text, at: Date.now() } ) }
 										onLook={ ( id ) => void themeAct( () => api.themeLook( session.siteId, id ) ) }
 										onSync={ turnOnSync }
+										onSend={ ( text ) => void api.send( session.id, text, [] ).catch( ( err ) => setNotice( ( err as Error ).message ) ) }
 										onPart={ async ( restId, title ) => {
 											try {
 												const { session: made } = await api.createSession( { siteId: session.siteId, restBase: 'template-parts', restId, title, parentId: session.id } );
@@ -646,6 +647,7 @@ export function App() {
 										} } />
 								</> : subsBar }
 								prefill={ prefill }
+								canSavePattern={ !! sessionSite && 'connect' === sessionSite.kind && ! buildsBlicks( sessionSite, session ) && ! inTheme && ! siteWide( session ) }
 								hint={ inTheme ? 'Ask for a change to the whole site: “warmer colours and a serif for headings”, “a 404 page with a search box”, “try a brutalist look”. It goes into the draft theme; nothing is public until you publish.' : undefined }
 								runningSubs={ runningSubs }
 								onOpen={ open }

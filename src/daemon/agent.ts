@@ -26,7 +26,7 @@ const WITHHELD = [ 'mcp__blicks__blicks-set-post-status', 'mcp__blicks__blicks-c
 const CONNECT_WITHHELD = [ 'content-set-status', 'content-create-draft', 'content-restore-revision', 'preview-editor-link', 'design-update-global-styles', 'design-system-publish', 'design-theme-sync', 'blicks-set-post-status', 'blicks-create-page' ].map( ( n ) => `mcp__site__blicks-connect-${ n }` );
 
 /** Connect abilities that work on the theme as a whole: a theme chat's, never a page's. */
-const THEME_ONLY = [ 'design-system-draft', 'design-kits', 'design-create-template', 'pattern-save' ];
+const THEME_ONLY = [ 'design-system-draft', 'design-kits', 'design-create-template' ];
 
 /** What a theme chat may not do: everything it changes goes into the draft theme, menus aside. */
 const THEME_REFUSED: Record<string, string> = {
@@ -54,14 +54,11 @@ function decideConnect( tool: string, input: Record<string, unknown>, target?: T
 		return { allow: false, why: 'Making pages, publishing, undo and the site\'s global styles are done by the author, not by the agent.' };
 	}
 	const name = tool.replace( 'mcp__site__blicks-connect-', '' );
+	if ( 'pattern-save' === name && input.id ) {
+		return { allow: false, why: 'A synced pattern change is live on every page that uses it: only new patterns are made here. The author changes an existing one in the Site Editor.' };
+	}
 	if ( target?.theme ) {
-		if ( THEME_REFUSED[ name ] ) {
-			return { allow: false, why: THEME_REFUSED[ name ] };
-		}
-		if ( 'pattern-save' === name && input.id ) {
-			return { allow: false, why: 'A synced pattern change is live on every page that uses it: a theme chat only creates new patterns.' };
-		}
-		return { allow: true };
+		return THEME_REFUSED[ name ] ? { allow: false, why: THEME_REFUSED[ name ] } : { allow: true };
 	}
 	if ( THEME_ONLY.includes( name ) ) {
 		return { allow: false, why: 'That changes the whole site\'s theme: the author does it in the theme chat (Theme, in the top bar). Offer it as a suggestion instead.' };

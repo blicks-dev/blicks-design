@@ -865,3 +865,14 @@ button.bd-badge:focus-visible { box-shadow: var(--shadow-focus); }
 .bd-theme-diff { display: inline-flex; align-items: center; gap: 4px; }
 .bd-theme-diff i { width: 20px; height: 20px; border-radius: var(--r-xs); }
 .bd-sync { display: grid; gap: 8px; justify-items: start; padding: 10px 12px; border-radius: var(--r-md); background: color-mix(in srgb, var(--warn) 8%, var(--paper)); }
+.bd-theme-label { margin: 6px 0 0; color: var(--ink-3); font: 600 11px/16px var(--sans); letter-spacing: .04em; text-transform: uppercase; }
+.bd-looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; }
+.bd-look { display: grid; gap: 4px; padding: 6px; border: 0; border-radius: var(--r-lg); background: transparent; color: var(--ink); text-align: left; cursor: pointer; }
+.bd-look:hover { background: var(--field); }
+.bd-look:disabled { cursor: default; opacity: .6; }
+.bd-look-swatch { display: flex; align-items: flex-end; gap: 4px; height: 64px; padding: 8px; border-radius: var(--r-md); box-shadow: inset 0 0 0 1px rgb(16 24 40 / 10%); }
+.bd-look-swatch b { margin-right: auto; font-size: 22px; line-height: 1; }
+.bd-look-swatch i { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(16 24 40 / 12%); }
+.bd-look-name { font: 600 12px/16px var(--sans); }
+.bd-look small { color: var(--ink-3); font: 400 11px/14px var(--sans); }
+.bd-sb-look { margin-left: 6px; vertical-align: 1px; }

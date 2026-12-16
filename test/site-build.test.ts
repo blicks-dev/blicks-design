@@ -110,3 +110,18 @@ describe( 'building on a connected site', () => {
 		expect( usedParts( [ t( 'single', [ 'header-x' ] ), t( 'page', [ 'header', 'footer' ] ), t( 'front-page', [ 'header-home' ] ) ] ) ).toEqual( [ 'header-home', 'header', 'footer' ] );
 	} );
 } );
+
+describe( 'starting a build from a saved look', () => {
+	const colors = Object.fromEntries( COLOR_KEYS.map( ( k ) => [ k, '#123456' ] ) );
+	const plan = ( style: Record<string, unknown> ) => ( { title: 'Shop', tagline: '', header: '', footer: '', pages: [ { title: 'Home', sections: 'Hero', front: true } ], styles: [ style ] } );
+
+	it( 'keeps a look whose fonts are not in the list, and its kit id', () => {
+		const got = checkPlan( plan( { name: 'Reading room', colors, heading: 'Fraunces', body: 'Georgia', kit: 'k_1' } ), [ 'manrope' ] );
+		expect( got?.styles[ 0 ] ).toMatchObject( { name: 'Reading room', kit: 'k_1' } );
+	} );
+
+	it( 'still drops a planned style with fonts the site lacks, and a bad kit id', () => {
+		expect( checkPlan( plan( { name: 'X', colors, heading: 'Fraunces', body: 'Georgia' } ), [ 'manrope' ] ) ).toBeNull();
+		expect( checkPlan( plan( { name: 'X', colors, heading: 'Fraunces', body: 'Georgia', kit: '../x' } ), [ 'manrope' ] ) ).toBeNull();
+	} );
+} );

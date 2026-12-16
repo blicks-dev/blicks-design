@@ -6,7 +6,7 @@ import { readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import type { AgentEvent, ChatItem, PushEvent, Session, SiteBuild, SiteBuildItem } from '../shared/types';
+import type { AgentEvent, ChatItem, PushEvent, Session, SiteBuild, SiteBuildItem, SiteStyle } from '../shared/types';
 import { SessionStore } from './sessions';
 import { SiteStore } from './sites';
 import { NoDrafts, Wp, type SiteApi } from './wp';
@@ -31,7 +31,7 @@ import { applyVariant, variantCount, variantPrompt, variantsSummary } from './va
 import { cleanRefs, refsNote } from './refs';
 import { FRESH_OVER, handover, recap } from './recap';
 import { readTexts, rephrase, saveEdits, tidy } from './quick';
-import { BuildStore, pickPart, checkPlan, designPayload, inBatches, makePlan, pageBrief, partBrief } from './site-build';
+import { BuildStore, COLOR_KEYS, pickPart, checkPlan, designPayload, inBatches, makePlan, pageBrief, partBrief } from './site-build';
 import { buildsBlicks, isTheme, onDraft, siteWide, type SubTarget, type TextEdit, type PageRef, type PreviewInfo, type Site, type VariantOption, type VariantSet } from '../shared/types';
 
 const HERE = dirname( fileURLToPath( import.meta.url ) );
@@ -947,6 +947,31 @@ const lastError = ( session: Session ): string | null => {
 	return last && 'error' === last.kind ? last.text : null;
 };
 
+/**
+ * The site's saved looks as build styles, to start from: on a Blicks Connect site with theme
+ * mode. Each needs every colour a build sets; a font the look does not set is the site's first.
+ */
+async function looksOf( wp: SiteApi, fonts: string[] ): Promise<SiteStyle[]> {
+	if ( ! ( wp instanceof ConnectSite ) || ! themeReady( await wp.abilities().catch( () => [] ) ).ok ) {
+		return [];
+	}
+	const listed = await wp.ability( 'design-kits', { action: 'list' } ).catch( () => ( { kits: [] } ) );
+	const out: SiteStyle[] = [];
+	for ( const k of ( listed.kits ?? [] ).slice( 0, 6 ) ) {
+		const colors: Record<string, string> = {};
+		for ( const key of COLOR_KEYS ) {
+			const value = String( k.colors?.[ key ] ?? '' );
+			if ( /^#[0-9a-f]{6}$/i.test( value ) ) {
+				colors[ key ] = value.toLowerCase();
+			}
+		}
+		if ( Object.keys( colors ).length === COLOR_KEYS.length ) {
+			out.push( { name: String( k.name ?? 'Look' ).slice( 0, 40 ), colors, heading: k.fonts?.heading ?? fonts[ 0 ], body: k.fonts?.body ?? fonts[ 0 ], kit: String( k.id ) } );
+		}
+	}
+	return out;
+}
+
 /** Sets the look, makes every page a draft with its own chat, then runs the chats a few at a time. */
 async function runBuild( build: SiteBuild ): Promise<void> {
 	const save = () => builds.save( build );
@@ -957,7 +982,13 @@ async function runBuild( build: SiteBuild ): Promise<void> {
 	try {
 		const wp = await buildWp( build.siteId );
 		const { plan, style } = build;
-		await wp.setDesign( designPayload( style ) );
+		if ( style.kit && wp instanceof ConnectSite ) {
+			// A saved look: its language, colours and values, put live through the draft as Publish does.
+			await wp.ability( 'design-kits', { action: 'draft', id: style.kit } );
+			await wp.ability( 'design-system-publish' );
+		} else {
+			await wp.setDesign( designPayload( style ) );
+		}
 		step( `Colours and fonts set: ${ style.name }` );
 		await wp.setIdentity( { title: plan.title, tagline: plan.tagline } );
 		step( `Site title set: ${ plan.title }` );
@@ -1072,11 +1103,13 @@ async function buildApi( req: IncomingMessage, res: ServerResponse, method: stri
 		if ( 0 === fonts.length ) {
 			throw new HttpError( 400, 'This site has no fonts in its design system to choose from.' );
 		}
-		const plan = await makePlan( brief.slice( 0, 4000 ), fonts, sessions.workDir( 'site-plans' ), new AbortController() )
-			.catch( ( e ) => {
+		const [ plan, looks ] = await Promise.all( [
+			makePlan( brief.slice( 0, 4000 ), fonts, sessions.workDir( 'site-plans' ), new AbortController() ).catch( ( e ) => {
 				throw new HttpError( 502, ( e as Error ).message );
-			} );
-		json( res, 200, { plan, fonts } );
+			} ),
+			looksOf( wp, fonts ),
+		] );
+		json( res, 200, { plan: { ...plan, styles: [ ...plan.styles, ...looks ] }, fonts } );
 		return true;
 	}
 	if ( 'POST' === method && '/builds' === path ) {
