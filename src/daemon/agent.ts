@@ -42,7 +42,8 @@ const THEME_REFUSED: Record<string, string> = {
  * The post a session may write to: a page by id, or a header, footer or template by its theme id.
  * `theme`: the session works on the site's theme as a whole, through the draft theme.
  */
-export type Target = { postId: number; restId?: string; theme?: boolean };
+/** `liveMenus`: the author confirmed, from the Menus tab, a menu change for this turn. */
+export type Target = { postId: number; restId?: string; theme?: boolean; liveMenus?: boolean };
 
 /**
  * Whether a Blicks Connect call may run. Unlike Blicks' tools, Connect's reach the whole site the
@@ -58,6 +59,10 @@ function decideConnect( tool: string, input: Record<string, unknown>, target?: T
 		return { allow: false, why: 'A synced pattern change is live on every page that uses it: only new patterns are made here. The author changes an existing one in the Site Editor.' };
 	}
 	if ( target?.theme ) {
+		// Menus have no draft: a change is live at once, so only in a turn the author confirmed it.
+		if ( 'menus-update' === name && ! target.liveMenus ) {
+			return { allow: false, why: 'Menus have no draft: a change is live on the site at once. Do not change it. Say in one line what you would change, and that the author can confirm it with Change on that menu in the Menus tab.' };
+		}
 		return THEME_REFUSED[ name ] ? { allow: false, why: THEME_REFUSED[ name ] } : { allow: true };
 	}
 	if ( THEME_ONLY.includes( name ) ) {
@@ -123,6 +128,8 @@ export type TurnInput = {
 	fork?: boolean;
 	/** Puts a card in the chat offering a sub-task on another post. Throws when the target is not one. */
 	offer: ( input: { target: string; title?: string; task: string } ) => Promise<SubTarget>;
+	/** The author confirmed a live menu change for this turn (theme chats only). */
+	liveMenus?: boolean;
 	onEvent: ( event: AgentEvent ) => void;
 };
 
@@ -130,7 +137,7 @@ export type TurnInput = {
 export type Base = Pick<TurnInput, 'session' | 'site' | 'password' | 'rules' | 'workDir' | 'model'>;
 
 /** What one turn brings with it: its eyes on the page, and what it has written so far. */
-export type Hands = Pick<TurnInput, 'check' | 'view' | 'offer'> & {
+export type Hands = Pick<TurnInput, 'check' | 'view' | 'offer' | 'liveMenus'> & {
 	wrote: { any: boolean; layout: boolean };
 	/** The page's layout as the agent last read it this turn, until something writes to the page. */
 	seen: { asked: Set<string>; blocks: unknown[] | null; at: number };
@@ -138,8 +145,8 @@ export type Hands = Pick<TurnInput, 'check' | 'view' | 'offer'> & {
 	photos: { finds: number; used: number };
 };
 
-export const newHands = ( input: Pick<TurnInput, 'check' | 'view' | 'offer' | 'layout'> ): Hands => ( {
-	check: input.check, view: input.view, offer: input.offer, wrote: { any: false, layout: false },
+export const newHands = ( input: Pick<TurnInput, 'check' | 'view' | 'offer' | 'layout' | 'liveMenus'> ): Hands => ( {
+	check: input.check, view: input.view, offer: input.offer, liveMenus: !! input.liveMenus, wrote: { any: false, layout: false },
 	seen: { asked: new Set(), blocks: input.layout ?? null, at: input.layout ? Date.now() : 0 },
 	photos: { finds: 0, used: 0 },
 } );
@@ -439,7 +446,7 @@ export const withheld = ( site: Site ) => 'connect' === site.kind ? CONNECT_WITH
  * check that follows knows there is a layout to look at.
  */
 export function permit( base: Base, turn: Hands | null, name: string, toolInput: Record<string, unknown> ): { allow: boolean; why?: string } {
-	const verdict = decide( name, toolInput, base.workDir, { postId: base.session.postId, restId: writesLive( base.session ) ? base.session.restId : undefined, theme: isTheme( base.session ) } );
+	const verdict = decide( name, toolInput, base.workDir, { postId: base.session.postId, restId: writesLive( base.session ) ? base.session.restId : undefined, theme: isTheme( base.session ), liveMenus: !! turn?.liveMenus } );
 	if ( verdict.allow && 'connect' === base.site.kind && buildsBlicks( base.site, base.session ) && name.endsWith( 'blicks-connect-content-update' ) ) {
 		return { allow: false, why: 'This page is built with Blicks blocks: change it with edit-blocks or blicks-connect-blicks-update-post-layout, not as markup.' };
 	}

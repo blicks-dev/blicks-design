@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync, renameSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync, renameSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -65,6 +65,13 @@ export class SessionStore {
 			.map( ( id ) => this.get( id ) )
 			.filter( ( s ): s is Session => null !== s )
 			.sort( ( a, b ) => b.updatedAt.localeCompare( a.updatedAt ) )
-			.map( ( s ) => ( { id: s.id, siteId: s.siteId, postId: s.postId, restBase: s.restBase, title: s.title, updatedAt: s.updatedAt, turns: s.turns.length, ...( s.parentId ? { parentId: s.parentId } : {} ) } ) );
+			.map( ( s ) => ( { id: s.id, siteId: s.siteId, postId: s.postId, restBase: s.restBase, title: s.title, updatedAt: s.updatedAt, turns: s.turns.length, ...( s.restId ? { restId: s.restId } : {} ), ...( s.parentId ? { parentId: s.parentId } : {} ) } ) );
+	}
+
+	/** Forgets a chat: its conversation and its working folder. */
+	remove( id: string ): void {
+		if ( /^[\w-]+$/.test( id ) ) {
+			rmSync( join( this.root, id ), { recursive: true, force: true } );
+		}
 	}
 }

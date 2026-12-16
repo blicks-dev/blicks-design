@@ -75,6 +75,8 @@ export function Switcher( props: {
 	onAddSandbox: () => void;
 	onRemoveSite: ( site: Site ) => void;
 	onOpen: ( id: string ) => void;
+	/** Removes a chat, after asking. */
+	onRemove: ( s: SessionSummary ) => void;
 	onNew: () => void;
 	onHome: () => void;
 	onCollapse: () => void;
@@ -93,11 +95,14 @@ export function Switcher( props: {
 	const mine = props.sessions.filter( ( s ) => s.siteId === props.site?.id && match( s ) );
 	const orphans = props.sessions.filter( ( s ) => ! known.has( s.siteId ) && match( s ) );
 	const row = ( { s, depth }: { s: SessionSummary; depth: number } ) => (
-		<button class={ `bd-node${ depth ? ' is-sub' : '' }` } style={ depth ? { '--depth': depth } : undefined } aria-current={ s.id === props.current ? 'true' : undefined } onClick={ () => { setOpen( '' ); props.onOpen( s.id ); } }>
-			{ depth > 0 && <Icon name="subdirectory_arrow_right" small /> }
-			<span>{ s.title }</span>
-			<span class="bd-age">{ age( s.updatedAt ) }</span>
-		</button>
+		<div class="bd-node-row">
+			<button class={ `bd-node${ depth ? ' is-sub' : '' }` } style={ depth ? { '--depth': depth } : undefined } aria-current={ s.id === props.current ? 'true' : undefined } onClick={ () => { setOpen( '' ); props.onOpen( s.id ); } }>
+				{ depth > 0 && <Icon name="subdirectory_arrow_right" small /> }
+				<span>{ s.title }</span>
+				<span class="bd-age">{ age( s.updatedAt ) }</span>
+			</button>
+			<button class="bd-btn is-quiet is-icon is-sm bd-node-x" aria-label={ `Remove the chat ${ s.title }` } title="Remove this chat" onClick={ () => { setOpen( '' ); props.onRemove( s ); } }><Icon name="close" small /></button>
+		</div>
 	);
 	const box = props.site?.sandbox;
 	const sandboxDown = !! box && 'ready' !== box.status;

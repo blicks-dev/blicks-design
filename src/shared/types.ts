@@ -76,7 +76,7 @@ export type Session = {
 	updatedAt: string;
 };
 
-export type SessionSummary = Pick<Session, 'id' | 'siteId' | 'postId' | 'restBase' | 'title' | 'updatedAt' | 'parentId'> & {
+export type SessionSummary = Pick<Session, 'id' | 'siteId' | 'postId' | 'restBase' | 'restId' | 'title' | 'updatedAt' | 'parentId'> & {
 	turns: number;
 	/** The agent is at work on it now. */
 	running?: boolean;

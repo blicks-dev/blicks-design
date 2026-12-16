@@ -645,7 +645,7 @@ async function layoutNow( site: Site, password: string, session: Session ): Prom
 }
 
 /** Starts a turn and returns once it is under way; `done` settles when the turn ends. */
-async function startTurn( session: Session, text: string, files: { name: string; data: string }[], refs: PageRef[] = [] ): Promise<{ done: Promise<void> }> {
+async function startTurn( session: Session, text: string, files: { name: string; data: string }[], refs: PageRef[] = [], liveMenus = false ): Promise<{ done: Promise<void> }> {
 	const entry = room( session.id );
 	if ( entry.abort ) {
 		throw new HttpError( 409, 'The agent is still working on the last message.' );
@@ -676,6 +676,7 @@ async function startTurn( session: Session, text: string, files: { name: string;
 		standing( settings.get().instructions ),
 		text,
 		refsNote( refs ),
+		liveMenus && isTheme( session ) ? 'The author confirmed a live menu change for this message, from the Menus tab: you may call menus-update now, for the change asked here only.' : '',
 		attachments.length ? `Attached (read each with the Read tool before building): ${ attachments.join( ', ' ) }` : '',
 		attachments.some( ( a ) => /-part-\d+-of-\d+\.jpg$/.test( a ) ) ? 'Files named "…-part-N-of-M.jpg" are one tall picture cut from top to bottom into overlapping pieces: read them in order. The uncut file is the same picture, small: use it for the order of the sections, the pieces for what is in them. Follow "Building from a picture".' : '',
 	].filter( Boolean ).join( '\n\n' );
@@ -730,7 +731,7 @@ async function startTurn( session: Session, text: string, files: { name: string;
 		return target;
 	};
 	const done = Promise.all( [ catalogFor( site, password, buildsBlicks( site, session ) ), layoutNow( site, password, session ) ] ).then( ( [ catalog, layout ] ) => turnWith( {
-		session, site, password, prompt: layout ? `${ prompt }\n\n${ layout.text }` : prompt, layout: layout?.blocks, check, view, offer, rules: rulesFor( site, catalog, session ), workDir, abort,
+		session, site, password, prompt: layout ? `${ prompt }\n\n${ layout.text }` : prompt, layout: layout?.blocks, check, view, offer, liveMenus: liveMenus && isTheme( session ), rules: rulesFor( site, catalog, session ), workDir, abort,
 		onEvent: ( event ) => apply( session, text, state, event ),
 	}, true ) ).finally( () => {
 		void lock.release();
@@ -1325,7 +1326,8 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 		if ( 'POST' === method && 'look' === action ) {
 			const id = String( ( await body( req ) ).id ?? '' );
 			const connect = await themeSite( siteId );
-			await connect.ability( 'design-kits', { action: 'draft', id } );
+			// No id: undo a look tried on. Trying one replaced the draft's colours and fonts whole.
+			await ( id ? connect.ability( 'design-kits', { action: 'draft', id } ) : connect.ability( 'design-system-draft', { action: 'clear' } ) );
 			return json( res, 200, ( await themeNow( siteId ) ).state );
 		}
 		if ( 'POST' === method && 'publish' === action ) {
@@ -1379,6 +1381,23 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			prewarm( session );
 			return;
 		}
+		if ( 'DELETE' === method && '' === action ) {
+			// Removing a chat: a header, footer or template's draft copy goes with it; a page stays
+			// on the site as it is, and so does anything already published.
+			if ( room( session.id ).abort ) {
+				throw new HttpError( 409, 'Stop the agent first.' );
+			}
+			if ( sessions.list().some( ( s ) => s.parentId === session.id ) ) {
+				throw new HttpError( 409, 'Remove the chats started from this one first.' );
+			}
+			if ( onDraft( session ) ) {
+				const { wp } = await wpFor( session.siteId );
+				await wp.trash( session.restBase, session.postId ).catch( () => {} );
+			}
+			dropVariants( session );
+			sessions.remove( session.id );
+			return json( res, 200, { ok: true } );
+		}
 		if ( 'GET' === method && 'editor' === action ) {
 			// The sandbox has no password to type, so its editor link signs in on the way. A real
 			// site's does not: that would sign the author's own browser in over whoever is there.
@@ -1397,7 +1416,7 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			if ( ! text ) {
 				throw new HttpError( 400, 'Say what to build or change.' );
 			}
-			await startTurn( session, text, Array.isArray( b.attachments ) ? b.attachments : [], cleanRefs( b.refs ) );
+			await startTurn( session, text, Array.isArray( b.attachments ) ? b.attachments : [], cleanRefs( b.refs ), true === b.liveMenus );
 			return json( res, 202, { ok: true } );
 		}
 		if ( 'POST' === method && 'quick-ask' === action ) {

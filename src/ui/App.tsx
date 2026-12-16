@@ -14,7 +14,7 @@ import { Home } from './Home';
 import { Starter, type StartFn } from './Starter';
 import { SettingsScreen, type SettingsTab } from './Settings';
 import { inShell, onCommand, post } from './shell';
-import { CHIPS, ReviewTheme, SYNC_CONFIRM, ThemePanel, type Chip } from './ThemePanel';
+import { CHIPS, MENU_CONFIRM, ReviewTheme, SYNC_CONFIRM, ThemePanel, removeChatConfirm, type Chip } from './ThemePanel';
 
 /** The open session lives in the address, so a reload keeps it and a fresh start shows Home. */
 const hashId = () => /^#s=([\w-]+)$/.exec( location.hash )?.[ 1 ] ?? '';
@@ -74,6 +74,10 @@ export function App() {
 	const [ themeBusy, setThemeBusy ] = useState( false );
 	const [ chip, setChip ] = useState<Chip>( 'home' );
 	const [ prefill, setPrefill ] = useState<{ text: string; at: number } | undefined>( undefined );
+	/** The author confirmed a live menu change: the next message may make it. */
+	const [ liveMenus, setLiveMenus ] = useState( false );
+	/** A look tried on from the Looks tab and not kept or undone yet. */
+	const [ trying, setTrying ] = useState<{ id: string; name: string } | null>( null );
 	/** One entry per block: the latest wording, against what the page read before any of it. */
 	const addEdits = ( added: TextEdit[] ) => setEdits( ( had ) => {
 		let next = had;
@@ -294,6 +298,22 @@ export function App() {
 		return () => clearInterval( timer );
 	}, [ hasSubs, subsBusy, session?.id ] );
 
+	/** Removes a chat after asking: a part's draft copy goes with it, a page stays as it is. */
+	const removeChat = async ( gone: SessionSummary ) => {
+		if ( ! confirm( removeChatConfirm( gone.title, siteWide( gone ) ) ) ) {
+			return;
+		}
+		try {
+			await api.removeChat( gone.id );
+			const state = await refresh();
+			if ( gone.id === session?.id ) {
+				const back = gone.parentId && state.sessions.find( ( s ) => s.id === gone.parentId );
+				back ? open( back.id ) : home();
+			}
+		} catch ( err ) {
+			setNotice( ( err as Error ).message );
+		}
+	};
 	const removeSite = async ( gone: Site ) => {
 		if ( isAddedSandbox( gone ) ) {
 			if ( ! confirm( `Delete ${ gone.name } and everything on it? Its pages, pictures and settings are deleted for good. Its chats stay in the list but can no longer run.` ) ) {
@@ -555,10 +575,13 @@ export function App() {
 			) }
 			<div class="bd-subs-scroll">
 			{ children.map( ( c ) => (
-				<button class={ `bd-sub-chip${ c.running ? ' is-running' : '' }` } title={ `${ c.running ? 'Working on' : 'Open' } the sub-task “${ c.title }”` } onClick={ () => open( c.id ) }>
-					{ c.running ? <Icon name="progress_activity" small spin /> : <Icon name="subdirectory_arrow_right" small /> }
-					<span>{ c.title }</span><span class="bd-age">{ c.running ? 'working' : age( c.updatedAt ) }</span>
-				</button>
+				<span class={ `bd-sub-chip${ c.running ? ' is-running' : '' }` }>
+					<button class="bd-sub-open" title={ `${ c.running ? 'Working on' : 'Open' } the sub-task “${ c.title }”` } onClick={ () => open( c.id ) }>
+						{ c.running ? <Icon name="progress_activity" small spin /> : <Icon name="subdirectory_arrow_right" small /> }
+						<span>{ c.title }</span><span class="bd-age">{ c.running ? 'working' : age( c.updatedAt ) }</span>
+					</button>
+					{ ! c.running && <button class="bd-sub-x" aria-label={ `Remove the chat ${ c.title }` } title="Remove this chat" onClick={ () => void removeChat( c ) }><Icon name="close" small /></button> }
+				</span>
 			) ) }
 			<button class="bd-sub-add" aria-label="New sub-task" title="New sub-task: the header, footer, a template or another page, in a chat that knows what was decided here"
 				onClick={ () => newChat( session.siteId, session.id ) }><Icon name="add_task" small /></button>
@@ -599,7 +622,7 @@ export function App() {
 					<aside class="bd-panel bd-side" aria-label="Chat">
 						<Switcher sites={ sites } site={ site } sessions={ list } current={ session?.id ?? '' } sandbox={ sandbox }
 							onPickSite={ pickSite } onAddSite={ addSite } onAddSandbox={ addSandbox } onRemoveSite={ ( s ) => void removeSite( s ) }
-							onOpen={ open } onHome={ home } onNew={ () => site && newChat( site.id ) } onCollapse={ () => fold( true ) }
+							onOpen={ open } onRemove={ ( s ) => void removeChat( s ) } onHome={ home } onNew={ () => site && newChat( site.id ) } onCollapse={ () => fold( true ) }
 							mode={ 'connect' === ( sessionSite ?? site )?.kind ? ( inTheme ? 'theme' : 'pages' ) : undefined } onMode={ ( m ) => void switchMode( m ) } />
 						{ ! session && draft && (
 							<Starter key={ `${ draft }:${ draftParent }` } layout="chat" sites={ sites } siteId={ draft } sandbox={ sandbox } parentTitle={ parentOf( draftParent )?.title }
@@ -624,7 +647,8 @@ export function App() {
 										if ( edits.length > 0 ) {
 											throw new Error( 'Keep or discard the unsaved text edits above the page first.' );
 										}
-										await api.send( session.id, text, files, refs );
+										await api.send( session.id, text, files, refs, liveMenus );
+										setLiveMenus( false );
 									}
 									setRefs( [] );
 								} }
@@ -633,10 +657,30 @@ export function App() {
 									{ subsBar }
 									<ThemePanel state={ theme } error={ themeError } busy={ running || themeBusy }
 										onAsk={ ( text ) => setPrefill( { text, at: Date.now() } ) }
-										onLook={ ( id ) => void themeAct( () => api.themeLook( session.siteId, id ) ) }
+										onLook={ ( id ) => {
+											const kit = theme?.kits.find( ( k ) => k.id === id );
+											void themeAct( () => api.themeLook( session.siteId, id ) ).then( () => kit && setTrying( { id, name: kit.name } ) );
+										} }
+										trying={ trying }
+										onKeepLook={ () => setTrying( null ) }
+										onUndoLook={ () => void themeAct( () => api.themeLook( session.siteId, '' ) ).then( () => setTrying( null ) ) }
+										onMenu={ ( text ) => {
+											if ( confirm( MENU_CONFIRM ) ) {
+												setLiveMenus( true );
+												setPrefill( { text, at: Date.now() } );
+											}
+										} }
+										partChats={ children.map( ( c ) => c.restId ?? '' ).filter( Boolean ) }
+										siteUrl={ sessionSite?.url ?? '' }
 										onSync={ turnOnSync }
 										onSend={ ( text ) => void api.send( session.id, text, [] ).catch( ( err ) => setNotice( ( err as Error ).message ) ) }
 										onPart={ async ( restId, title ) => {
+											// A part keeps one chat: open it again rather than start another.
+											const had = children.find( ( c ) => c.restId === restId );
+											if ( had ) {
+												open( had.id );
+												return;
+											}
 											try {
 												const { session: made } = await api.createSession( { siteId: session.siteId, restBase: 'template-parts', restId, title, parentId: session.id } );
 												await refresh();
@@ -648,7 +692,7 @@ export function App() {
 								</> : subsBar }
 								prefill={ prefill }
 								canSavePattern={ !! sessionSite && 'connect' === sessionSite.kind && ! buildsBlicks( sessionSite, session ) && ! inTheme && ! siteWide( session ) }
-								hint={ inTheme ? 'Ask for a change to the whole site: “warmer colours and a serif for headings”, “a 404 page with a search box”, “try a brutalist look”. It goes into the draft theme; nothing is public until you publish.' : undefined }
+								hint={ inTheme ? 'Ask for a change to the whole site: “warmer colours and a serif for headings”, “a 404 page with a search box”, “try a brutalist look”. It goes into the draft theme; nothing is public until you publish, except a menu change, which is asked first.' : undefined }
 								runningSubs={ runningSubs }
 								onOpen={ open }
 								onStartSub={ async ( index ) => {

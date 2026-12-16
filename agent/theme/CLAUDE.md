@@ -54,7 +54,11 @@ blocks and Blicks blocks all show the same values.
      Its chat works on a draft copy that joins this draft theme.
    - a menu's links → `menus-get`, then `menus-update` with `core/navigation-link` and
      `core/navigation-submenu` blocks; `overlayMenu` (`mobile`, `always`, `never`) sets how it
-     shows on phones. **A menu change is live at once** (a revision is kept): say so.
+     shows on phones. **A menu change is live at once** (a revision is kept), so you may
+     make one only in a turn the author confirmed it: they press Change on the menu in the
+     Menus tab. Otherwise `menus-update` is refused: say in one line what you would change and
+     that they can confirm it there. Keep a menu as links (`core/navigation-link`), never
+     buttons or other blocks.
 3. **Check it.** `check-page` shows the draft on the site's front page. Look at what you changed,
    at desktop and phone width, before you say it is done.
 4. **Say what changed** in a line or two, by name ("primary is now deep green; headings use

@@ -111,6 +111,8 @@ export function Chat( props: {
 	const act = useRef<SubActions>( props );
 	act.current = props;
 	const [ text, setText ] = useState( '' );
+	/** The text came from a button in the panel and waits to be finished and sent. */
+	const [ primed, setPrimed ] = useState( false );
 	const [ files, setFiles ] = useState<File[]>( [] );
 	const [ error, setError ] = useState( '' );
 	const [ takes, setTakes ] = useState( 1 );
@@ -134,6 +136,7 @@ export function Chat( props: {
 	const box = useRef<HTMLTextAreaElement>( null );
 	useEffect( () => {
 		if ( props.prefill ) {
+			setPrimed( true );
 			setText( props.prefill.text );
 			requestAnimationFrame( () => {
 				box.current?.focus();
@@ -163,6 +166,7 @@ export function Chat( props: {
 		try {
 			await props.onSend( text, ( await Promise.all( files.map( prepare ) ) ).flat(), props.single ? 1 : takes );
 			setText( '' );
+			setPrimed( false );
 			setFiles( [] );
 			setTakes( 1 );
 		} catch ( err ) {
@@ -227,8 +231,13 @@ export function Chat( props: {
 						) ) }
 					</div>
 				) }
+				{ primed && '' !== text.trim() && <p class="bd-primed">Ready to send: finish the sentence, then send it</p> }
 				<textarea ref={ box } value={ text } placeholder="Describe a change…" aria-label="Message"
-					onInput={ ( e ) => setText( ( e.target as HTMLTextAreaElement ).value ) }
+					onInput={ ( e ) => {
+						const value = ( e.target as HTMLTextAreaElement ).value;
+						setText( value );
+						'' === value.trim() && setPrimed( false );
+					} }
 					onPaste={ ( e ) => {
 						const pasted = Array.from( e.clipboardData?.files ?? [] );
 						if ( pasted.length ) {

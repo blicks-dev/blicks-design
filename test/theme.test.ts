@@ -23,7 +23,7 @@ describe( 'theme mode', () => {
 	it( 'lets a theme chat draft, and nothing else', () => {
 		expect( decide( site( 'design-system-draft' ), { action: 'set' }, '/w', theme ).allow ).toBe( true );
 		expect( decide( site( 'design-create-template' ), { slug: '404' }, '/w', theme ).allow ).toBe( true );
-		expect( decide( site( 'menus-update' ), { id: 4 }, '/w', theme ).allow ).toBe( true );
+		expect( decide( site( 'menus-update' ), { id: 4 }, '/w', { ...theme, liveMenus: true } ).allow ).toBe( true );
 		expect( decide( site( 'pattern-save' ), { title: 'Hero' }, '/w', theme ).allow ).toBe( true );
 		// A synced pattern change is live everywhere it is used.
 		expect( decide( site( 'pattern-save' ), { id: 9 }, '/w', theme ).allow ).toBe( false );
@@ -33,6 +33,9 @@ describe( 'theme mode', () => {
 		// Publishing is the author's button, in every chat.
 		expect( decide( site( 'design-system-publish' ), {}, '/w', theme ).allow ).toBe( false );
 		expect( decide( site( 'design-system-publish' ), {}, '/w', page ).allow ).toBe( false );
+		// Menus have no draft: a change only in a turn the author confirmed from the Menus tab.
+		expect( decide( site( 'menus-update' ), {}, '/w', theme ).allow ).toBe( false );
+		expect( decide( site( 'menus-update' ), {}, '/w', { ...theme, liveMenus: true } ).allow ).toBe( true );
 		// Turning on Global Styles sync changes the live site: the author's button only.
 		expect( decide( site( 'design-theme-sync' ), {}, '/w', theme ).allow ).toBe( false );
 	} );

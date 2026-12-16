@@ -3,8 +3,21 @@ import type { ThemeChange, ThemeState } from '../shared/types';
 import { Icon } from './icons';
 import { Dialog } from './Dialogs';
 
-const TABS = [ [ 'styles', 'Styles' ], [ 'pages', 'Pages' ], [ 'parts', 'Parts' ], [ 'menus', 'Menus' ], [ 'looks', 'Looks' ] ] as const;
+/** The panel's tabs, each with the one line that says what it is for. */
+const TABS = [
+	[ 'styles', 'Styles', 'Colours, fonts and the design language every page uses. Click one to change it.' ],
+	[ 'pages', 'Pages', 'Which layout each kind of page uses: the home page, posts, search results, 404. Change one, or add one the theme lacks.' ],
+	[ 'parts', 'Parts', 'The header, footer and saved sections that repeat on every page. Each part opens in a chat of its own, and stays there.' ],
+	[ 'menus', 'Menus', 'The links in the header and footer. Menus have no draft: a change goes live, so it is asked first.' ],
+	[ 'looks', 'Looks', 'Saved sets of colours, fonts and design language. Try one on every page; nothing is live until you publish.' ],
+] as const;
 type Tab = typeof TABS[ number ][ 0 ];
+
+/** Said before a menu change is asked for: menus have no draft. */
+export const MENU_CONFIRM = 'Change this menu on the live site?\n\nMenus have no draft, so the change the agent makes shows to visitors at once, before you publish anything else. WordPress keeps the old menu as a revision.';
+
+/** Said before a chat is removed: what goes with it and what stays. */
+export const removeChatConfirm = ( title: string, part: boolean ) => `Remove the chat “${ title }”?\n\n${ part ? 'Its draft copy is thrown away. What is live on the site stays as it is.' : 'The page stays on the site as it is now; only the conversation goes.' }`;
 
 /** The page chips of a theme preview: which real page of the site the draft theme is shown on. */
 export const CHIPS = [ [ 'home', 'Home' ], [ 'post', 'A post' ], [ '404', '404' ] ] as const;
@@ -25,6 +38,16 @@ export function ThemePanel( props: {
 	onSync: () => void;
 	/** Sends a message to the theme agent straight away. */
 	onSend: ( text: string ) => void;
+	/** Asks for a live menu change, after the author confirms it. */
+	onMenu: ( text: string ) => void;
+	/** Template part ids that already have a chat. */
+	partChats: string[];
+	/** The look tried on and not kept yet, if any. */
+	trying: { id: string; name: string } | null;
+	onKeepLook: () => void;
+	onUndoLook: () => void;
+	/** The site's address, for links into its Site Editor. */
+	siteUrl: string;
 } ) {
 	const [ tab, setTab ] = useState<Tab>( 'styles' );
 	const [ open, setOpen ] = useState( true );
@@ -47,9 +70,18 @@ export function ThemePanel( props: {
 			</div>
 			{ open && (
 				<div class="bd-theme-body" role="tabpanel">
+					<p class="bd-theme-desc">{ TABS.find( ( t ) => t[ 0 ] === tab )![ 2 ] }</p>
+					{ props.trying && (
+						<div class="bd-trying">
+							<Icon name="visibility" small />
+							<span class="bd-grow">Trying <strong>{ props.trying.name }</strong> on every page</span>
+							<button class="bd-btn is-sm is-primary" disabled={ props.busy } onClick={ props.onKeepLook }>Keep in draft</button>
+							<button class="bd-btn is-sm" disabled={ props.busy } onClick={ props.onUndoLook }>Undo</button>
+						</div>
+					) }
 					{ props.error && <p class="bd-error">{ props.error }</p> }
 					{ ! state && ! props.error && <p class="bd-theme-note">Reading the theme…</p> }
-					{ state && 'styles' === tab && <Styles state={ state } busy={ props.busy } onSync={ props.onSync } /> }
+					{ state && 'styles' === tab && <Styles state={ state } busy={ props.busy } onSync={ props.onSync } onAsk={ props.onAsk } /> }
 					{ state && 'pages' === tab && <Pages state={ state } busy={ props.busy } onAsk={ props.onAsk } /> }
 					{ state && 'parts' === tab && (
 						<>
@@ -58,7 +90,7 @@ export function ThemePanel( props: {
 								<li>
 									<span class="bd-grow">{ p.title }<small>{ p.area ?? p.id }</small></span>
 									{ p.drafting && <span class="bd-badge is-on">Draft</span> }
-									<button class="bd-btn is-sm" onClick={ () => props.onPart( p.id, p.title ) }>Edit</button>
+									<button class="bd-btn is-sm" onClick={ () => props.onPart( p.id, p.title ) }>{ props.partChats.includes( p.id ) ? 'Open its chat' : 'Start a chat' }</button>
 								</li>
 							) ) }
 							{ 0 === state.parts.length && <li class="bd-theme-note">The theme has no template parts.</li> }
@@ -68,10 +100,12 @@ export function ThemePanel( props: {
 							{ state.patterns.map( ( p ) => (
 								<li>
 									<span class="bd-grow">{ p.title || `Pattern ${ p.id }` }<small>{ p.synced ? ( p.uses ? `synced · on ${ p.uses } page${ 1 === p.uses ? '' : 's' }` : 'synced · not used yet' ) : 'not synced' }</small></span>
+									<a class="bd-btn is-sm" href={ `${ props.siteUrl.replace( /\/$/, '' ) }/wp-admin/site-editor.php?postType=wp_block&postId=${ p.id }&canvas=edit` } target="_blank" rel="noopener noreferrer">Edit in Site Editor</a>
 								</li>
 							) ) }
 							{ 0 === state.patterns.length && <li class="bd-theme-note">No patterns yet. In a page chat, point at a section and choose Save as pattern.</li> }
 						</ul>
+						{ state.patterns.length > 0 && <p class="bd-theme-note">A pattern edit reaches every page that uses it, so it is made in the Site Editor.</p> }
 						</>
 					) }
 					{ state && 'menus' === tab && (
@@ -80,12 +114,13 @@ export function ThemePanel( props: {
 								{ state.menus.map( ( m ) => (
 									<li>
 										<span class="bd-grow">{ m.title || `Menu ${ m.id }` }</span>
-										<button class="bd-btn is-sm" disabled={ props.busy } onClick={ () => props.onAsk( `Change the menu “${ m.title || m.id }”: ` ) }>Change</button>
+										<span class="bd-live"><Icon name="warning" small />Live</span>
+										<button class="bd-btn is-sm" disabled={ props.busy } onClick={ () => props.onMenu( `Change the menu “${ m.title || m.id }”: ` ) }>Change</button>
 									</li>
 								) ) }
 								{ 0 === state.menus.length && <li class="bd-theme-note">No menus yet: the header shows the site's pages.</li> }
 							</ul>
-							<p class="bd-theme-note">A menu change is live as soon as it is made; WordPress keeps a revision.</p>
+
 						</>
 					) }
 					{ state && 'looks' === tab && (
@@ -103,7 +138,7 @@ export function ThemePanel( props: {
 								) ) }
 							</div>
 							{ 0 === state.kits.length && <p class="bd-theme-note">No saved looks yet.</p> }
-							<button class="bd-btn is-sm" disabled={ props.busy } onClick={ () => props.onSend( 'Make three looks for this site, each different in mood, and save each as a look. Follow "Making looks".' ) }>Make three looks</button>
+							<button class="bd-btn is-sm" disabled={ props.busy } onClick={ () => props.onSend( 'Make three looks for this site, each different in mood, and save each as a look. Follow "Making looks".' ) }>Make three new looks</button>
 						</>
 					) }
 				</div>
@@ -117,7 +152,7 @@ const presetName = ( value?: string ) => value?.replace( /^var\(--wp--preset--[\
 /** The first family of a font stack, or the preset's slug. */
 const fontName = ( value?: string ) => presetName( value )?.split( ',' )[ 0 ].replace( /['"]/g, '' ).trim();
 
-function Styles( props: { state: ThemeState; busy: boolean; onSync: () => void } ) {
+function Styles( props: { state: ThemeState; busy: boolean; onSync: () => void; onAsk: ( text: string ) => void } ) {
 	const { system } = props.state;
 	const colors = Object.entries( system.values.color ?? {} );
 	const lang = system.language.languages.find( ( l ) => l.id === system.language.active );
@@ -125,15 +160,18 @@ function Styles( props: { state: ThemeState; busy: boolean; onSync: () => void }
 	return (
 		<div class="bd-theme-styles">
 			{ ! system.themeSync.on && <SyncNote supported={ system.themeSync.supported } busy={ props.busy } onSync={ props.onSync } /> }
+			<p class="bd-theme-label">Colours · click one to change it</p>
 			<div class="bd-swatches">
 				{ colors.map( ( [ slug, value ] ) => (
-					<span class="bd-swatch" title={ `${ slug }: ${ value }` }><i style={ { background: value } } /><small>{ slug }</small></span>
+					<button class="bd-swatch" title={ `Change ${ slug }: ${ value }` } disabled={ props.busy } onClick={ () => props.onAsk( `Change the ${ slug } colour (now ${ value }) to ` ) }><i style={ { background: value } } /><small>{ slug }</small></button>
 				) ) }
 			</div>
-			<p class="bd-theme-row"><span>Design language</span><strong>{ lang?.name || system.language.active || 'None' }</strong></p>
-			{ Object.entries( system.typeRoles ).slice( 0, 4 ).map( ( [ role, props ] ) => (
-				<p class="bd-theme-row"><span>{ role }</span><strong>{ [ fontName( props.fontFamily ), presetName( props.fontSize ) ].filter( Boolean ).join( ' · ' ) || '—' }</strong></p>
-			) ) }
+			<p class="bd-theme-label">Type and shape</p>
+			<button class="bd-theme-row" disabled={ props.busy } onClick={ () => props.onAsk( `Change the design language (now ${ lang?.name || system.language.active || 'none' }) to ` ) }><span>Design language</span><strong>{ lang?.name || system.language.active || 'None' }</strong><Icon name="edit" small /></button>
+			{ Object.entries( system.typeRoles ).slice( 0, 4 ).map( ( [ role, type ] ) => {
+				const now = [ fontName( type.fontFamily ), presetName( type.fontSize ) ].filter( Boolean ).join( ' · ' );
+				return <button class="bd-theme-row" disabled={ props.busy } onClick={ () => props.onAsk( `Change ${ role } text (now ${ now || 'the default' }) to ` ) }><span>{ role }</span><strong>{ now || '—' }</strong><Icon name="edit" small /></button>;
+			} ) }
 			{ unreadable.length > 0 && (
 				<p class="bd-home-warn">{ unreadable.length } colour pair{ 1 === unreadable.length ? ' reads' : 's read' } below 4.5:1: { unreadable.map( ( c ) => `${ c.text } on ${ c.fill } (${ c.ratio.toFixed( 1 ) })` ).join( ', ' ) }.</p>
 			) }
@@ -154,6 +192,7 @@ function Pages( props: { state: ThemeState; busy: boolean; onAsk: ( text: string
 						<span class="bd-grow">{ t.for }<small>{ t.slug }</small></span>
 						{ 'draft' === t.source && <span class="bd-badge is-on">New</span> }
 						{ 'custom' === t.source && <span class="bd-badge is-quiet">Edited</span> }
+						<button class="bd-btn is-sm" disabled={ props.busy } onClick={ () => props.onAsk( `Change the ${ t.for } layout (the ${ t.slug } template): ` ) }>Change</button>
 					</li>
 				) ) }
 			</ul>
@@ -167,7 +206,7 @@ function Pages( props: { state: ThemeState; busy: boolean; onAsk: ( text: string
 					}
 				} }>
 					<select class="bd-input is-sm" value={ adding } onChange={ ( e ) => setAdding( ( e.target as HTMLSelectElement ).value ) } aria-label="Template to add">
-						<option value="">New template…</option>
+						<option value="">Add a page type the theme lacks…</option>
 						{ could.map( ( t ) => <option value={ t.slug }>{ t.for } ({ t.slug })</option> ) }
 					</select>
 					<button class="bd-btn is-sm" disabled={ ! adding || props.busy }>Add</button>
