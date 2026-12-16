@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ThemeChange, ThemeState } from '../shared/types';
 import { Icon } from './icons';
 import { Dialog } from './Dialogs';
@@ -69,8 +69,7 @@ export function ThemePanel( props: {
 	siteUrl: string;
 } ) {
 	const [ tab, setTab ] = useState<Tab>( 'styles' );
-	// The panel opens as the pointer reaches the tabs and folds as it leaves, over the chat; a click
-	// or focus opens it too, for touch and the keyboard.
+	// A tab opens the panel over the chat; the same tab, a click outside or Escape folds it.
 	const [ open, setOpen ] = useState( false );
 	/** The question waiting on an answer: a live menu change, or a look over draft changes. */
 	const [ asking, setAsking ] = useState<{ kind: 'menu'; title: string } | { kind: 'look'; id: string; name: string } | null>( null );
@@ -84,17 +83,21 @@ export function ThemePanel( props: {
 		id && setTab( id );
 		setOpen( true );
 	};
-	const hide = ( now = false ) => {
+	const hide = () => {
 		clearTimeout( timer.current );
-		timer.current = window.setTimeout( () => {
-			// A question waits on an answer, and a select's own list sits outside the panel.
-			const at = document.activeElement;
-			if ( askingNow.current || ( 'SELECT' === at?.tagName && root.current?.contains( at ) ) ) {
-				return;
-			}
-			setOpen( false );
-		}, now ? 0 : 220 );
+		setOpen( false );
 	};
+	// A click anywhere outside the panel folds it, unless a question there waits on an answer.
+	useEffect( () => {
+		if ( ! open ) {
+			return;
+		}
+		const away = ( e: PointerEvent ) => {
+			! askingNow.current && ! root.current?.contains( e.target as Node ) && setOpen( false );
+		};
+		document.addEventListener( 'pointerdown', away );
+		return () => document.removeEventListener( 'pointerdown', away );
+	}, [ open ] );
 	/** The sliding thumb under the tab pills: where the chosen tab is. */
 	const [ thumb, setThumb ] = useState<{ x: number; w: number } | null>( null );
 	useLayoutEffect( () => {
@@ -110,7 +113,7 @@ export function ThemePanel( props: {
 	/** A row clicked: its sentence goes to the message box, and the panel gets out of the way. */
 	const ask = ( text: string ) => {
 		props.onAsk( text );
-		hide( true );
+		hide();
 	};
 	const { state } = props;
 	const styleChanges = state?.changes.filter( ( c ) => 'color' === c.kind || 'type' === c.kind || 'language' === c.kind ).length ?? 0;
@@ -124,15 +127,12 @@ export function ThemePanel( props: {
 	const editor = ( id: number ) => `${ props.siteUrl.replace( /\/$/, '' ) }/wp-admin/site-editor.php?postType=wp_block&postId=${ id }&canvas=edit`;
 	return (
 		<section ref={ root } class={ `bd-tp${ open ? ' is-open' : '' }` } aria-label="Theme"
-			onMouseEnter={ () => open && show() } onMouseLeave={ () => hide() }
-			onFocusIn={ () => show() } onFocusOut={ ( e ) => ! root.current?.contains( e.relatedTarget as Node ) && hide() }
-			onKeyDown={ ( e ) => 'Escape' === e.key && open && ( setAsking( null ), hide( true ) ) }>
+			onKeyDown={ ( e ) => 'Escape' === e.key && open && ( setAsking( null ), hide() ) }>
 			<div class="bd-tp-tabs" role="tablist" aria-label="Theme" ref={ tabs }>
 				{ thumb && <span class="bd-tp-thumb" aria-hidden="true" style={ { transform: `translateX(${ thumb.x - 3 }px)`, width: `${ thumb.w }px` } } /> }
 				{ TABS.map( ( [ id, label, icon ] ) => (
 					<button role="tab" aria-selected={ id === tab } aria-expanded={ id === tab ? open : undefined }
-						onMouseEnter={ () => show( id ) }
-						onClick={ () => ( id === tab && open ? hide( true ) : show( id ) ) }><Icon name={ icon } small />{ label }</button>
+						onClick={ () => ( id === tab && open ? hide() : show( id ) ) }><Icon name={ icon } small />{ label }</button>
 				) ) }
 			</div>
 			{ props.trying && (
@@ -152,7 +152,7 @@ export function ThemePanel( props: {
 						setAsking( null );
 						askingNow.current = false;
 						props.onMenu( `Change the menu “${ asking.title }”: ` );
-						hide( true );
+						hide();
 					} } onNo={ () => setAsking( null ) }>
 					Menus have no draft: the change to “{ asking.title }” shows to visitors as soon as the agent makes it. WordPress keeps the old menu as a revision.
 				</Ask>
@@ -179,7 +179,7 @@ export function ThemePanel( props: {
 									<div class="bd-tp-row is-tall">
 										<Icon name={ 'header' === p.area ? 'top_panel_open' : 'footer' === p.area ? 'bottom_panel_open' : 'view_day' } />
 										<span class="bd-grow">{ p.title }<small>{ [ p.area ?? 'part', had ? `has a chat · ${ ago( had ) }` : 'no chat yet', p.drafting ? 'draft' : '' ].filter( Boolean ).join( ' · ' ) }</small></span>
-										<button class="bd-btn is-sm is-pill" onClick={ () => ( props.onPart( p.id, p.title ), hide( true ) ) }>{ had ? 'Open its chat' : 'Start a chat' }</button>
+										<button class="bd-btn is-sm is-pill" onClick={ () => ( props.onPart( p.id, p.title ), hide() ) }>{ had ? 'Open its chat' : 'Start a chat' }</button>
 									</div>
 								);
 							} ) }
@@ -223,7 +223,7 @@ export function ThemePanel( props: {
 								) ) }
 							</div>
 							{ 0 === state.kits.length && <p class="bd-tp-note">No saved looks yet.</p> }
-							<button class="bd-btn is-sm is-pill bd-tp-start" disabled={ props.busy } onClick={ () => ( hide( true ), props.onSend( 'Make three looks for this site, each different in mood, and save each as a look. Follow "Making looks".' ) ) }><Icon name="add" small />Make three new looks</button>
+							<button class="bd-btn is-sm is-pill bd-tp-start" disabled={ props.busy } onClick={ () => ( hide(), props.onSend( 'Make three looks for this site, each different in mood, and save each as a look. Follow "Making looks".' ) ) }><Icon name="add" small />Make three new looks</button>
 						</>
 					) }
 				</div>
