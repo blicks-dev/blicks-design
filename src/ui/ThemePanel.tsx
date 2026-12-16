@@ -7,7 +7,7 @@ import { Dialog } from './Dialogs';
 const TABS = [
 	[ 'styles', 'Styles', 'palette', 'Colours, fonts and the design language every page uses. Click one to change it.' ],
 	[ 'pages', 'Pages', 'web', 'Which layout each kind of page uses: the home page, posts, search results, 404. Change one, or add one the theme lacks.' ],
-	[ 'parts', 'Parts', 'view_day', 'The header, footer and saved sections that repeat on every page. Each part opens in a chat of its own, and stays there.' ],
+	[ 'parts', 'Parts', 'view_day', 'The header, footer and saved sections that repeat on every page. Say what to change: the agent gives that part a chat of its own, starting with what you asked.' ],
 	[ 'menus', 'Menus', 'menu', 'The links in the header and footer. Menus have no draft: a change goes live, so it is asked first.' ],
 	[ 'looks', 'Looks', 'style', 'Saved sets of colours, fonts and design language. Try one on every page; nothing is live until you publish.' ],
 ] as const;
@@ -178,8 +178,10 @@ export function ThemePanel( props: {
 								return (
 									<div class="bd-tp-row is-tall">
 										<Icon name={ 'header' === p.area ? 'top_panel_open' : 'footer' === p.area ? 'bottom_panel_open' : 'view_day' } />
-										<span class="bd-grow">{ p.title }<small>{ [ p.area ?? 'part', had ? `has a chat · ${ ago( had ) }` : 'no chat yet', p.drafting ? 'draft' : '' ].filter( Boolean ).join( ' · ' ) }</small></span>
-										<button class="bd-btn is-sm is-pill" onClick={ () => ( props.onPart( p.id, p.title ), hide() ) }>{ had ? 'Open its chat' : 'Start a chat' }</button>
+										<span class="bd-grow">{ p.title }<small>{ [ p.area ?? 'part', had ? `in its chat · ${ ago( had ) }` : '', p.drafting ? 'draft' : '' ].filter( Boolean ).join( ' · ' ) }</small></span>
+										{ had
+											? <button class="bd-btn is-sm is-pill" onClick={ () => ( props.onPart( p.id, p.title ), hide() ) }>Open its chat</button>
+											: <button class="bd-btn is-sm is-pill" disabled={ props.busy } onClick={ () => ask( `Change the ${ p.area && 'uncategorized' !== p.area ? p.area : 'part' } “${ p.title }” (${ p.id }): ` ) }>Change</button> }
 									</div>
 								);
 							} ) }
