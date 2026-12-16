@@ -75,8 +75,10 @@ export function Switcher( props: {
 	onAddSandbox: () => void;
 	onRemoveSite: ( site: Site ) => void;
 	onOpen: ( id: string ) => void;
-	/** Removes a chat, after asking. */
+	/** Removes a chat the author said yes to. */
 	onRemove: ( s: SessionSummary ) => void;
+	/** What removing this chat throws away. */
+	removeNote: ( s: SessionSummary ) => string;
 	onNew: () => void;
 	onHome: () => void;
 	onCollapse: () => void;
@@ -85,6 +87,8 @@ export function Switcher( props: {
 	onMode?: ( mode: 'pages' | 'theme' ) => void;
 } ) {
 	const [ open, setOpen ] = useState<'' | 'sites' | 'sessions'>( '' );
+	/** The chat whose remove button was pressed, waiting on yes or no. */
+	const [ asking, setAsking ] = useState( '' );
 	const [ query, setQuery ] = useState( '' );
 	const toggle = ( which: 'sites' | 'sessions' ) => {
 		setQuery( '' );
@@ -95,14 +99,23 @@ export function Switcher( props: {
 	const mine = props.sessions.filter( ( s ) => s.siteId === props.site?.id && match( s ) );
 	const orphans = props.sessions.filter( ( s ) => ! known.has( s.siteId ) && match( s ) );
 	const row = ( { s, depth }: { s: SessionSummary; depth: number } ) => (
+		<>
 		<div class="bd-node-row">
 			<button class={ `bd-node${ depth ? ' is-sub' : '' }` } style={ depth ? { '--depth': depth } : undefined } aria-current={ s.id === props.current ? 'true' : undefined } onClick={ () => { setOpen( '' ); props.onOpen( s.id ); } }>
 				{ depth > 0 && <Icon name="subdirectory_arrow_right" small /> }
 				<span>{ s.title }</span>
 				<span class="bd-age">{ age( s.updatedAt ) }</span>
 			</button>
-			<button class="bd-btn is-quiet is-icon is-sm bd-node-x" aria-label={ `Remove the chat ${ s.title }` } title="Remove this chat" onClick={ () => { setOpen( '' ); props.onRemove( s ); } }><Icon name="close" small /></button>
+			<button class="bd-btn is-quiet is-icon is-sm bd-node-x" aria-label={ `Remove the chat ${ s.title }` } title="Remove this chat" onClick={ () => setAsking( s.id ) }><Icon name="close" small /></button>
 		</div>
+		{ asking === s.id && (
+			<div class="bd-node-ask" role="alertdialog" aria-label={ `Remove the chat ${ s.title }` }>
+				<span class="bd-grow" title={ props.removeNote( s ) }>Remove “{ s.title }”? { props.removeNote( s ) }</span>
+				<button class="bd-btn is-sm is-danger" onClick={ () => { setAsking( '' ); setOpen( '' ); props.onRemove( s ); } }>Remove</button>
+				<button class="bd-btn is-sm" onClick={ () => setAsking( '' ) }>Keep</button>
+			</div>
+		) }
+		</>
 	);
 	const box = props.site?.sandbox;
 	const sandboxDown = !! box && 'ready' !== box.status;

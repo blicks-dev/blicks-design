@@ -203,7 +203,7 @@ export function Chat( props: {
 				) }
 				<div ref={ end } />
 			</div>
-			<div class="bd-composer">
+			<div class={ `bd-composer${ primed && '' !== text.trim() ? ' is-primed' : '' }` }>
 				{ ( files.length > 0 || props.refs.length > 0 ) && (
 					<div class="bd-composer-files">
 						{ props.refs.map( ( r ) => (
@@ -231,7 +231,7 @@ export function Chat( props: {
 						) ) }
 					</div>
 				) }
-				{ primed && '' !== text.trim() && <p class="bd-primed">Ready to send: finish the sentence, then send it</p> }
+				{ primed && '' !== text.trim() && <p class="bd-primed">Ready to send: finish the sentence, then Send</p> }
 				<textarea ref={ box } value={ text } placeholder="Describe a change…" aria-label="Message"
 					onInput={ ( e ) => {
 						const value = ( e.target as HTMLTextAreaElement ).value;

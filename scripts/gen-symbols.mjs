@@ -24,7 +24,7 @@ const NAMES = [
 	'add', 'add_task', 'arrow_back', 'arrow_selector_tool', 'arrow_upward', 'attach_file', 'check', 'check_circle', 'chevron_right', 'close', 'delete', 'desktop_windows',
 	'draft', 'edit_square', 'error', 'expand_more', 'forum', 'history', 'home', 'image', 'ios_share', 'language', 'left_panel_close', 'left_panel_open', 'link', 'open_in_new',
 	'progress_activity', 'public', 'refresh', 'search', 'settings', 'smartphone', 'stop', 'subdirectory_arrow_right', 'tablet_mac', 'terminal', 'text_fields', 'undo', 'view_column', 'warning',
-	'edit', 'visibility',
+	'edit', 'visibility', 'palette', 'web', 'view_day', 'menu', 'style', 'top_panel_open', 'bottom_panel_open', 'widgets',
 ].sort();
 
 const entries = [];

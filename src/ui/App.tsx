@@ -14,7 +14,7 @@ import { Home } from './Home';
 import { Starter, type StartFn } from './Starter';
 import { SettingsScreen, type SettingsTab } from './Settings';
 import { inShell, onCommand, post } from './shell';
-import { CHIPS, MENU_CONFIRM, ReviewTheme, SYNC_CONFIRM, ThemePanel, removeChatConfirm, type Chip } from './ThemePanel';
+import { Ask, CHIPS, ReviewTheme, SYNC_CONFIRM, ThemePanel, removeChatNote, type Chip } from './ThemePanel';
 
 /** The open session lives in the address, so a reload keeps it and a fresh start shows Home. */
 const hashId = () => /^#s=([\w-]+)$/.exec( location.hash )?.[ 1 ] ?? '';
@@ -78,6 +78,8 @@ export function App() {
 	const [ liveMenus, setLiveMenus ] = useState( false );
 	/** A look tried on from the Looks tab and not kept or undone yet. */
 	const [ trying, setTrying ] = useState<{ id: string; name: string } | null>( null );
+	/** The chat waiting on the author's yes before it is removed. */
+	const [ removing, setRemoving ] = useState<SessionSummary | null>( null );
 	/** One entry per block: the latest wording, against what the page read before any of it. */
 	const addEdits = ( added: TextEdit[] ) => setEdits( ( had ) => {
 		let next = had;
@@ -298,11 +300,9 @@ export function App() {
 		return () => clearInterval( timer );
 	}, [ hasSubs, subsBusy, session?.id ] );
 
-	/** Removes a chat after asking: a part's draft copy goes with it, a page stays as it is. */
+	/** Removes a chat the author said yes to: a part's draft copy goes with it, a page stays as it is. */
 	const removeChat = async ( gone: SessionSummary ) => {
-		if ( ! confirm( removeChatConfirm( gone.title, siteWide( gone ) ) ) ) {
-			return;
-		}
+		setRemoving( null );
 		try {
 			await api.removeChat( gone.id );
 			const state = await refresh();
@@ -567,6 +567,7 @@ export function App() {
 	const children = session ? list.filter( ( s ) => s.parentId === session.id ) : [];
 	const runningSubs = children.filter( ( c ) => c.running ).map( ( c ) => c.id );
 	const subsBar = session && (
+		<div class="bd-subs-wrap">
 		<div class="bd-subs">
 			{ parent && (
 				<button class="bd-sub-back" title={ `Back to “${ parent.title }”` } onClick={ () => open( parent.id ) }>
@@ -574,18 +575,25 @@ export function App() {
 				</button>
 			) }
 			<div class="bd-subs-scroll">
+			{ ! parent && <span class="bd-subs-label">Chats from here</span> }
+			{ ! parent && 0 === children.length && <span class="bd-subs-label">none</span> }
 			{ children.map( ( c ) => (
 				<span class={ `bd-sub-chip${ c.running ? ' is-running' : '' }` }>
 					<button class="bd-sub-open" title={ `${ c.running ? 'Working on' : 'Open' } the sub-task “${ c.title }”` } onClick={ () => open( c.id ) }>
 						{ c.running ? <Icon name="progress_activity" small spin /> : <Icon name="subdirectory_arrow_right" small /> }
 						<span>{ c.title }</span><span class="bd-age">{ c.running ? 'working' : age( c.updatedAt ) }</span>
 					</button>
-					{ ! c.running && <button class="bd-sub-x" aria-label={ `Remove the chat ${ c.title }` } title="Remove this chat" onClick={ () => void removeChat( c ) }><Icon name="close" small /></button> }
+					{ ! c.running && <button class="bd-sub-x" aria-label={ `Remove the chat ${ c.title }` } title="Remove this chat" onClick={ () => setRemoving( c ) }><Icon name="close" small /></button> }
 				</span>
 			) ) }
 			<button class="bd-sub-add" aria-label="New sub-task" title="New sub-task: the header, footer, a template or another page, in a chat that knows what was decided here"
 				onClick={ () => newChat( session.siteId, session.id ) }><Icon name="add_task" small /></button>
 			</div>
+		</div>
+		{ removing && removing.parentId === session.id && (
+			<Ask title={ `Remove the chat “${ removing.title }”?` } yes="Remove chat" no="Keep it" danger
+				onYes={ () => void removeChat( removing ) } onNo={ () => setRemoving( null ) }>{ removeChatNote( siteWide( removing ) ) }</Ask>
+		) }
 		</div>
 	);
 
@@ -622,7 +630,7 @@ export function App() {
 					<aside class="bd-panel bd-side" aria-label="Chat">
 						<Switcher sites={ sites } site={ site } sessions={ list } current={ session?.id ?? '' } sandbox={ sandbox }
 							onPickSite={ pickSite } onAddSite={ addSite } onAddSandbox={ addSandbox } onRemoveSite={ ( s ) => void removeSite( s ) }
-							onOpen={ open } onRemove={ ( s ) => void removeChat( s ) } onHome={ home } onNew={ () => site && newChat( site.id ) } onCollapse={ () => fold( true ) }
+							onOpen={ open } onRemove={ ( s ) => void removeChat( s ) } removeNote={ ( s ) => removeChatNote( siteWide( s ) ) } onHome={ home } onNew={ () => site && newChat( site.id ) } onCollapse={ () => fold( true ) }
 							mode={ 'connect' === ( sessionSite ?? site )?.kind ? ( inTheme ? 'theme' : 'pages' ) : undefined } onMode={ ( m ) => void switchMode( m ) } />
 						{ ! session && draft && (
 							<Starter key={ `${ draft }:${ draftParent }` } layout="chat" sites={ sites } siteId={ draft } sandbox={ sandbox } parentTitle={ parentOf( draftParent )?.title }
@@ -665,12 +673,10 @@ export function App() {
 										onKeepLook={ () => setTrying( null ) }
 										onUndoLook={ () => void themeAct( () => api.themeLook( session.siteId, '' ) ).then( () => setTrying( null ) ) }
 										onMenu={ ( text ) => {
-											if ( confirm( MENU_CONFIRM ) ) {
-												setLiveMenus( true );
-												setPrefill( { text, at: Date.now() } );
-											}
+											setLiveMenus( true );
+											setPrefill( { text, at: Date.now() } );
 										} }
-										partChats={ children.map( ( c ) => c.restId ?? '' ).filter( Boolean ) }
+										partChats={ Object.fromEntries( children.filter( ( c ) => c.restId ).map( ( c ) => [ c.restId!, c.updatedAt ] ) ) }
 										siteUrl={ sessionSite?.url ?? '' }
 										onSync={ turnOnSync }
 										onSend={ ( text ) => void api.send( session.id, text, [] ).catch( ( err ) => setNotice( ( err as Error ).message ) ) }
