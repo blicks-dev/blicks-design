@@ -10,6 +10,9 @@ struct ChatNode: Identifiable, Hashable {
 /// Home, the sites, every chat grouped by site, and Settings at the foot.
 struct Sidebar: View {
 	@ObservedObject var store: Store
+	/// The site groups folded shut, by site id (removed sites: ""). Kept by site, not by position:
+	/// the groups reorder as work happens, and a fold kept by position landed on another site.
+	@AppStorage("collapsedSiteGroups") private var collapsedRaw = ""
 
 	var body: some View {
 		List(selection: selection) {
@@ -44,10 +47,12 @@ struct Sidebar: View {
 			}
 
 			ForEach(groups, id: \.0) { siteId, nodes in
-				Section(siteId.isEmpty ? "Removed sites" : store.site(siteId)?.name ?? "") {
+				Section(isExpanded: expanded(siteId)) {
 					OutlineGroup(nodes, children: \.kids) { node in
 						row(node.chat).tag(node.chat.id)
 					}
+				} header: {
+					Text(siteId.isEmpty ? "Removed sites" : store.site(siteId)?.name ?? "")
 				}
 			}
 		}
@@ -115,6 +120,18 @@ struct Sidebar: View {
 			}
 		}
 		.help(s.title)
+	}
+
+	private func expanded(_ siteId: String) -> Binding<Bool> {
+		let key = siteId.isEmpty ? "removed" : siteId
+		return Binding(
+			get: { !collapsedRaw.split(separator: ",").contains(Substring(key)) },
+			set: { open in
+				var ids = Set(collapsedRaw.split(separator: ",").map(String.init))
+				if open { ids.remove(key) } else { ids.insert(key) }
+				collapsedRaw = ids.sorted().joined(separator: ",")
+			}
+		)
 	}
 
 	/// Chats by site, the site with the latest work first (the server sends them newest first);
