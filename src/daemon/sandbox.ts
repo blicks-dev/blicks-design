@@ -113,7 +113,10 @@ export class Sandbox {
 				return;
 			}
 			if ( 'error' !== this.status ) {
-				this.fail( `WordPress Playground stopped (exit ${ code }). ${ this.log.trim().split( '\n' ).slice( -3 ).join( ' ' ) }` );
+				this.fail( this.log.includes( 'EADDRINUSE' )
+					// Kept: WordPress stores its address, so links on its pages need the same port.
+					? `Port ${ this.port } is used by another program, so ${ this.name } could not start. Close that program, then Try again.`
+					: `WordPress Playground stopped (exit ${ code }). ${ this.log.trim().split( '\n' ).slice( -3 ).join( ' ' ) }` );
 			}
 		} );
 	}
