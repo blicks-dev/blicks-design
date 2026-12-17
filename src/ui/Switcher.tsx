@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { SandboxState, SessionSummary, Site } from '../shared/types';
 import { Icon, Logo } from './icons';
-import { boxLabel, isAddedSandbox } from './title';
+import { StartBox } from './StartBox';
+import { boxHint, boxLabel, isAddedSandbox } from './title';
 
 /** "now", "12m", "3h", "9d": how long since a session was last touched. */
 export function age( iso: string, now = Date.now() ): string {
@@ -129,10 +130,11 @@ export function Switcher( props: {
 				<Icon name="expand_more" small />
 			</button>
 			{ sandboxDown && (
-				<span class={ `bd-badge ${ 'error' === box!.status ? 'is-err' : 'stopped' === box!.status ? 'is-quiet' : 'is-warn' }` } title={ box!.error }>
-					{ boxLabel( box!.status ) }
+				<span class={ `bd-badge ${ 'error' === box!.status ? 'is-err' : 'stopped' === box!.status ? 'is-quiet' : 'is-warn' }` } title={ boxHint( box! ) }>
+					{ boxLabel( box!.status, box!.installed ) }
 				</span>
 			) }
+			{ props.site && <StartBox site={ props.site } /> }
 			<span class="bd-grow" />
 			{ props.mode && props.onMode && (
 				<div class="bd-seg is-text" role="group" aria-label="Mode">
@@ -152,8 +154,11 @@ export function Switcher( props: {
 							<div class="bd-pop-row">
 								<button class="bd-node" aria-current={ s.id === props.site?.id ? 'true' : undefined } onClick={ () => { setOpen( '' ); props.onPickSite( s.id ); } }>
 									<span>{ s.name }</span>
-									<span class="bd-age">{ props.sessions.filter( ( x ) => x.siteId === s.id ).length || '' }</span>
+									{ s.sandbox && 'starting' === s.sandbox.status
+										? <span class="bd-badge is-warn" title={ boxHint( s.sandbox ) }>{ boxLabel( s.sandbox.status, s.sandbox.installed ) }</span>
+										: <span class="bd-age">{ props.sessions.filter( ( x ) => x.siteId === s.id ).length || '' }</span> }
 								</button>
+								<StartBox site={ s } />
 								{ ( ! s.builtin || isAddedSandbox( s ) ) && (
 									<button class="bd-btn is-quiet is-icon is-sm" aria-label={ `Remove ${ s.name }` } title="Remove this site" onClick={ () => { setOpen( '' ); props.onRemoveSite( s ); } }><Icon name="delete" small /></button>
 								) }

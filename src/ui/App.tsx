@@ -265,6 +265,13 @@ export function App() {
 
 	// A sandbox takes a few seconds to start (a minute on its first launch); watch until each is up.
 	const starting = sites.filter( ( s ) => 'starting' === s.sandbox?.status ).map( ( s ) => s.id ).join( ',' );
+	// A sandbox just asked to start: show Starting at once, then the poll below takes over.
+	useEffect( () => {
+		const now = () => void refresh();
+		window.addEventListener( 'bd-refresh', now );
+		return () => window.removeEventListener( 'bd-refresh', now );
+	}, [ refresh ] );
+
 	useEffect( () => {
 		if ( ! starting ) {
 			return;

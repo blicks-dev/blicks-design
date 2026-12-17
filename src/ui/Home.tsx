@@ -1,6 +1,7 @@
 import type { SandboxState, SessionSummary, Site } from '../shared/types';
 import { Icon, Logo } from './icons';
-import { boxLabel, isAddedSandbox } from './title';
+import { StartBox } from './StartBox';
+import { boxHint, boxLabel, isAddedSandbox } from './title';
 import { Starter, type StartFn } from './Starter';
 import { useState } from 'preact/hooks';
 import { age } from './Switcher';
@@ -110,10 +111,11 @@ export function Home( props: {
 							<div class="bd-pop-row">
 								<button class="bd-node" title={ `Open ${ s.name } in the editor` } onClick={ () => props.onOpenSite( s.id ) }>
 									<span>{ s.name }</span>
-									{ s.sandbox && 'ready' !== s.sandbox.status
-										? <span class={ `bd-badge ${ 'error' === s.sandbox.status ? 'is-err' : 'stopped' === s.sandbox.status ? 'is-quiet' : 'is-warn' }` } title={ s.sandbox.error }>{ boxLabel( s.sandbox.status ) }</span>
+									{ s.sandbox && 'starting' === s.sandbox.status
+										? <span class="bd-badge is-warn" title={ boxHint( s.sandbox ) }>{ boxLabel( s.sandbox.status, s.sandbox.installed ) }</span>
 										: <span class="bd-age">{ counts.get( s.id ) || '' }</span> }
 								</button>
+								<StartBox site={ s } />
 								{ ( ! s.builtin || isAddedSandbox( s ) ) && <button class="bd-btn is-quiet is-icon is-sm" aria-label={ `Remove ${ s.name }` } title="Remove this site" onClick={ () => props.onRemoveSite( s ) }><Icon name="delete" small /></button> }
 							</div>
 						) ) }

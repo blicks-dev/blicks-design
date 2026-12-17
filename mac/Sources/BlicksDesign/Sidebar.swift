@@ -39,6 +39,9 @@ struct Sidebar: View {
 					.help("Start a new chat on \(site.name)")
 					.contextMenu {
 						Button("New Chat") { store.send("new", site.id) }
+						if let box = site.sandbox, box.status == "stopped" || box.status == "error" {
+							Button(box.isSetUp ? "Start \(site.name)" : "Set Up \(site.name)") { Task { await store.startSandbox(site.id) } }
+						}
 						if !site.isBuiltin {
 							Divider()
 							Button("Remove \(site.name)…", role: .destructive) { store.removing = site }
@@ -106,11 +109,25 @@ struct Sidebar: View {
 
 	@ViewBuilder private func siteBadge(_ site: Site) -> some View {
 		if site.isBuiltin, let sandbox = site.sandbox ?? (site.id == "sandbox" ? store.state?.sandbox : nil), sandbox.status != "ready" {
-			// Each sandbox by its own state: an added one sits Not started until it is first used.
-			Text(sandbox.status == "error" ? "Failed" : sandbox.status == "stopped" ? "Not started" : "Starting")
-				.font(.caption2.weight(.semibold))
-				.foregroundStyle(sandbox.status == "error" ? .red : sandbox.status == "stopped" ? .secondary : .orange)
-				.help(sandbox.error)
+			// Each sandbox by its own state. Stopped or failed, a button starts it; never started,
+			// it is not set up, and its first start sets it up.
+			switch sandbox.status {
+			case "starting":
+				HStack(spacing: 4) {
+					ProgressView().controlSize(.mini)
+					Text(sandbox.isSetUp ? "Starting" : "Setting up").font(.caption2.weight(.semibold)).foregroundStyle(.orange)
+				}
+				.help(sandbox.isSetUp ? "Starting WordPress…" : "Setting up WordPress: about a minute the first time")
+			default:
+				let failed = sandbox.status == "error"
+				Button(failed ? "Try Again" : sandbox.isSetUp ? "Start" : "Set Up") {
+					Task { await store.startSandbox(site.id) }
+				}
+				.controlSize(.mini)
+				.buttonStyle(.bordered)
+				.tint(failed ? .red : nil)
+				.help(failed ? sandbox.error : sandbox.isSetUp ? "Stopped. Start it to build on it." : "Not set up yet. Setting it up takes about a minute the first time.")
+			}
 		} else {
 			let n = store.sessions.filter { $0.siteId == site.id }.count
 			if n > 0 { Text("\(n)").font(.caption).foregroundStyle(.secondary) }

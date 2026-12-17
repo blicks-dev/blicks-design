@@ -37,7 +37,7 @@ export class Sandbox {
 	}
 
 	state(): SandboxState {
-		return { status: this.status, error: this.error, url: this.url };
+		return { status: this.status, error: this.error, url: this.url, installed: existsSync( join( this.root, 'wordpress', 'wp-config.php' ) ) };
 	}
 
 	site(): Site {

@@ -30,6 +30,9 @@ struct SandboxState: Codable, Hashable {
 	var status: String
 	var error: String
 	var url: String
+	/// Its WordPress is on disk; an added sandbox never started has none until its first start.
+	var installed: Bool?
+	var isSetUp: Bool { installed ?? true }
 }
 
 struct AppState: Codable {
@@ -104,6 +107,7 @@ struct API {
 	func connect(url: String, name: String) async throws -> Connecting { try await call("POST", "/sites/approve", ["url": url, "name": name]) }
 	func connectStatus(_ state: String) async throws -> ConnectStatus { try await call("GET", "/sites/approve/\(state)") }
 	func removeSite(_ id: String) async throws { _ = try await call("DELETE", "/sites/\(id)", as: Empty.self) }
+	func startSandbox(_ id: String) async throws { _ = try await call("POST", "/sandboxes/\(id)/start", as: Empty.self) }
 	func setImageKey(_ provider: String, key: String) async throws -> [String: Bool] { try await call("POST", "/images/\(provider)", ["key": key], as: Images.self).images }
 	func removeImageKey(_ provider: String) async throws -> [String: Bool] { try await call("DELETE", "/images/\(provider)", as: Images.self).images }
 }

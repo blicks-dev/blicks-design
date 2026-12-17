@@ -3,7 +3,8 @@ import type { SiteBuild, SitePlan, AppSettings, ProviderInfo, ImageCredit, Keyed
 /** Which of the keyed stock-photo services have a key. Never the keys. */
 export type ImageSources = Record<KeyedProvider, boolean>;
 
-const TOKEN = ( window as unknown as { __BD_TOKEN__: string } ).__BD_TOKEN__;
+// Outside a page (tests importing a view) there is no window and no token.
+const TOKEN = 'undefined' === typeof window ? '' : ( window as unknown as { __BD_TOKEN__: string } ).__BD_TOKEN__;
 
 async function call<T>( method: string, path: string, body?: unknown ): Promise<T> {
 	const res = await fetch( `/api${ path }`, {

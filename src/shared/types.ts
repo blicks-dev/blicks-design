@@ -8,7 +8,8 @@ export type Site = { id: string; name: string; url: string; username: string; bu
 export type SiteKind = 'blicks' | 'connect';
 
 /** The app's own bundled WordPress. */
-export type SandboxState = { status: 'stopped' | 'starting' | 'ready' | 'error'; error: string; url: string };
+/** installed: its WordPress is on disk. An added sandbox never started has none yet, and its first start sets it up. */
+export type SandboxState = { status: 'stopped' | 'starting' | 'ready' | 'error'; error: string; url: string; installed?: boolean };
 
 /** A block the user clicked in the preview: its `uniqueId`, its kind (`heading`) and its first words. */
 export type PageRef = { id: string; block: string; text: string };

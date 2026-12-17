@@ -556,6 +556,9 @@ button.bd-badge:focus-visible { box-shadow: var(--shadow-focus); }
 .bd-home-pick select.bd-fld { height: var(--field-h-sm); max-width: 280px; padding-left: 32px; border-radius: var(--r-pill); font-size: 12px; }
 .bd-home-warn { display: flex; align-items: flex-start; gap: 6px; color: var(--warn); font: 400 12px/18px var(--sans); }
 .bd-home-warn .bd-ms { flex: none; margin-top: 1px; }
+/* A sandbox that is stopped or not set up: said plainly, with its Start beside it. */
+.bd-home-note { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink-2); font: 400 12px/18px var(--sans); }
+.bd-home-note .bd-btn { flex: none; }
 
 .bd-home-starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 6px; }
 .bd-btn.bd-home-starter { border-radius: var(--r-pill); background: transparent; box-shadow: inset 0 0 0 1px var(--field-2); color: var(--ink-2); }

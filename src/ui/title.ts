@@ -36,4 +36,9 @@ export const placeName = ( site: Pick<Site, 'id' | 'name'> ): string => ( 'sandb
 export const isAddedSandbox = ( site: Pick<Site, 'id' | 'builtin'> ): boolean => !! site.builtin && 'sandbox' !== site.id;
 
 /** A sandbox's state, in a badge. */
-export const boxLabel = ( status: SandboxState[ 'status' ] ): string => ( { stopped: 'Not started', starting: 'Starting', ready: 'Ready', error: 'Failed' } )[ status ];
+export const boxLabel = ( status: SandboxState[ 'status' ], installed = true ): string => ( { stopped: installed ? 'Not started' : 'Not set up', starting: installed ? 'Starting' : 'Setting up', ready: 'Ready', error: 'Failed' } )[ status ];
+
+/** What a sandbox's badge says on hover. */
+export const boxHint = ( box: SandboxState ): string => box.error || ( 'stopped' === box.status
+	? ( false === box.installed ? 'Not set up yet. Start sets up its WordPress, which takes about a minute the first time.' : 'Stopped. Start it to build on it.' )
+	: 'starting' === box.status ? 'Starting WordPress…' : '' );

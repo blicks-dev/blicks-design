@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { PageRow, SandboxState, Site } from '../shared/types';
 import { api } from './api';
+import { refreshSoon, StartBox } from './StartBox';
 import { prepare } from './attach';
 import { Icon } from './icons';
 import { plainTitle, titleFrom } from './title';
@@ -175,14 +176,17 @@ export function Starter( props: {
 				{ site && 'error' === wp?.status && (
 					<p class="bd-home-warn">{ wp.error || `${ site.name } did not start.` } <button class="bd-link" disabled={ retrying } onClick={ () => {
 						setRetrying( true );
-						void api.startSandbox( site.id ).catch( ( err ) => setError( ( err as Error ).message ) ).finally( () => setRetrying( false ) );
+						void api.startSandbox( site.id ).then( refreshSoon, ( err ) => setError( ( err as Error ).message ) ).finally( () => setRetrying( false ) );
 					} }>{ retrying ? 'Starting…' : 'Try again' }</button></p>
+				) }
+				{ site && 'stopped' === wp?.status && (
+					<p class="bd-home-note">{ false === wp.installed ? `${ site.name } is not set up yet. Setting it up takes about a minute the first time.` : `${ site.name } is stopped.` } <StartBox site={ site } onError={ setError } /></p>
 				) }
 				<label class="bd-home-pick">
 					<Icon name="draft" small />
 					<span class="bd-sr">Build on</span>
 					<select class="bd-fld" value={ target } disabled={ null === pages } onChange={ ( e ) => setTarget( ( e.target as HTMLSelectElement ).value ) }>
-						<option value="new">{ null === pages ? ( 'error' === wp?.status ? 'New page (sandbox did not start)' : 'stopped' === wp?.status ? 'New page (sandbox not started)' : waiting ? 'New page (sandbox starting)' : 'New page (loading…)' ) : 'New page' }</option>
+						<option value="new">{ null === pages ? ( 'error' === wp?.status ? 'New page (sandbox did not start)' : 'stopped' === wp?.status ? ( false === wp.installed ? 'New page (sandbox not set up)' : 'New page (sandbox not started)' ) : waiting ? 'New page (sandbox starting)' : 'New page (loading…)' ) : 'New page' }</option>
 						{ of( 'pages' ).length > 0 && <optgroup label="Pages">{ of( 'pages' ).map( ( p ) => <option value={ key( p ) }>{ plainTitle( p.title ) } ({ p.status })</option> ) }</optgroup> }
 						{ of( 'template-parts' ).length > 0 && <optgroup label="Headers and footers">{ of( 'template-parts' ).map( ( p ) => <option value={ key( p ) }>{ plainTitle( p.title ) }</option> ) }</optgroup> }
 						{ of( 'templates' ).length > 0 && <optgroup label="Templates">{ of( 'templates' ).map( ( p ) => <option value={ key( p ) }>{ plainTitle( p.title ) }</option> ) }</optgroup> }

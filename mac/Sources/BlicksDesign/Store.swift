@@ -76,6 +76,16 @@ final class Store: ObservableObject {
 		}
 	}
 
+	/// Starts a sandbox that sits stopped or failed, then shows it starting at once.
+	func startSandbox(_ id: String) async {
+		do {
+			try await api.startSandbox(id)
+		} catch {
+			self.error = error.localizedDescription
+		}
+		await refresh()
+	}
+
 	func refresh() async {
 		do {
 			let next = try await api.state()
