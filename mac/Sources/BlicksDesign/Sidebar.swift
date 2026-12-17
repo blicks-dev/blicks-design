@@ -21,18 +21,22 @@ struct Sidebar: View {
 
 			Section("Sites") {
 				ForEach(store.sites) { site in
-					Button {
-						store.send("new", site.id)
-					} label: {
-						HStack {
-							Label(site.name, systemImage: site.isBuiltin ? "shippingbox" : "globe")
-							Spacer()
-							siteBadge(site)
+					// A row of the list, so a click selects it as any row does. The site being worked
+					// on stays marked while one of its chats is open.
+					let active = site.id == store.page.siteId && store.page.view != "home"
+					HStack {
+						Label {
+							Text(site.name).fontWeight(active ? .semibold : .regular)
+						} icon: {
+							Image(systemName: site.isBuiltin ? "shippingbox" : "globe")
+								.foregroundStyle(active ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
 						}
-						.contentShape(Rectangle())
+						Spacer()
+						siteBadge(site)
 					}
-					.buttonStyle(.plain)
-					.help("Open \(site.name) in the editor")
+					.contentShape(Rectangle())
+					.tag("site:\(site.id)")
+					.help("Start a new chat on \(site.name)")
 					.contextMenu {
 						Button("New Chat") { store.send("new", site.id) }
 						if !site.isBuiltin {
@@ -73,6 +77,9 @@ struct Sidebar: View {
 			.padding(.horizontal, 16)
 			.padding(.vertical, 10)
 			}
+			// Opaque, with a rule above, so the chats scroll under it rather than through it.
+			.background(.bar)
+			.overlay(alignment: .top) { Divider() }
 		}
 	}
 
@@ -81,7 +88,8 @@ struct Sidebar: View {
 		Binding {
 			switch store.page.view {
 			case "session": return store.page.sessionId
-			case "new": return "new"
+			// A new chat on a site marks that site; one with none chosen yet marks New chat.
+			case "new": return store.page.siteId.isEmpty ? "new" : "site:\(store.page.siteId)"
 			case "home": return "home"
 			default: return nil
 			}
@@ -90,6 +98,7 @@ struct Sidebar: View {
 			switch id {
 			case "home": store.send("home")
 			case "new": store.send("new", store.currentSite?.id ?? "")
+			case let id where id.hasPrefix("site:"): store.send("new", String(id.dropFirst(5)))
 			default: if id != store.page.sessionId { store.send("open", id) }
 			}
 		}
