@@ -14,7 +14,12 @@ final class Server: ObservableObject {
 
 	/// 4319, as in the browser. `BLICKS_DESIGN_PORT` moves it, to run beside a `pnpm start`.
 	let port = Int(ProcessInfo.processInfo.environment["BLICKS_DESIGN_PORT"] ?? "") ?? 4319
-	let token: String = (0..<24).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
+	/// The token API calls carry: one this app made for its own server, or the one a server already
+	/// running hands its page, when the app attaches to that instead.
+	private(set) var token: String = (0..<24).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
+	/// True when the app uses a Blicks Design that was already running, from `pnpm start` say: it
+	/// did not start that server, so it does not stop it.
+	@Published private(set) var attached = false
 	var base: URL { URL(string: "http://127.0.0.1:\(port)")! }
 
 	private var process: Process?
@@ -63,8 +68,16 @@ final class Server: ObservableObject {
 			phase = .failed(Self.isBundled ? "This copy of the app is incomplete. Download it again." : "The server is not built yet. In \(root.path), run: pnpm install && pnpm build")
 			return
 		}
+		attached = false
 		if await answers() {
-			phase = .failed("Blicks Design is already running on port \(port), probably from pnpm start in a terminal. Stop it, then Try again.")
+			// A Blicks Design already running here, most likely `pnpm start`: use it.
+			if let running = await runningToken() {
+				token = running
+				attached = true
+				phase = .ready
+			} else {
+				phase = .failed("Something else is using port \(port). Stop it, or set BLICKS_DESIGN_PORT to another port, then Try again.")
+			}
 			return
 		}
 
@@ -136,6 +149,24 @@ final class Server: ObservableObject {
 		stop()
 		stopping = false
 		await start()
+	}
+
+	/// The token of a Blicks Design server on the port, read from the page it serves, which carries it
+	/// for the browser. Nil when what answers is not Blicks Design.
+	private func runningToken() async -> String? {
+		var req = URLRequest(url: base)
+		req.timeoutInterval = 2
+		guard let (data, _) = try? await URLSession.shared.data(for: req),
+			let html = String(data: data, encoding: .utf8),
+			let pattern = try? Regex(#"window\.__BD_TOKEN__ = '([0-9a-f]{32,128})'"#),
+			let match = html.firstMatch(of: pattern), let group = match.output[1].substring else { return nil }
+		let found = String(group)
+		// Check it opens the API before trusting it.
+		var probe = URLRequest(url: base.appendingPathComponent("api/state"))
+		probe.timeoutInterval = 2
+		probe.setValue(found, forHTTPHeaderField: "x-bd-token")
+		guard let (_, res) = try? await URLSession.shared.data(for: probe), (res as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+		return found
 	}
 
 	/// Whether anything answers on the port.

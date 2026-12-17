@@ -80,7 +80,10 @@ final class Store: ObservableObject {
 		do {
 			let next = try await api.state()
 			if state.map({ !same($0, next) }) ?? true { state = next }
-		} catch {}
+		} catch {
+			// The server this app attached to was stopped (its terminal closed, say): start its own.
+			if server.attached { await retry() }
+		}
 	}
 
 	private func same(_ a: AppState, _ b: AppState) -> Bool {
