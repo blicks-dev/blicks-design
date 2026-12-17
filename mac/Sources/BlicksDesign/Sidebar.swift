@@ -44,7 +44,7 @@ struct Sidebar: View {
 			}
 
 			ForEach(groups, id: \.0) { siteId, nodes in
-				Section(siteId.isEmpty ? "Removed sites" : store.site(siteId).map { $0.isBuiltin ? "Built-in sandbox" : $0.name } ?? "") {
+				Section(siteId.isEmpty ? "Removed sites" : store.site(siteId)?.name ?? "") {
 					OutlineGroup(nodes, children: \.kids) { node in
 						row(node.chat).tag(node.chat.id)
 					}
@@ -91,10 +91,11 @@ struct Sidebar: View {
 	}
 
 	@ViewBuilder private func siteBadge(_ site: Site) -> some View {
-		if site.isBuiltin, let sandbox = store.state?.sandbox, sandbox.status != "ready" {
-			Text(sandbox.status == "error" ? "Failed" : "Starting")
+		if site.isBuiltin, let sandbox = site.sandbox ?? (site.id == "sandbox" ? store.state?.sandbox : nil), sandbox.status != "ready" {
+			// Each sandbox by its own state: an added one sits Not started until it is first used.
+			Text(sandbox.status == "error" ? "Failed" : sandbox.status == "stopped" ? "Not started" : "Starting")
 				.font(.caption2.weight(.semibold))
-				.foregroundStyle(sandbox.status == "error" ? .red : .orange)
+				.foregroundStyle(sandbox.status == "error" ? .red : sandbox.status == "stopped" ? .secondary : .orange)
 				.help(sandbox.error)
 		} else {
 			let n = store.sessions.filter { $0.siteId == site.id }.count

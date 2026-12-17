@@ -10,6 +10,8 @@ struct Site: Codable, Identifiable, Hashable {
 	var builtin: Bool?
 	var kind: String?
 	var blicks: Bool?
+	/// A sandbox's own state: the built-in one's and each added one's.
+	var sandbox: SandboxState?
 	var isBuiltin: Bool { builtin ?? false }
 }
 

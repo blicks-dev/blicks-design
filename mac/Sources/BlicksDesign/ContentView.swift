@@ -101,7 +101,7 @@ struct ContentView: View {
 
 	private var subtitle: String {
 		guard store.page.view != "home", let site = store.site(store.page.siteId) else { return "" }
-		let name = site.isBuiltin ? "Built-in sandbox" : site.name
+		let name = site.name
 		return store.page.running ? "\(name) · Working" : name
 	}
 
