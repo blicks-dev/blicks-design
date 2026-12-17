@@ -966,3 +966,4 @@ button.bd-badge:focus-visible { box-shadow: var(--shadow-focus); }
 	.bd-tp-thumb, .bd-msgs { transition: none; }
 	.bd-tp-pop { animation: none; }
 }
+.bd-beta { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: var(--r-pill); background: var(--brand-tint); color: var(--brand); font: 600 10px/1 var(--sans); letter-spacing: .04em; text-transform: uppercase; }

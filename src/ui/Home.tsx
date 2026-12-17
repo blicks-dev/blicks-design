@@ -97,7 +97,7 @@ export function Home( props: {
 	return (
 		<div class="bd-home">
 			<nav class="bd-home-side" aria-label="Sites and sessions">
-				<div class="bd-home-brand"><Logo /><span>Blicks Design</span></div>
+				<div class="bd-home-brand"><Logo /><span>Blicks Design</span><span class="bd-beta" title="Blicks Design is in beta: expect rough edges, and tell us what breaks">Beta</span></div>
 
 				<div class="bd-home-list">
 					<button class="bd-node bd-home-add" aria-current="page"><Icon name="home" small /><span>Home</span></button>

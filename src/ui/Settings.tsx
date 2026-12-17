@@ -65,7 +65,7 @@ export function SettingsScreen( props: { tab: SettingsTab; onTab: ( tab: Setting
 	return (
 		<div class="bd-home bd-settings">
 			<nav class="bd-home-side" aria-label="Settings">
-				<div class="bd-home-brand"><Logo /><span>Blicks Design</span></div>
+				<div class="bd-home-brand"><Logo /><span>Blicks Design</span><span class="bd-beta" title="Blicks Design is in beta: expect rough edges, and tell us what breaks">Beta</span></div>
 				<button class="bd-node bd-home-add" onClick={ props.onBack }><Icon name="home" small /><span>Back to Home</span></button>
 				<h3 class="bd-micro bd-home-label">Settings</h3>
 				<div class="bd-home-list" role="tablist" aria-orientation="vertical">

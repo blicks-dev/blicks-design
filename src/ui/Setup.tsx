@@ -289,7 +289,7 @@ export function Welcome( props: { onSandbox: () => void; onAdded: ( site: Site )
 	return (
 		<div class="bd-welcome">
 			<div class="bd-welcome-card">
-				<div class="bd-home-brand"><Logo /><span>Blicks Design</span></div>
+				<div class="bd-home-brand"><Logo /><span>Blicks Design</span><span class="bd-beta" title="Blicks Design is in beta: expect rough edges, and tell us what breaks">Beta</span></div>
 				{ ! own ? (
 					<>
 						<h1>Build WordPress pages by describing them</h1>
