@@ -22,8 +22,6 @@
 	--warn: #b4410a;
 	--danger: #be123c;
 	--success: #11692f;
-	--logo-ink: #1c1917;
-	--logo-dot: #002bff;
 
 	--shadow-thumb: 0 1px 3px rgb(16 24 40 / 14%), 0 0 0 0.5px rgb(16 24 40 / 6%);
 	--shadow-card: 0 1px 2px rgb(16 24 40 / 5%);
@@ -66,8 +64,6 @@
 		--warn: #f0a46a;
 		--danger: #ff8fa3;
 		--success: #6fd3a0;
-		--logo-ink: #f8fafc;
-		--logo-dot: #8fb0ff;
 
 		--shadow-thumb: 0 1px 3px rgb(0 0 0 / 45%), 0 0 0 0.5px rgb(255 255 255 / 6%);
 		--shadow-card: 0 1px 2px rgb(0 0 0 / 40%);
@@ -99,8 +95,7 @@ code { font: 400 12px/16px var(--mono); }
 
 .bd-ms { width: 18px; height: 18px; flex: none; fill: currentColor; }
 .bd-ms.is-sm { width: 16px; height: 16px; }
-.bd-logo { width: 24px; height: 24px; flex: none; fill: var(--logo-ink); }
-.bd-logo-dot { fill: var(--logo-dot); }
+.bd-logo { width: 24px; height: 24px; flex: none; }
 
 /* ---------- Buttons: pills, filled; one primary to a surface ---------- */
 

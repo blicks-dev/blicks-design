@@ -11,16 +11,16 @@ export function Icon( { name, small, spin }: { name: SymbolName; small?: boolean
 }
 
 /**
- * The Blicks symbol, as drawn in the Blicks design system (`blicks-symbol-color.svg` and its
- * reversed twin). The geometry is theirs, unchanged; the two fills switch with the theme in CSS.
+ * The Blicks Design mark, as on design.blicks.dev and the Mac app's icon: a blue tile with a
+ * block and a pointer. Its colours are its own, the same in light and dark.
  */
 export function Logo() {
 	return (
-		<svg class="bd-logo" viewBox="0 0 180 180" aria-hidden="true" focusable="false">
-			<rect x="20" y="20" width="100" height="40" />
-			<rect x="20" y="70" width="80" height="40" />
-			<rect x="20" y="120" width="110" height="40" />
-			<rect class="bd-logo-dot" x="135" y="120" width="20" height="40" />
+		<svg class="bd-logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+			<defs><linearGradient id="bd-logo-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2b4dff" /><stop offset="1" stop-color="#0020c4" /></linearGradient></defs>
+			<rect width="64" height="64" rx="16" fill="url(#bd-logo-g)" />
+			<rect x="14" y="14" width="22" height="22" rx="5" fill="#fff" opacity=".35" />
+			<path d="M27 24l22 13-9.5 2.2L35 48z" fill="#fff" stroke="#0020c4" stroke-width="2" stroke-linejoin="round" />
 		</svg>
 	);
 }
