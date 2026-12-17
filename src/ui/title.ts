@@ -1,11 +1,24 @@
 import type { SandboxState, Site } from '../shared/types';
-/** A title for a new draft, from the first words of what was asked. */
+/** Words a request opens with that say nothing about what the page is. */
+const FILLER = /^(?:(?:please|can you|could you|i want|i need|we need|make|build|create|design|add|write|me|us|a|an|the|new|short|simple|small|quick|basic|clean|nice|modern|single|one)\s+)+/i;
+
+/**
+ * A title for a new draft: what the page is, as WordPress will show it above the page. "A short
+ * Opening hours page for a small café: …" reads "Opening hours"; "a landing page for a coffee
+ * roaster" reads "Landing page". Never cut mid-phrase with an ellipsis.
+ */
 export function titleFrom( text: string ): string {
-	const words = text.replace( /\s+/g, ' ' ).trim().split( ' ' ).slice( 0, 6 ).join( ' ' ).replace( /[.,;:!?]+$/, '' );
-	if ( ! words ) {
+	// The first clause: before a colon, comma, full stop, dash or new line.
+	const clause = text.replace( /\s+/g, ' ' ).trim().split( /[:.;,!?\n]| - | — /u )[ 0 ].trim().replace( FILLER, '' );
+	// What comes before "page"/"section" names it ("Opening hours page" → "Opening hours"); a lone
+	// kind of page keeps the word ("landing page" → "Landing page").
+	const named = clause.match( /^(.+?)\s+(page|section|site|website)\b/i );
+	let title = named ? ( named[ 1 ].trim().split( ' ' ).length > 1 ? named[ 1 ] : `${ named[ 1 ] } ${ named[ 2 ].toLowerCase() }` ) : clause.split( /\s+(?:for|with|that|which|to)\s+/i )[ 0 ];
+	title = title.split( ' ' ).filter( Boolean ).slice( 0, 5 ).join( ' ' ).replace( /[.,;:!?'"]+$/, '' ).trim();
+	if ( ! title ) {
 		return 'Untitled page';
 	}
-	return words.charAt( 0 ).toUpperCase() + words.slice( 1 ) + ( text.trim().split( /\s+/ ).length > 6 ? '…' : '' );
+	return title.charAt( 0 ).toUpperCase() + title.slice( 1 );
 }
 
 /** A title as WordPress sends it (`Ember &amp; Oak`), as text to show. Parsed inert: nothing in it runs. */
