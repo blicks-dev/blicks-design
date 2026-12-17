@@ -424,6 +424,18 @@ function themeSession( siteId: string ): Session | null {
 	return found ? sessions.get( found.id ) : null;
 }
 
+/** A site's design-system draft before a look was tried on, by site: null when it had none. */
+const beforeLook = new Map<string, { values: Json; language: string | null } | null>();
+
+/** The draft as it stands, in the shape design-system-draft set takes back; null when there is none. */
+async function draftNow( connect: ConnectSite ): Promise<{ values: Json; language: string | null } | null> {
+	const got = await connect.ability( 'design-system-draft', { action: 'get' } ) as { draft?: boolean; values?: Json; typeRoles?: Json; breakpoints?: Json; language?: { active?: string | null } };
+	if ( ! got?.draft ) {
+		return null;
+	}
+	return { values: { tokens: got.values ?? {}, typeRoles: got.typeRoles ?? {}, breakpoints: got.breakpoints ?? {} }, language: got.language?.active ?? null };
+}
+
 /** Blicks Connect on the site, for the theme studio; refused with what to do when theme mode cannot work there. */
 async function themeSite( siteId: string ): Promise<ConnectSite> {
 	const site = siteOf( siteId );
@@ -1324,10 +1336,23 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			return json( res, 200, { previewUrl: await themePreview( siteId, 'post' === chip ? 'post' : '404' === chip ? '404' : 'home' ) } );
 		}
 		if ( 'POST' === method && 'look' === action ) {
-			const id = String( ( await body( req ) ).id ?? '' );
+			const input = await body( req );
+			const id = String( input.id ?? '' );
 			const connect = await themeSite( siteId );
-			// No id: undo a look tried on. Trying one replaced the draft's colours and fonts whole.
-			await ( id ? connect.ability( 'design-kits', { action: 'draft', id } ) : connect.ability( 'design-system-draft', { action: 'clear' } ) );
+			// Trying a look replaces the draft's colours and fonts whole, so the draft as it was before
+			// the first one is kept, and Undo puts it back. No draft then means none after Undo.
+			if ( id ) {
+				if ( true === input.first || ! beforeLook.has( siteId ) ) {
+					beforeLook.set( siteId, await draftNow( connect ) );
+				}
+				await connect.ability( 'design-kits', { action: 'draft', id } );
+			} else {
+				const before = beforeLook.get( siteId ) ?? null;
+				beforeLook.delete( siteId );
+				await ( before
+					? connect.ability( 'design-system-draft', { action: 'set', replace: true, values: before.values, ...( before.language ? { language: before.language } : {} ) } )
+					: connect.ability( 'design-system-draft', { action: 'clear' } ) );
+			}
 			return json( res, 200, ( await themeNow( siteId ) ).state );
 		}
 		if ( 'POST' === method && 'publish' === action ) {
@@ -1396,6 +1421,12 @@ async function api( req: IncomingMessage, res: ServerResponse, url: URL ): Promi
 			}
 			dropVariants( session );
 			sessions.remove( session.id );
+			// The card that started it, in the chat above, offers Start again rather than a dead link.
+			const parent = session.parentId ? sessions.get( session.parentId ) : null;
+			if ( parent && parent.items.some( ( it ) => 'subtask' === it.kind && it.sessionId === session.id ) ) {
+				parent.items = parent.items.map( ( it ) => ( 'subtask' === it.kind && it.sessionId === session.id ? { ...it, sessionId: undefined } : it ) );
+				sessions.save( parent );
+			}
 			return json( res, 200, { ok: true } );
 		}
 		if ( 'GET' === method && 'editor' === action ) {

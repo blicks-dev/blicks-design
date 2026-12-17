@@ -36,6 +36,8 @@ export function App() {
 	const [ list, setList ] = useState<SessionSummary[]>( [] );
 	const [ siteId, setSiteId ] = useState( '' );
 	const [ session, setSession ] = useState<Session | null>( null );
+	/** A chat asked for that the server no longer has: removed, say, while a card still linked to it. */
+	const [ missing, setMissing ] = useState( '' );
 	const [ items, setItems ] = useState<ChatItem[]>( [] );
 	const [ turns, setTurns ] = useState<Turn[]>( [] );
 	const [ streaming, setStreaming ] = useState( '' );
@@ -237,6 +239,8 @@ export function App() {
 		} );
 		history.replaceState( null, '', `#s=${ id }` );
 		void loadPreview( id );
+		setMissing( '' );
+		void refresh().then( ( state ) => ! state.sessions.some( ( s ) => s.id === id ) && setMissing( id ) ).catch( () => {} );
 	}, [ loadPreview, refresh, showVariants ] );
 
 	useEffect( () => {
@@ -636,7 +640,9 @@ export function App() {
 							<Starter key={ `${ draft }:${ draftParent }` } layout="chat" sites={ sites } siteId={ draft } sandbox={ sandbox } parentTitle={ parentOf( draftParent )?.title }
 								onPickSite={ pickSite } onAddSite={ addSite } onStart={ start } />
 						) }
-						{ ! session && ! draft && <div class="bd-chat"><p class="bd-empty">Opening…</p></div> }
+						{ ! session && ! draft && ( missing && missing === openId
+							? <div class="bd-chat"><p class="bd-empty">This chat was removed. <button class="bd-link" onClick={ home }>Back to Home</button></p></div>
+							: <div class="bd-chat"><p class="bd-empty">Opening…</p></div> ) }
 						{ session && (
 							<Chat items={ items } streaming={ streaming } running={ running } startedAt={ startedAt }
 								refs={ refs } onRemoveRef={ ( id ) => setRefs( refs.filter( ( r ) => r.id !== id ) ) }
@@ -667,7 +673,7 @@ export function App() {
 										onAsk={ ( text ) => setPrefill( { text, at: Date.now() } ) }
 										onLook={ ( id ) => {
 											const kit = theme?.kits.find( ( k ) => k.id === id );
-											void themeAct( () => api.themeLook( session.siteId, id ) ).then( () => kit && setTrying( { id, name: kit.name } ) );
+											void themeAct( () => api.themeLook( session.siteId, id, ! trying ) ).then( () => kit && setTrying( { id, name: kit.name } ) );
 										} }
 										trying={ trying }
 										onKeepLook={ () => setTrying( null ) }

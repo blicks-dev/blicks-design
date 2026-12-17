@@ -41,6 +41,7 @@ export const api = {
 	addSandbox: ( name: string ) => call<{ site: Site }>( 'POST', '/sandboxes', { name } ),
 	renameSandbox: ( id: string, name: string ) => call<{ site: Site }>( 'POST', `/sandboxes/${ id }/rename`, { name } ),
 	removeSandbox: ( id: string ) => call( 'DELETE', `/sandboxes/${ id }` ),
+	startSandbox: ( id: string ) => call<{ site: Site }>( 'POST', `/sandboxes/${ id }/start` ),
 	pages: ( siteId: string ) => call<{ pages: PageRow[] }>( 'GET', `/sites/${ siteId }/pages` ),
 	createSession: ( input: { siteId: string; postId?: number; title?: string; restBase?: string; restId?: string; parentId?: string } ) => call<{ session: Session }>( 'POST', '/sessions', input ),
 	editor: ( id: string ) => call<{ url: string }>( 'GET', `/sessions/${ id }/editor` ),
@@ -59,7 +60,8 @@ export const api = {
 	sendTo: ( id: string, input: { siteId: string; title: string } ) => call<{ session: Session; blockCount: number; localLinks: string[] }>( 'POST', `/sessions/${ id }/send`, input ),
 	publish: ( id: string, force = false ) => call<{ link: string }>( 'POST', `/sessions/${ id }/publish`, force ? { force: true } : undefined ),
 	theme: ( siteId: string ) => call<ThemeState>( 'GET', `/sites/${ siteId }/theme` ),
-	themeLook: ( siteId: string, id: string ) => call<ThemeState>( 'POST', `/sites/${ siteId }/theme/look`, { id } ),
+	/** Try a look on (first: none is on yet, so the draft as it is now is kept for Undo), or with no id, undo it. */
+	themeLook: ( siteId: string, id: string, first = false ) => call<ThemeState>( 'POST', `/sites/${ siteId }/theme/look`, { id, first } ),
 	themePublish: ( siteId: string ) => call<{ done: string[]; error?: string; state: ThemeState }>( 'POST', `/sites/${ siteId }/theme/publish` ),
 	themeSync: ( siteId: string ) => call<ThemeState>( 'POST', `/sites/${ siteId }/theme/sync` ),
 	themeDiscard: ( siteId: string ) => call<ThemeState>( 'POST', `/sites/${ siteId }/theme/discard` ),
