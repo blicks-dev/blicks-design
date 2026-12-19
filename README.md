@@ -1,10 +1,11 @@
 <h1 align="center">Blicks Design: Build web pages by chatting</h1>
 
 <p align="center">
-  <img src="docs/images/app.png" alt="Blicks Design: chat on the left, the live page on the right" width="100%">
+  <a href="https://youtu.be/ZulMjdaz1nI"><img src="docs/images/app.png" alt="Blicks Design: chat on the left, the live page on the right. Click to watch the 45-second demo." width="100%"></a>
 </p>
 
 <p align="center">
+  <a href="https://youtu.be/ZulMjdaz1nI">▶ Demo video</a> ·
   <a href="https://design.blicks.dev">Website</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#what-you-can-do">Features</a> ·
